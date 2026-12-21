@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Order</title>
+<meta name="description" content="Order direct from the restaurant. Pickup and delivery.">
+<meta name="theme-color" content="#ffffff">
+<script src="theme.js?v=3.0.0"></script>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://js.stripe.com; style-src 'self'; img-src 'self' data: https://*.supabase.co; connect-src 'self' https://photon.komoot.io https://*.supabase.co https://api.stripe.com; frame-src https://js.stripe.com https://hooks.stripe.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="dns-prefetch" href="https://photon.komoot.io">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Restaurant">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preload" href="fonts/archivo-black.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css?v=3.0.0">
+</head>
+<body>
+<a class="skip-link" href="#menuSections">Skip to menu</a>
+
+<header class="site-header">
+  <a class="brand" href="#top" data-nav="top" aria-label="Back to the top">
+    <img id="brandLogo" alt="" hidden width="32" height="32"><span class="brand-name" id="restaurantName">Restaurant</span>
+  </a>
+  <nav class="header-nav" aria-label="Main">
+    <a href="#menuSections" data-nav="menuSections">Menu</a>
+    <a href="#info" data-nav="info">Hours and info</a>
+  </nav>
+  <button class="cart-button" id="cartButton" type="button" aria-label="Open cart">
+    <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l1 12H4zM8.5 8V7a3.5 3.5 0 0 1 7 0v1"/></svg><span>Cart</span><span class="cart-count" id="cartCount" hidden>0</span>
+  </button>
+</header>
+
+<div class="offline-banner" id="offlineBanner" role="alert" hidden><span id="offlineBannerText">You are offline. Your cart is saved on this device — ordering needs a connection.</span> <button type="button" class="text-button" id="retryConnectionButton">Try again</button></div>
+<main id="top">
+  <!-- The shopfront: the restaurant's own colour, its name, and its photo -->
+  <section class="sign" aria-label="Restaurant information">
+    <div class="sign-board">
+      <p class="sign-meta" id="restaurantMeta"></p>
+      <h1 class="sign-name" id="restaurantTitle">Restaurant</h1>
+      <p class="sign-status" id="openBadge"><span class="status-dot" id="statusDot" aria-hidden="true"></span><span id="statusText">Loading</span></p>
+      <p class="sign-note" id="timePromise" role="status"></p>
+    </div>
+    <div class="sign-photo"><img id="heroImage" alt="" width="1000" height="562" fetchpriority="high" hidden></div>
+  </section>
+
+  <div class="page">
+  <div class="service">
+    <div class="switch" role="group" aria-label="Choose delivery or pickup">
+      <button type="button" aria-pressed="true" data-fulfilment="delivery" class="toggle-btn is-active"><span class="toggle-name">Delivery</span> <span class="toggle-time" data-fulfilment-time="delivery"></span></button>
+      <button type="button" aria-pressed="false" data-fulfilment="pickup" class="toggle-btn"><span class="toggle-name">Pickup</span> <span class="toggle-time" data-fulfilment-time="pickup"></span></button>
+    </div>
+  </div>
+
+  <!-- Order again (remembered device) -->
+  <section class="order-again" id="orderAgain" hidden>
+    <div class="order-again-text">
+      <h2>Your last order</h2>
+      <p id="orderAgainSummary"></p>
+    </div>
+    <div class="order-again-actions">
+      <button type="button" class="btn btn-primary" id="orderAgainCheckoutButton">Order it again</button>
+      <button type="button" class="text-button" id="orderAgainButton">Add to cart only</button>
+      <button type="button" class="text-button" id="notYouButton">Not you?</button>
+    </div>
+  </section>
+
+  <div class="board">
+  <div class="board-side">
+    <div class="finder">
+      <label class="search-box">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+        <input type="text" inputmode="search" enterkeyhint="search" id="searchInput" maxlength="60" placeholder="Search the menu" autocomplete="off" aria-label="Search the menu">
+        <button type="button" class="search-clear" id="searchClear" aria-label="Clear search" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </label>
+      <button type="button" class="diet-toggle" id="dietToggle" aria-expanded="false" aria-controls="dietFilterRow">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg><span id="dietToggleText">Diet</span>
+      </button>
+    </div>
+    <div class="search-chips" id="searchChips" hidden aria-label="Popular searches"></div>
+    <div class="diet-filter" id="dietFilterRow" role="group" aria-label="Filter by diet" hidden>
+      <button type="button" class="chip-btn is-active" data-diet="all" aria-pressed="true">Everything</button>
+      <button type="button" class="chip-btn" data-diet="vegetarian" aria-pressed="false">Vegetarian</button>
+      <button type="button" class="chip-btn" data-diet="vegan" aria-pressed="false">Vegan</button>
+      <button type="button" class="chip-btn" data-diet="no-spice" aria-pressed="false">No spice</button>
+    </div>
+    <nav class="category-nav" id="categoryNav" aria-label="Jump to a menu section"></nav>
+  </div>
+  <div class="board-main">
+  <p class="search-status" id="searchStatus" role="status" hidden></p>
+
+  <!-- Menu sections render here -->
+  <div id="menuSections" aria-busy="true">
+    <div class="menu-skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  </div>
+  <div class="empty-state empty-panel" id="searchEmpty" hidden>
+    <p><strong id="searchEmptyTitle">No items match your search.</strong></p>
+    <p class="muted" id="searchEmptyText">Try a popular dish, or browse the full menu.</p>
+    <div class="search-suggestions" id="searchSuggestions"></div>
+    <button type="button" class="btn btn-secondary" id="clearSearchButton">Show full menu</button>
+  </div>
+
+  </div>
+  </div>
+  </div>
+
+  <section class="info-block" id="info">
+    <div class="info-inner">
+    <div class="info-facts">
+      <h2>Good to know</h2>
+      <ul class="info-list">
+        <li id="infoHours"></li>
+        <li id="infoAddress"></li>
+        <li id="infoArea"></li>
+        <li>Payment is online only, by Apple Pay, Google Pay, or card.</li>
+        <li>Allergies? Call us before ordering and we will tell you what is in each dish. Dishes may contain or come in contact with common allergens.</li>
+      </ul>
+      <div class="info-actions">
+        <a class="btn btn-secondary" id="callRestaurantLink" href="#"><span id="callRestaurantText">Call the restaurant</span></a>
+        <a class="btn btn-secondary" id="directionsLink" href="#" target="_blank" rel="noopener noreferrer">Get directions</a>
+      </div>
+    </div>
+    <div class="info-display">
+      <h2 id="themeLabel">How this page looks</h2>
+      <div class="switch theme-switch" role="group" aria-labelledby="themeLabel">
+        <button type="button" data-theme-choice="auto" aria-pressed="true">Auto</button>
+        <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+        <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+      </div>
+      <button type="button" class="btn btn-secondary large-text-btn" id="largeTextToggle" aria-pressed="false">Large text</button>
+    </div>
+    </div>
+    <p class="app-version">Ordering powered by CounterDoor &middot; v3.0.0</p>
+  </section>
+</main>
+
+<!-- Sticky cart bar (mobile) -->
+<button class="cart-bar" id="cartBar" type="button" hidden>
+  <span id="cartBarLabel">View cart</span>
+  <span id="cartBarTotal">$0.00</span>
+</button>
+
+<!-- Cart: full-screen page, not a sidebar (Noor, Dec 17) -->
+<section class="flow cart-view" id="cartView" hidden aria-label="Your cart">
+  <h1>Your cart</h1>
+  <div class="cart-body">
+    <p class="warning-note cart-closed-note" id="cartClosedNote" role="status" hidden></p>
+    <div class="empty-state empty-panel cart-empty" id="cartEmpty">
+      <p><strong>Your cart is empty.</strong></p>
+      <p class="muted">Add something from the menu to get started.</p>
+      <button type="button" class="btn btn-primary" id="browseMenuButton">Browse the menu</button>
+    </div>
+    <p class="warning-note" id="cartNotice" role="status" hidden></p>
+    <ul class="cart-lines" id="cartLines"></ul>
+
+    <div class="upsell" id="upsellBlock" hidden>
+      <h2>Add a drink or side?</h2>
+      <div id="upsellItems"></div>
+    </div>
+
+    <div class="totals" id="cartTotals" hidden>
+      <div hidden>
+        <span id="subtotalValue"></span>
+        <div id="deliveryFeeRow"><span id="deliveryFeeLabel"></span><span id="deliveryFeeValue"></span></div>
+        <div id="tipRow"><span id="cartTipLabel"></span><span id="tipValue"></span></div>
+      </div>
+      <div class="total-row total-grand"><span id="grandTotalLabel">Items total</span><span id="grandTotalValue">$0.00</span></div>
+      <div class="minimum-progress" id="minimumProgress" hidden>
+        <div class="minimum-progress-track"><div class="minimum-progress-fill" id="minimumProgressFill"></div></div>
+      </div>
+      <p class="field-note" id="deliveryFeeNote"></p>
+      <p class="warning-note" id="minimumWarning" role="status" hidden></p>
+    </div>
+  </div>
+  <div class="cart-foot" id="cartFoot">
+    <p class="warning-note" id="cartFootWarning" role="status" hidden></p>
+    <div class="cart-foot-row"><button type="button" class="btn btn-secondary" id="closeCart">Back to menu</button><button type="button" class="btn btn-primary" id="checkoutButton">Checkout</button></div>
+  </div>
+</section>
+
+<!-- Item detail dialog -->
+<div class="modal-backdrop" id="itemBackdrop" hidden>
+  <div class="modal" id="itemModal" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="itemModalTitle" aria-describedby="itemModalDesc">
+    <button type="button" class="modal-close" id="closeItemModal" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    <div class="modal-scroll">
+      <div class="modal-media" id="itemModalPhoto"></div>
+      <div class="modal-text">
+        <div class="modal-head"><h2 id="itemModalTitle"></h2><p class="modal-price" id="itemModalPrice"></p></div>
+        <div class="modal-body" id="itemModalBody"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <div class="qty-stepper" role="group" aria-label="Quantity">
+        <button type="button" id="qtyMinus" aria-label="Decrease quantity">&minus;</button>
+        <span id="qtyValue">1</span>
+        <button type="button" id="qtyPlus" aria-label="Increase quantity">+</button>
+      </div>
+      <button type="button" class="btn btn-primary" id="addToCartButton">Add to cart</button>
+    </div>
+  </div>
+</div>
+
+<!-- Checkout view -->
+<section class="flow checkout-view" id="checkoutView" hidden aria-label="Checkout">
+  <button type="button" class="text-button back-link" id="backToMenu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Back</button>
+  <h1>Checkout</h1>
+
+  <ol class="steps-progress" id="stepsProgress" aria-label="Checkout progress">
+    <li data-step="0"><button type="button">Delivery</button></li>
+    <li data-step="1"><button type="button">Details</button></li>
+    <li data-step="2"><button type="button">Payment</button></li>
+  </ol>
+  <div class="checkout-grid">
+    <div class="checkout-main">
+      <fieldset class="panel" id="panelDelivery" tabindex="-1">
+        <legend><span class="card-title">Delivery details</span></legend>
+        <div class="choice-row" role="group" aria-label="Delivery or pickup">
+          <label class="choice"><input type="radio" name="fulfilment" value="delivery" checked> Delivery</label>
+          <label class="choice"><input type="radio" name="fulfilment" value="pickup"> Pickup</label>
+        </div>
+        <div class="field">
+          <div class="switch when-toggle" role="group" aria-label="When do you want your order?">
+            <button type="button" aria-pressed="true" data-when="asap" class="toggle-btn is-active">As soon as possible</button>
+            <button type="button" aria-pressed="false" data-when="scheduled" class="toggle-btn">Schedule for later</button>
+          </div>
+          <p class="field-note when-note" id="whenNote" role="status"></p>
+          <p class="warning-note lunch-warning" id="lunchWarning" role="status" hidden></p>
+        </div>
+        <label class="field float-field" id="scheduleField" hidden>
+          <select id="scheduleInput" aria-label="Scheduled date and time — only available times are shown"></select>
+          <span class="float-label" aria-hidden="true">Scheduled date and time</span>
+          <span class="field-hint" id="scheduleHint">Only available times shown</span>
+          <span class="field-error" id="scheduleError" role="alert" hidden></span>
+        </label>
+      
+      <div class="address-block" id="deliveryPanel">
+        <p class="address-heading">Where should we deliver?</p>
+        <div class="field float-field address-field">
+          <div class="address-wrap">
+            <input type="text" id="addressInput" maxlength="160" autocomplete="street-address" placeholder="Street address &mdash; start typing"
+              role="combobox" aria-expanded="false" aria-controls="addressSuggestions" aria-autocomplete="list" aria-label="Street address">
+            <span class="float-label" aria-hidden="true">Street address</span>
+            <ul class="address-suggestions" id="addressSuggestions" role="listbox" hidden></ul>
+          </div>
+          <p class="field-error" id="addressError" role="alert" hidden></p>
+          <div class="address-tools">
+            <button type="button" class="text-button" id="useLocationButton">
+              <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg>
+              Use my location
+            </button>
+            <span class="muted small" id="addressStatus" role="status"></span>
+          </div>
+          <p class="address-attribution">Address suggestions &copy; OpenStreetMap contributors</p>
+        </div>
+        <div class="field-row">
+          <label class="field float-field"><input type="text" id="unitInput" maxlength="40" autocomplete="off" placeholder="Unit / buzzer" aria-label="Unit or buzzer, optional"><span class="float-label" aria-hidden="true">Unit / buzzer</span></label>
+          <label class="field float-field"><input type="text" id="postalInput" maxlength="7" autocomplete="postal-code" autocapitalize="characters" placeholder="Postal code" aria-label="Postal code"><span class="float-label" aria-hidden="true">Postal code</span><span class="field-error" id="postalError" role="alert" hidden></span></label>
+        </div>
+        <label class="field float-field"><input type="text" id="notesInput" maxlength="200" placeholder="Delivery notes (optional)" aria-label="Delivery notes, optional"><span class="float-label" aria-hidden="true">Delivery notes</span></label>
+        <p class="field-note" id="areaNote">We check your postal code is in the delivery area before you pay.</p>
+      </div>
+      </fieldset>
+
+
+      <fieldset class="panel" id="panelDetails" tabindex="-1">
+        <legend><span class="card-title">Your details</span></legend>
+        <p class="saved-note" id="savedDetailsNote" hidden>Saved from your last order on this device. Check it is still right.</p>
+        <label class="field float-field"><input type="text" id="nameInput" maxlength="80" autocomplete="name" placeholder="Your name" aria-label="Your name"><span class="float-label" aria-hidden="true">Name</span><span class="field-error" id="nameError" role="alert" hidden></span></label>
+        <label class="field float-field"><input type="tel" id="phoneInput" maxlength="20" autocomplete="tel" inputmode="tel" placeholder="Mobile &mdash; (902) 555-0100" aria-label="Mobile number"><span class="float-label" aria-hidden="true">Mobile number</span><span class="field-error" id="phoneError" role="alert" hidden></span></label>
+        <p class="field-note">The restaurant uses this number only to contact you about this order.</p>
+      </fieldset>
+
+    </div>
+
+
+    <fieldset class="panel payment-panel" id="panelPayment" tabindex="-1">
+      <legend><span class="card-title">Review and pay</span></legend>
+    <aside class="checkout-summary" aria-label="Order summary">
+      <ul class="cart-lines" id="summaryLines"></ul>
+      <div class="totals">
+        <div class="total-row"><span>Subtotal</span><span id="sumSubtotal">$0.00</span></div>
+        <div class="total-row" id="sumDeliveryRow"><span id="sumDeliveryLabel">Delivery fee</span><span id="sumDelivery">$0.00</span></div>
+        <div class="total-row"><span id="sumTaxLabel">Tax (HST)</span><span id="sumTax">$0.00</span></div>
+        <div class="tip-block" id="tipBlock">
+          <div class="total-row"><span id="tipLabel">Tip for your driver</span><span id="sumTip">$0.00</span></div>
+          <div class="tip-row" id="tipButtons">
+            <button type="button" class="tip-btn" data-tip="0" aria-pressed="false">No tip</button>
+            <button type="button" class="tip-btn" data-tip="10" aria-pressed="false">10%</button>
+            <button type="button" class="tip-btn is-active" data-tip="15" aria-pressed="true">15%</button>
+            <button type="button" class="tip-btn" data-tip="20" aria-pressed="false">20%</button>
+            <label class="tip-custom"><input type="number" id="customTipInput" min="0" max="100" inputmode="numeric" placeholder="Custom %" aria-label="Custom tip percent"></label>
+          </div>
+          <p class="field-note" id="customTipNote" role="status" hidden></p>
+          <p class="field-note" id="tipNote">100% of your tip goes to your driver.</p>
+        </div>
+        <div class="total-row total-grand"><span>Total</span><span id="sumTotal">$0.00</span></div>
+      </div>
+    </aside>
+
+      <!-- Card payment is hosted by Stripe (Payment Element: card,
+           Apple Pay and Google Pay), mounted here in Review-and-pay
+           before the order is placed (deferred intent). Card details
+           never touch our code or servers. -->
+      <div id="paymentElementBox">
+        <p class="field-note" id="paymentSetupNote" role="status"></p>
+        <div id="expressCheckoutBox" hidden>
+          <div id="expressCheckoutElement"></div>
+          <p class="express-divider"><span>or pay by card</span></p>
+        </div>
+        <div id="paymentElement"></div>
+        <p class="field-note" id="paymentStripeNote">Pay by card, Apple Pay, or Google Pay. Payment is handled by Stripe &mdash; card details never touch our servers.</p>
+      </div>
+      <p class="field-note" id="paymentNote" role="status" hidden></p>
+      <div class="place-order-block">
+      <button type="button" class="btn btn-primary btn-block" id="placeOrderButton">Pay</button>
+      <p class="warning-note" id="checkoutMinimumWarning" role="status" hidden></p>
+      <p class="muted small" id="placeOrderNote" role="status">The kitchen starts once payment is confirmed.</p>
+      </div>
+    </fieldset>
+  </div>
+  <div class="checkout-sticky-bar" id="checkoutStickyBar">
+    <div class="checkout-sticky-total"><span>Total</span><strong id="stickyTotal">$0.00</strong></div>
+    <button type="button" class="btn btn-primary" id="stickyPlaceButton">Pay</button>
+  </div>
+</section>
+
+<!-- Tracking view -->
+<section class="flow tracking-view" id="trackingView" hidden aria-label="Order tracking">
+  <div class="track-head">
+    <p class="track-meta" id="trackingMeta"></p>
+    <h1 id="trackingHeadline">Your order</h1>
+    <p class="track-status" id="trackingStatus" role="status"></p>
+    <p class="track-scheduled" id="trackingScheduled" role="status" hidden></p>
+    <ol class="timeline" id="trackingTimeline"></ol>
+  </div>
+  <p class="warning-note tracking-message-notice" id="trackingMessageNotice" role="status" hidden></p>
+  <div class="track-block" id="substitutePanel" hidden></div>
+  <div class="track-block" id="trackingPaymentPanel" hidden>
+    <h2>Finish paying</h2>
+    <p class="field-note" id="trackingPaymentNote" role="status"></p>
+    <div id="trackingExpressCheckoutBox" hidden>
+      <div id="trackingExpressCheckoutElement"></div>
+      <p class="express-divider"><span>or pay by card</span></p>
+    </div>
+    <div id="trackingPaymentElement"></div>
+    <button type="button" class="btn btn-primary btn-block" id="trackingPayButton">Pay now</button>
+  </div>
+  <div class="track-block" id="ratingPanel" hidden>
+    <h2>How was it?</h2>
+    <div class="stars" id="starRow" role="radiogroup" aria-label="Rate your order"></div>
+    <label class="field float-field"><input type="text" id="ratingComment" maxlength="300" placeholder="Comment (optional)" aria-label="Comment, optional"><span class="float-label" aria-hidden="true">Comment</span></label>
+    <button type="button" class="btn btn-primary" id="submitRatingButton">Send rating</button>
+    <span class="field-note" id="ratingStatus" role="status"></span>
+  </div>
+  <div class="track-block tracking-actions">
+    <button type="button" class="btn btn-secondary" id="messageRestaurantButton">Message restaurant</button>
+    <button type="button" class="btn btn-secondary" id="messageDriverButton">Message driver</button>
+    <a class="btn btn-secondary" id="callDriverLink" href="#" hidden>Call driver</a>
+    <div class="message-box" id="messageBox" hidden>
+      <ul class="message-thread" id="messageThread" aria-label="Messages"></ul>
+      <label class="field float-field"><input type="text" id="messageInput" maxlength="300" placeholder="Type a message" aria-label="Type a message"><span class="float-label" aria-hidden="true">Message</span></label>
+      <button type="button" class="btn btn-primary" id="sendMessageButton">Send message</button>
+    </div>
+    <button type="button" class="btn btn-secondary" id="cancelOrderButton" hidden>Cancel order</button>
+    <button type="button" class="btn btn-secondary print-receipt" id="printReceiptButton">Print receipt</button>
+  </div>
+  <div class="track-block tracking-recap" id="trackingRecap" hidden></div>
+  <button type="button" class="btn btn-primary btn-block" id="backToMenuButton">Back to menu</button>
+</section>
+
+<div class="added-toast" id="visibleToast" hidden><span id="visibleToastText"></span><button type="button" id="visibleToastAction" hidden></button></div>
+<p class="visually-hidden" id="liveStatus" role="status" aria-live="polite"></p>
+<script src="counterdoor-engine.js?v=3.0.0"></script>
+<script src="app.js?v=3.0.0"></script>
+</body>
+</html>

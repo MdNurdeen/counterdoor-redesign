@@ -1,0 +1,2032 @@
+"use strict";
+const VERSION="v3.0.0";
+const CD=window.CounterDoorEngine;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money=c=>"$"+(Math.max(0,Math.round(c||0))/100).toFixed(2);
+const ICONS={
+  orders:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>',
+  menu:'<path d="M5 3v7a3 3 0 0 0 6 0V3M8 3v18M19 21V3c-3 1-4 4-4 8h4"/>',
+  money:'<path d="M3 6h18v12H3zM3 10a4 4 0 0 0 4-4M21 14a4 4 0 0 0-4 4"/><circle cx="12" cy="12" r="2.5"/>',
+  history:'<path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 4v4.5h4.5M12 8v4.5l3 1.8"/>',
+  settings:'<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.8"/><circle cx="8" cy="17" r="2.8"/>',
+  lock:'<path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"/>',
+  back:'<path d="M9 5h12v14H9l-6-7zM12 9.5l5 5M17 9.5l-5 5"/>',
+  chev:'<path d="m9 5 7 7-7 7"/>',left:'<path d="M19 12H5M11 6l-6 6 6 6"/>',up:'<path d="M12 19V5M6 11l6-6 6 6"/>',down:'<path d="M12 5v14M6 13l6 6 6-6"/>',
+  chat:'<path d="M4 5h16v11H11l-5 4v-4H4z"/>',clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>',
+  warn:'<path d="M12 4 2.5 20h19zM12 10v4.5M12 17.4v.1"/>',search:'<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
+  tick:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',plus:'<path d="M12 5v14M5 12h14"/>',x:'<path d="M6 6l12 12M18 6 6 18"/>'};
+const DAYS=[["mon","Mon"],["tue","Tue"],["wed","Wed"],["thu","Thu"],["fri","Fri"],["sat","Sat"],["sun","Sun"]];
+const ROLE_LABEL={staff:"Staff",manager:"Manager",owner:"Owner"};
+const S={screen:"boot",authMode:"login",step:2,role:null,lockRole:"staff",entry:"",lockBusy:false,
+  pinStatus:null,pinError:"",nav:"orders",orderTab:"live",menuSearch:"",moneyRange:"today",
+  historySearch:"",historyFilter:"all",inviteMode:false,notice:"",error:"",busy:false,setupDone:false,lastKey:"",
+  cooldownUntil:{},triesLeft:{},editingSetup:false,fieldError:null,focusField:"",linkExpired:false,
+  chatOrderId:null,setPage:"",pauseMins:30,lastActivity:Date.now()};
+let toastTimer=null;
+function toast(msg,action){
+  const t=$("toast");t.innerHTML="";
+  const span=document.createElement("span");span.textContent=msg;t.appendChild(span);
+  if(action){const b=document.createElement("button");b.type="button";b.textContent=action.label;
+    b.onclick=()=>{t.style.display="none";action.fn();};t.appendChild(b);}
+  t.style.display="flex";clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>t.style.display="none",action?8000:3800);
+}
+function fieldFail(id,msg){const e=new Error(msg);e.field=id;throw e;}
+function fieldErr(id){return S.fieldError&&S.fieldError.id===id
+  ?`<p class="field-err" role="alert">${esc(S.fieldError.msg)}</p>`:"";}
+function strictMoneyCents(v){
+  const t=String(v==null?"":v).trim().replace(/^\$/,"");
+  if(!/^\d+(\.\d{1,2})?$/.test(t))return null;
+  return Math.round(parseFloat(t)*100);
+}
+function validEmail(v){return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(v||"").trim());}
+function offlineBanner(){
+  const off=(typeof navigator!=="undefined"&&navigator.onLine===false);
+  return off?`<div class="banner banner-amber" role="status">You are offline. Changes will not save until the connection returns.</div>`:"";
+}
+function status(){return CD?CD.status():{signedIn:false,memberRole:null,email:""};}
+function membership(){return CD&&CD.membership?CD.membership():null;}
+function shelf(){return CD&&CD.getShelf?CD.getShelf():null;}
+function rest(){const sh=shelf();return sh&&sh.restaurant?sh.restaurant:null;}
+function cfg(){const sh=shelf();return sh&&sh.config?sh.config:{};}
+function pinsReady(){const p=S.pinStatus;return !!(p&&p.staff_set&&p.manager_set&&p.owner_set);}
+function progressKey(){const m=membership();return "cd-v2-setup-"+((m&&(m.slug||m.restaurantId))||status().email||"new");}
+function loadProgress(){try{return JSON.parse(localStorage.getItem(progressKey())||"{}");}catch(e){return{};}}
+function saveProgress(patch){try{const p={...loadProgress(),...patch};localStorage.setItem(progressKey(),JSON.stringify(p));}catch(e){}}
+function setupComplete(){
+  const p=loadProgress();if(p.done)return true;
+  const r=rest(),sh=shelf();
+  return !!(r&&r.name&&r.address&&r.phone&&sh&&(sh.items||[]).length&&pinsReady());
+}
+function customerLink(){
+  const r=rest();const slug=r?r.slug:"";
+  const base=new URL("../",location.href).href;
+  return slug&&slug!=="punjabi-kitchen"?base+"?restaurant="+encodeURIComponent(slug):base;
+}
+function plain(e){return CD?CD.plainError(e&&e.message||e):String(e&&e.message||e);}
+
+/* ---------- state routing ---------- */
+async function refreshPinStatus(){
+  if(!status().signedIn||!status().memberRole){S.pinStatus=null;return;}
+  try{S.pinStatus=await CD.pinStatus();S.pinError="";}
+  catch(e){S.pinError=plain(e);}
+}
+function route(){
+  const st=status();
+  if(S.screen==="recovery")return render();
+  if(!st.signedIn){S.screen="auth";S.role=null;}
+  else if(!st.memberRole){S.screen="setup";S.step=2;}
+  else if(st.memberRole!=="owner"&&!pinsReady()){S.screen="waiting";}
+  else if(!setupComplete()||S.editingSetup||(S.screen==="setup"&&S.step>=6)){
+    /* A3: a completed setup never traps the owner in the wizard on
+       reload/sign-in; edit mode is an in-session flag with an exit. */
+    S.screen="setup";
+    if(!S.editingSetup){
+      const p=loadProgress();
+      if(p.step&&p.step>=2&&p.step<=7&&!setupComplete())S.step=p.step;
+      else{const r=rest(),sh=shelf();
+        S.step=!(r&&r.address&&r.phone)?2:!(sh&&(sh.items||[]).length)?4:!pinsReady()?6:7;}
+    }
+  }
+  else if(!S.role){S.screen="lock";}
+  else{S.screen="app";}
+  if(CD.setOrdersEnabled)CD.setOrdersEnabled(S.screen==="app");
+  render();
+}
+function stateKey(){
+  const st=status(),r=rest();
+  return [st.signedIn,st.memberRole,r?r.slug:"",pinsReady(),S.screen,S.step,S.role].join("|");
+}
+function captureForm(){
+  const vals={},switches={},days={};let focus=null;
+  document.querySelectorAll("#root input,#root textarea,#root select").forEach(el=>{
+    if(!el.id||el.type==="file")return; /* A2: never capture/restore file inputs */
+    const untouched=el.type==="checkbox"?el.checked===el.defaultChecked:el.value===el.defaultValue;
+    if(!untouched)vals[el.id]=el.type==="checkbox"?el.checked:el.value;
+    if(document.activeElement===el)focus=el.id;});
+  /* A1: switch + day-pill state is form state. Capturing it before
+     any re-render is what makes Pause/pickup/delivery/hours persist. */
+  document.querySelectorAll('#root [role="switch"][id]').forEach(el=>switches[el.id]=el.classList.contains("on"));
+  document.querySelectorAll("#root [data-day],#root [data-always-day],#root [data-set-day],#root [data-set-always-day],#root [data-pause-mins]").forEach(el=>{
+    const k=el.dataset.day?"day:"+el.dataset.day:el.dataset.alwaysDay?"always:"+el.dataset.alwaysDay
+      :el.dataset.setDay?"setday:"+el.dataset.setDay:el.dataset.setAlwaysDay?"setalways:"+el.dataset.setAlwaysDay
+      :"pause:"+el.dataset.pauseMins;
+    days[k]=el.classList.contains("on");});
+  return{vals,focus,switches,days};
+}
+function restoreForm(c){
+  if(!c)return;
+  Object.entries(c.vals||{}).forEach(([id,v])=>{const el=$(id);
+    if(!el||el.type==="file")return;
+    if(el.type==="checkbox")el.checked=!!v;else if(el.value!==v)el.value=v;});
+  Object.entries(c.switches||{}).forEach(([id,on])=>{const el=$(id);if(!el)return;
+    el.classList.toggle("on",!!on);el.setAttribute("aria-checked",!!on);});
+  Object.entries(c.days||{}).forEach(([k,on])=>{
+    const [kind,val]=k.split(":");
+    const el=document.querySelector(kind==="day"?`[data-day="${val}"]`
+      :kind==="always"?`[data-always-day="${val}"]`
+      :kind==="setday"?`[data-set-day="${val}"]`
+      :kind==="setalways"?`[data-set-always-day="${val}"]`:`[data-pause-mins="${val}"]`);
+    if(el){el.classList.toggle("on",!!on);el.setAttribute("aria-pressed",!!on);}});
+  const dc=$("deliveryCard"),sd=$("swDelivery");
+  if(dc&&sd)dc.hidden=!sd.classList.contains("on");
+  const focusId=S.focusField||c.focus;S.focusField="";
+  if(focusId&&$(focusId)){const el=$(focusId);el.focus();
+    try{el.setSelectionRange(el.value.length,el.value.length);}catch(e){}}
+}
+function render(){
+  const cap=captureForm();
+  const r=$("root");
+  if(S.screen==="boot")r.innerHTML=`<div class="wrap">${brand()}<p class="sub">Loading…</p></div>`;
+  else if(S.screen==="auth")r.innerHTML=viewAuth();
+  else if(S.screen==="recovery")r.innerHTML=viewRecovery();
+  else if(S.screen==="waiting")r.innerHTML=viewWaiting();
+  else if(S.screen==="setup")r.innerHTML=viewSetup();
+  else if(S.screen==="lock")r.innerHTML=viewLock();
+  else r.innerHTML=viewApp();
+  bind();
+  restoreForm(cap);
+  S.lastKey=stateKey();
+}
+function brand(sub){
+  return `<div class="brand-row"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" class="mark-bg"/><path d="M18 40V16h28v24" fill="none" class="mark-line" stroke-width="7"/><path d="M10 44h44v8H10z" class="mark-fill"/></svg>
+    <span class="brand-name">CounterDoor</span>${sub?`<span class="brand-sub">${esc(sub)}</span>`:""}</div>`;
+}
+function accountRow(hideEmail){
+  const st=status();
+  return `<div class="account-row"><span>${hideEmail?"This device is signed in.":"Signed in as "+esc(st.email||"owner")}</span>
+    <button class="quiet" id="signOutBtn" type="button">Sign out</button></div>`;
+}
+function errNote(){return S.error?`<div class="note note-err" role="alert">${esc(S.error)}</div>`:"";}
+function okNote(){return !S.error&&S.notice?`<div class="note note-ok">${esc(S.notice)}</div>`:"";}
+
+/* ---------- 1 · Account ---------- */
+function viewAuth(){
+  const create=S.authMode==="create";
+  return `<div class="door"><div class="door-side">${brand()}
+    <p class="door-line">Orders, menu and money for your restaurant, on one counter.</p></div>
+  <main class="door-main"><div class="narrow">
+  <h1>${create?"Create your account":"Log in"}</h1>
+  <p class="sub">${create?"Then set up your restaurant in six short steps.":"Use your restaurant account."}</p>
+  <div class="tabs">
+    <button class="tab ${!create?"on":""}" id="tabLogin" type="button" aria-pressed="${!create}">Log in</button>
+    <button class="tab ${create?"on":""}" id="tabCreate" type="button" aria-pressed="${create}">Create account</button>
+  </div>
+  ${offlineBanner()}${errNote()}${okNote()}
+  <div class="field"><label for="email">Email</label>
+    <input id="email" type="email" autocomplete="username" inputmode="email" placeholder="owner@example.com">${fieldErr("email")}</div>
+  <div class="field"><label for="password">Password</label>
+    <div class="pw-wrap"><input id="password" type="password" autocomplete="${create?"new-password":"current-password"}">
+    <button class="pw-show" data-show-pw="password" type="button">Show</button></div>${create?`<p class="hint">At least 8 characters.</p>`:""}${fieldErr("password")}</div>
+  <div class="stack">
+  <button class="btn btn-p btn-block" id="authBtn" type="button" ${S.busy?"disabled":""}>${S.busy?"Please wait…":create?"Create account":"Log in"}</button>
+  <button class="btn btn-s btn-block" id="googleBtn" type="button">${googleG()} Continue with Google</button>
+  ${S.linkExpired?`<button class="btn btn-s btn-block" id="resendBtn" type="button">Resend confirmation email</button>
+  <p class="hint">For a password reset link, type your email above and tap Forgot password.</p>`:""}
+  ${create?"":`<button class="quiet" id="forgotBtn" type="button">Forgot password?</button>`}</div>
+  <footer>CounterDoor restaurant app ${VERSION}</footer></div></main></div>`;
+}
+function googleG(){return `<svg width="19" height="19" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>`;}
+function viewRecovery(){
+  return `<div class="wrap">${brand()}${accountRow()}
+  <h1>Choose a new password</h1><p class="sub">Use at least 8 characters.</p>
+  ${offlineBanner()}${errNote()}${okNote()}
+  <div class="field"><label for="newPassword">New password</label>
+    <div class="pw-wrap"><input id="newPassword" type="password" autocomplete="new-password" placeholder="New password">
+    <button class="pw-show" data-show-pw="newPassword" type="button">Show</button></div>${fieldErr("newPassword")}</div>
+  <button class="btn btn-p btn-block" id="savePasswordBtn" type="button">Save new password</button>
+  <footer>CounterDoor restaurant app ${VERSION}</footer></div>`;
+}
+function viewWaiting(){
+  const r=rest();
+  return `<div class="wrap">${brand(r?r.name:"Restaurant app")}${accountRow()}
+  ${offlineBanner()}${errNote()}
+  <div class="card"><h2>Setup is not finished yet</h2>
+  <p>The owner needs to finish setup and create the staff PINs before this device can open the order app. This screen checks again on its own.</p>
+  <button class="btn btn-p btn-block" id="waitingRetryBtn" type="button">Check again</button></div>
+  <footer>CounterDoor restaurant app ${VERSION}</footer></div>`;
+}
+
+/* ---------- 2–7 · Setup cards ---------- */
+const STEP_TITLES={2:"Restaurant identity",3:"Hours",4:"Menu",5:"Ordering basics",6:"Staff access",7:"Your ordering link"};
+function viewSetup(){
+  const step=S.step;
+  const body=step===2?setupIdentity():step===3?setupHours():step===4?setupMenu():
+    step===5?setupOrdering():step===6?setupPins():setupLink();
+  return `<div class="door setup"><div class="door-side">${brand()}
+    <ol class="steps">${[2,3,4,5,6,7].map(n=>`<li class="${n<step?"done":n===step?"now":""}" ${n===step?'aria-current="step"':""}>${STEP_TITLES[n]}</li>`).join("")}</ol>
+    ${accountRow()}</div>
+  <main class="door-main"><div class="narrow">
+  <div class="setup-top"><span class="step-label">Step ${step-1} of 6</span>
+  ${S.editingSetup?`<button class="quiet" id="exitSetupBtn" type="button">Back to the app</button>`:""}</div>
+  ${offlineBanner()}${errNote()}${okNote()}${body}
+  <footer>Your progress saves as you go. ${VERSION}</footer></div></main></div>`;
+}
+function setupNav(nextLabel,opts){
+  opts=opts||{};
+  return `<div class="action-bar"><div class="btn-row">
+    ${S.step>2?`<button class="btn btn-s" id="backBtn" type="button">Back</button>`:""}
+    ${S.editingSetup?`<button class="btn btn-s" id="cancelSetupBtn" type="button">Cancel</button>`:""}
+    <button class="btn btn-p" id="nextBtn" type="button" ${S.busy?"disabled":""}>${S.busy?"Saving…":esc(nextLabel)}</button></div>
+    ${opts.skip?`<button class="quiet" id="skipBtn" type="button">${esc(opts.skip)}</button>`:""}</div>`;
+}
+function setupIdentity(){
+  const r=rest()||{},sh=cfg().shelf||{};
+  const noRest=!status().memberRole;
+  return `<h1>Your restaurant</h1>
+  <p class="sub">The basics customers see. Logo and GST/HST can wait.</p>
+  <div class="card">
+    <div class="field"><label for="rName">Restaurant name</label>
+      <input id="rName" type="text" autocomplete="organization" placeholder="e.g. Punjabi Kitchen" value="${esc(r.name||"")}">${fieldErr("rName")}</div>
+    <div class="field"><label for="rAddress">Address</label>
+      <input id="rAddress" type="text" autocomplete="street-address" placeholder="Start typing your address…" value="${esc(r.address||"")}">
+      <div id="addrSuggest" role="listbox" hidden></div>
+      <p class="hint" id="addrHint">Pick a suggestion to pin your location for delivery distance, or type it yourself. Address search © OpenStreetMap contributors.</p>${fieldErr("rAddress")}</div>
+    <div class="field"><label for="rPhone">Restaurant phone</label>
+      <input id="rPhone" type="tel" autocomplete="tel" inputmode="tel" placeholder="902-555-0100" value="${esc(r.phone||"")}">${fieldErr("rPhone")}</div>
+    <div class="grid2 stack">
+      <div class="field"><label for="rLogo">Logo link <span class="hint">optional</span></label>
+        <input id="rLogo" type="url" placeholder="https://…" value="${esc(cfg().logo_url||"")}">${fieldErr("rLogo")}</div>
+      <div class="field"><label for="rGst">GST/HST number <span class="hint">optional</span></label>
+        <input id="rGst" type="text" placeholder="Add later if unsure" value="${esc(sh.gst_hst||"")}">${fieldErr("rGst")}</div>
+    </div>
+  </div>
+  ${noRest?`<div class="note note-info">Joining a restaurant that already exists?
+    <button class="quiet" id="inviteToggle" type="button">Use an invite code</button></div>
+    ${S.inviteMode?`<div class="card"><div class="field"><label for="inviteCode">Invite code</label>
+      <input id="inviteCode" type="text" autocapitalize="characters" spellcheck="false" placeholder="CD-XXXXX-XXXXX"></div>
+      <button class="btn btn-s btn-block" id="inviteBtn" type="button">Join with invite code</button></div>`:""}`:""}
+  ${setupNav("Save and continue")}`;
+}
+function hoursPrefill(){
+  const h=cfg().hours||{};
+  const first=DAYS.map(([d])=>h[d]).find(x=>x&&x.open&&x.close)||{open:"11:00",close:"22:00"};
+  const openDays=DAYS.filter(([d])=>h[d]&&h[d].open&&!h[d].closed).map(([d])=>d);
+  return{open:first.open,close:first.close,days:openDays.length?openDays:DAYS.map(([d])=>d)};
+}
+function hoursFields(p){
+  p=p||"";
+  const hp=hoursPrefill();
+  const alwaysDays=DAYS.filter(([d])=>{const h=(cfg().hours||{})[d];return h&&h.always;}).map(([d])=>d);
+  const overnight=hp.close<=hp.open;
+  return `<div class="card">
+    ${switchRow(p+"alwaysOpen","Always open (24 hours)","Every day, around the clock. Pause orders still overrides.",alwaysDays.length===7)}
+    <div class="field"><label>Or 24 hours on these days only</label>
+      <div class="days">${DAYS.map(([d,label])=>
+        `<button class="day ${alwaysDays.includes(d)?"on":""}" data-${p}always-day="${d}" type="button" aria-pressed="${alwaysDays.includes(d)}">${label} 24h</button>`).join("")}</div></div>
+    <div class="grid2">
+      <div class="field"><label for="${p}openTime">Opens</label><input id="${p}openTime" type="time" value="${esc(hp.open)}"></div>
+      <div class="field"><label for="${p}closeTime">Closes</label><input id="${p}closeTime" type="time" value="${esc(hp.close)}">${fieldErr(p+"closeTime")}</div>
+    </div>
+    <p class="hint" id="${p}overnightHint">${overnight?"Closing time is after midnight — for example 10:00 a.m. to 2:00 a.m. the next morning.":"If you close after midnight, set the closing time to the early-morning time, for example 2:00 a.m."}</p>
+    <div class="field"><label>Open on</label>
+      <div class="days">${DAYS.map(([d,label])=>
+        `<button class="day ${hp.days.includes(d)?"on":""}" data-${p}day="${d}" type="button" aria-pressed="${hp.days.includes(d)}">${label}</button>`).join("")}</div>
+      ${fieldErr(p+"openDays")}</div>
+    <p class="hint">One set of hours for every open day. For a holiday, pause orders that day from the Orders screen.</p>
+  </div>`;
+}
+function readHours(p){
+  p=p||"";
+  const open=$(p+"openTime").value,close=$(p+"closeTime").value;
+  const alwaysAll=$(p+"alwaysOpen")&&$(p+"alwaysOpen").classList.contains("on");
+  const alwaysDays=[...document.querySelectorAll(`[data-${p}always-day].on`)].map(b=>b.dataset[p+"alwaysDay"]||b.getAttribute("data-"+p+"always-day"));
+  if(!alwaysAll&&(!open||!close))fieldFail(p+"closeTime","Pick opening and closing times.");
+  if(!alwaysAll&&open===close)fieldFail(p+"closeTime","Opening and closing times are the same. Pick different times, or turn on Always open.");
+  const days=[...document.querySelectorAll(`[data-${p}day].on`)].map(b=>b.getAttribute("data-"+p+"day"));
+  if(!alwaysAll&&!days.length&&!alwaysDays.length)fieldFail(p+"openDays","Pick at least one open day.");
+  const hours={};DAYS.forEach(([d])=>{hours[d]=(alwaysAll||alwaysDays.includes(d))?{always:true}
+    :days.includes(d)?{open,close}:{closed:true};});
+  return{hours,overnight:!alwaysAll&&close<open};
+}
+function setupHours(){
+  return `<h1>Opening hours</h1>
+  <p class="sub">When customers can order.</p>
+  ${hoursFields("")}
+  ${setupNav("Save and continue")}`;
+}
+function menuGroups(){const sh=shelf();return sh&&sh.groups?sh.groups:[];}
+function menuItems(){const sh=shelf();return sh&&sh.items?sh.items:[];}
+function setupMenu(){
+  const groups=menuGroups(),items=menuItems();
+  const gname={};groups.forEach(g=>gname[g.id]=g.name);
+  const list=groups.map(g=>{
+    const gi=items.filter(i=>i.group_id===g.id);
+    if(!gi.length)return"";
+    return `<div class="menu-group">${esc(g.name)}</div>`+gi.map(i=>
+      `<div class="menu-item"><span class="grow"><span class="n">${esc(i.name)}</span><br><span class="p">${money(i.price_cents)}</span></span>
+       <button class="quiet" data-wiz-edit="${esc(i.id)}" type="button">Edit</button>
+       <button class="quiet" data-wiz-del="${esc(i.id)}" type="button">Delete</button></div>`).join("");
+  }).join("");
+  const ungrouped=items.filter(i=>!gname[i.group_id]);
+  return `<h1>Your menu</h1>
+  <p class="sub">Items and prices are enough to start. Add a photo now or later — no photo means a clean placeholder, never another dish's picture.</p>
+  <div class="card">
+    ${items.length?`<p><b>${items.length} item${items.length===1?"":"s"}</b> on the menu.</p>
+      <div class="menu-list">${list}${ungrouped.length?`<div class="menu-group">Menu</div>`+ungrouped.map(i=>
+        `<div class="menu-item"><span class="grow"><span class="n">${esc(i.name)}</span><br><span class="p">${money(i.price_cents)}</span></span>
+         <button class="quiet" data-wiz-edit="${esc(i.id)}" type="button">Edit</button>
+         <button class="quiet" data-wiz-del="${esc(i.id)}" type="button">Delete</button></div>`).join(""):""}</div>`
+      :`<p>No items yet. Add your first item below, or paste a list.</p>`}
+  </div>
+  <div class="card"><h2>Add an item</h2>
+    <div class="field"><label for="itemName">Item name</label><input id="itemName" type="text" placeholder="e.g. Butter Chicken">${fieldErr("itemName")}</div>
+    <div class="grid2">
+      <div class="field"><label for="itemPrice">Price ($)</label><input id="itemPrice" type="text" inputmode="decimal" placeholder="16.99">${fieldErr("itemPrice")}</div>
+      <div class="field"><label for="itemGroup">Group</label>
+        <input id="itemGroup" type="text" list="groupList" placeholder="Mains">
+        <datalist id="groupList">${groups.map(g=>`<option value="${esc(g.name)}">`).join("")}</datalist></div>
+    </div>
+    <div class="field"><label for="itemPhoto">Photo <span class="hint">optional — camera or library, square crop, never stretched</span></label>
+      <input id="itemPhoto" type="file" accept="image/*"></div>
+    <button class="btn btn-s btn-block" id="addItemBtn" type="button">Add item</button>
+    <div class="field"><label for="pasteMenu">Or paste a list <span class="hint">one per line: Name | price | group</span></label>
+      <textarea id="pasteMenu" placeholder="Butter Chicken | 16.99 | Mains&#10;Garlic Naan | 4.49 | Breads"></textarea></div>
+    <button class="btn btn-s btn-block" id="pasteBtn" type="button">Add pasted items</button>
+  </div>
+  ${items.length?"":`<p class="hint">Add at least one item to continue.</p>`}${setupNav("Save and continue")}`;
+}
+function switchRow(id,title,desc,on){
+  return `<div class="switch-row"><span class="grow"><span class="t">${esc(title)}</span>
+    ${desc?`<br><span class="d">${esc(desc)}</span>`:""}</span>
+    <button class="sw ${on?"on":""}" id="${id}" type="button" role="switch" aria-checked="${!!on}" aria-label="${esc(title)}"><i></i></button></div>`;
+}
+function orderingFields(p){
+  p=p||"";
+  const c=cfg();
+  const pickup=c.pickup_enabled!==false,delivery=c.delivery_enabled!==false;
+  const zone=c.delivery_zone||{};
+  return `<div class="card">
+    ${switchRow(p+"swPickup","Pickup","Customers collect at the counter",pickup)}
+    ${switchRow(p+"swDelivery","Delivery","Orders go out with a delivery company",delivery)}
+    ${fieldErr(p+"swDelivery")}
+    <div class="grid2">
+      <div class="field"><label for="${p}prepMin">Prep time (minutes)</label>
+        <input id="${p}prepMin" type="number" min="1" max="180" inputmode="numeric" value="${esc(c.prep_default_min||25)}">${fieldErr(p+"prepMin")}</div>
+      <div class="field"><label for="${p}taxRate">Tax rate (%)</label>
+        <input id="${p}taxRate" type="number" min="0" max="30" step="0.01" inputmode="decimal" value="${esc(((c.tax_rate_bp||1500)/100).toFixed(2).replace(/\.?0+$/,"")||"15")}">${fieldErr(p+"taxRate")}</div>
+    </div>
+    <div class="field"><label for="${p}minimum">Minimum order ($) <span class="hint">0 for none</span></label>
+      <input id="${p}minimum" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(((c.minimum_order_cents==null?1500:c.minimum_order_cents)/100).toFixed(2))}">${fieldErr(p+"minimum")}</div>
+  </div>
+  <div class="card" id="${p}deliveryCard" ${delivery?"":"hidden"}><h2>Delivery area and fee</h2>
+    <div class="field"><label for="${p}zoneLabel">Area you deliver to</label>
+      <input id="${p}zoneLabel" type="text" placeholder="e.g. Halifax peninsula and nearby" value="${esc(zone.label||"")}"></div>
+    <div class="grid2">
+      <div class="field"><label for="${p}feeBase">Base fee ($)</label>
+        <input id="${p}feeBase" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(((c.fee_base_cents||500)/100).toFixed(2))}">${fieldErr(p+"feeBase")}</div>
+      <div class="field"><label for="${p}feeKm">Covers up to (km)</label>
+        <input id="${p}feeKm" type="number" min="0" step="0.5" inputmode="decimal" value="${esc(c.fee_base_km||3)}">${fieldErr(p+"feeKm")}</div>
+    </div>
+    <div class="grid2">
+      <div class="field"><label for="${p}feePerKm">Extra per km ($)</label>
+        <input id="${p}feePerKm" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(((c.fee_per_km_cents||100)/100).toFixed(2))}">${fieldErr(p+"feePerKm")}</div>
+      <div class="field"><label for="${p}zoneMax">Farthest delivery (km)</label>
+        <input id="${p}zoneMax" type="number" min="1" step="1" inputmode="numeric" value="${esc(zone.max_km||20)}">${fieldErr(p+"zoneMax")}</div>
+    </div>
+  </div>`;
+}
+function readOrdering(p){
+  p=p||"";
+  const pickup=$(p+"swPickup").classList.contains("on");
+  const delivery=$(p+"swDelivery").classList.contains("on");
+  if(!pickup&&!delivery)fieldFail(p+"swDelivery","Turn on pickup, delivery, or both.");
+  /* Blank = keep the saved value. Typed 0 for tax/fee is never sent
+     as a silent zero (money rule) — plain message instead. Minimum
+     0 is the one allowed zero: it means no minimum. */
+  const num=(id,label,opts)=>{
+    opts=opts||{};const raw=$(p+id).value.trim();
+    if(raw==="")return null;
+    const v=Number(raw);
+    if(!isFinite(v))fieldFail(p+id,label+" must be a number.");
+    if(v<0)fieldFail(p+id,label+" cannot be below 0.");
+    if(opts.noZero&&v===0)fieldFail(p+id,label+" cannot be set to 0 here — the saved amount stays. Leave it blank to keep the current amount.");
+    if(opts.max!=null&&v>opts.max)fieldFail(p+id,label+" looks too high. Check it and try again.");
+    return v;
+  };
+  const prepRaw=$(p+"prepMin").value.trim();
+  if(prepRaw==="")fieldFail(p+"prepMin","Type the prep time in minutes, between 1 and 180.");
+  const prep=parseInt(prepRaw,10);
+  if(!(prep>=1&&prep<=180))fieldFail(p+"prepMin","Prep time must be between 1 and 180 minutes.");
+  const patch={pickup_enabled:pickup,delivery_enabled:delivery,prep_default_min:prep};
+  const tax=num("taxRate","Tax rate",{noZero:true,max:30});
+  if(tax!=null)patch.tax_rate_bp=Math.round(tax*100);
+  const min=num("minimum","Minimum order",{});
+  if(min!=null)patch.minimum_order_cents=Math.round(min*100);
+  if(delivery){
+    const fb=num("feeBase","Base fee",{noZero:true});
+    if(fb!=null)patch.fee_base_cents=Math.round(fb*100);
+    const fk=num("feeKm","Base distance",{noZero:true,max:100});
+    if(fk!=null)patch.fee_base_km=fk;
+    const fp=num("feePerKm","Extra per km",{noZero:true});
+    if(fp!=null)patch.fee_per_km_cents=Math.round(fp*100);
+    const zm=num("zoneMax","Farthest delivery",{noZero:true,max:200});
+    const oldZone=cfg().delivery_zone||{};
+    const label=$(p+"zoneLabel").value.trim();
+    patch.delivery_zone={...oldZone,
+      label:label||oldZone.label||"",
+      max_km:zm!=null?zm:(oldZone.max_km||20)};
+  }
+  return patch;
+}
+function setupOrdering(){
+  return `<h1>Ordering basics</h1>
+  <p class="sub">How customers can order, and what they pay.</p>
+  ${orderingFields("")}
+  ${setupNav("Save and continue")}`;
+}
+function setupPins(){
+  const p=S.pinStatus||{};
+  const row=(role,set)=>`<div class="field"><label for="pin-${role}">${ROLE_LABEL[role]} PIN
+    ${set?`<span class="badge green">already set</span>`:""}</label>
+    <input id="pin-${role}" type="password" inputmode="numeric" autocomplete="new-password" maxlength="6"
+      placeholder="${set?"Leave blank to keep":"6 digits"}">${fieldErr("pin-"+role)}</div>`;
+  return `<h1>Staff access</h1>
+  <p class="sub">Three different 6-digit PINs for the shared tablet. Staff see orders and stock; managers can refund; the owner sees everything.</p>
+  <div class="card">
+    ${row("staff",p.staff_set)}${row("manager",p.manager_set)}${row("owner",p.owner_set)}
+    <div class="field"><label for="ownerPhone">Owner recovery phone <span class="hint">optional, for a forgotten owner PIN</span></label>
+      <input id="ownerPhone" type="tel" autocomplete="tel" inputmode="tel" placeholder="902-555-0100" value="${esc((cfg().shelf||{}).owner_phone||"")}">${fieldErr("ownerPhone")}</div>
+    <p>PINs are stored hashed on the server, never on this device. Five wrong tries pause that login.</p>
+  </div>
+  ${setupNav("Save PINs and continue")}`;
+}
+function setupLink(){
+  const r=rest()||{},link=customerLink();
+  const items=menuItems().length;
+  return `<h1>Your ordering link</h1>
+  <p class="sub">This is the link customers order from. Put it inside your website, or share it on its own.</p>
+  <div class="card">
+    <div class="link-box"><input id="orderLink" type="text" readonly value="${esc(link)}">
+      <button class="btn btn-s" id="copyLinkBtn" type="button">Copy</button></div>
+    <div class="btn-row">
+      <a class="btn btn-s" href="${esc(link)}" target="_blank" rel="noopener">Preview customer page</a>
+      <button class="btn btn-s" id="shareLinkBtn" type="button">Share link</button>
+    </div>
+    <ul class="checks">
+      <li><span class="ic done">${icon("tick")}</span><span><b>${esc(r.name||"Restaurant")}</b> identity and hours saved</span></li>
+      <li><span class="ic ${items?"done":"todo"}">${items?icon("tick"):icon("warn")}</span><span>${items} menu item${items===1?"":"s"} with prices</span></li>
+      <li><span class="ic ${pinsReady()?"done":"todo"}">${pinsReady()?icon("tick"):icon("warn")}</span><span>Staff, Manager and Owner PINs</span></li>
+      <li><span class="ic todo">${icon("warn")}</span><span><b>Bank and payouts</b> — add it later in Settings, under Payments. Paid orders stay off until then.</span></li>
+    </ul>
+  </div>
+  ${setupNav("Finish setup and enter app")}`;
+}
+
+/* ---------- Daily PIN lock ---------- */
+function cooldownLeftMs(role){return Math.max(0,(S.cooldownUntil[role]||0)-Date.now());}
+function viewLock(){
+  const r=rest();
+  const cool=cooldownLeftMs(S.lockRole);
+  const tries=S.triesLeft[S.lockRole];
+  const role=S.lockRole;
+  const tabs=["staff","manager","owner"].map(x=>
+    `<button class="tab ${role===x?"on":""}" data-lock-role="${x}" type="button" aria-pressed="${role===x}"
+      ${CD.roleAllowed(x)?"":"disabled"}>${ROLE_LABEL[x]}</button>`).join("");
+  const off=cool||S.lockBusy?"disabled":"";
+  const keys=["1","2","3","4","5","6","7","8","9","","0","back"].map(k=>
+    k===""?`<span></span>`
+    :k==="back"?`<button class="key" data-key="back" type="button" aria-label="Delete last digit" ${off}>${icon("back")}</button>`
+    :`<button class="key" data-key="${k}" type="button" ${off}>${k}</button>`).join("");
+  return `<div class="door lock"><div class="door-side">${brand()}
+    <p class="door-name">${esc(r?r.name:"")}</p>
+    ${accountRow(true)}</div>
+  <main class="door-main"><div class="narrow">
+  <h1>Who is working?</h1>
+  <div class="tabs">${tabs}</div>
+  ${CD.roleAllowed("owner")?"":`<p class="hint">This device is signed in as ${esc(status().memberRole||"staff")}, so higher logins are locked here.</p>`}
+  ${offlineBanner()}${errNote()}${okNote()}
+  <p class="lock-ask">Enter the ${ROLE_LABEL[role].toLowerCase()} PIN</p>
+  <div class="dots" role="img" aria-label="${S.entry.length} of 6 digits entered">${Array.from({length:6},(_,i)=>`<span class="dot ${i<S.entry.length?"f":""}"></span>`).join("")}</div>
+  ${cool?`<div class="note note-amber" role="alert">Paused after wrong tries. Try again in ${Math.ceil(cool/1000)} seconds.</div>`
+    :tries!=null&&tries<5?`<p class="lock-tries">${tries} ${tries===1?"try":"tries"} left before this login pauses.</p>`:""}
+  <div class="pad">${keys}</div>
+  ${role==="owner"?`<button class="quiet" id="forgotPinBtn" type="button">Forgot the owner PIN?</button>`
+    :`<p class="hint">Forgot the ${ROLE_LABEL[role].toLowerCase()} PIN? The owner can reset it in Settings.</p>`}
+  <footer>${VERSION}</footer></div></main></div>`;
+}
+
+/* ---------- Daily app ---------- */
+const NAV=[["orders","Orders"],["menu","Menu"],["money","Money"],["history","History"],["settings","Settings"]];
+function orders(){return CD?CD.listOrders().filter(o=>o.status!=="awaiting_payment"):[];}
+function newCount(){return orders().filter(o=>unaccepted(o)).length;}
+function viewApp(){
+  const r=rest(),st=status();
+  const at=S.nav==="yourpage"?"settings":S.nav;
+  const body=S.nav==="yourpage"?viewYourPage():S.nav==="orders"?viewOrders():S.nav==="menu"?viewMenu():
+    S.nav==="money"?viewMoney():S.nav==="history"?viewHistory():viewSettings();
+  const n=newCount();
+  const nav=NAV.filter(([id])=>id!=="money"||S.role!=="staff").map(([id,label])=>
+    `<button class="nav-btn ${at===id?"on":""}" data-nav="${id}" type="button" ${at===id?'aria-current="page"':""}>
+      ${icon(id)}<span>${label}</span>${id==="orders"&&n?`<b class="nav-badge" aria-label="${n} waiting">${n}</b>`:""}</button>`).join("");
+  return `<div class="app">
+  <header class="bar"><span class="bar-name">${esc(r?r.name:"Restaurant")}</span>
+    <span class="bar-role">${ROLE_LABEL[S.role]||""}</span>
+    <button class="bar-lock" id="lockBtn" type="button">${icon("lock")}<span>Lock</span></button></header>
+  <nav class="nav" aria-label="Main">${nav}</nav>
+  <main class="work at-${at}">
+    ${offlineBanner()}
+    ${st.lastError?`<div class="banner banner-red" role="alert"><span>${esc(st.lastError)}</span>
+      <button class="quiet" id="retryBtn" type="button">Try again</button></div>`:""}
+    ${errNote()}${okNote()}${body}
+    <footer>CounterDoor ${VERSION}</footer>
+  </main></div>`;
+}
+function icon(name,cls){return `<svg class="i ${cls||""}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;}
+function lastEventAt(o,status){
+  const e=(o.events||[]).filter(x=>x&&x.status===status).pop();
+  const t=new Date((e&&(e.at||e.created_at))||o.updatedAt||o.placedAt).getTime();
+  return isNaN(t)?Date.now():t;
+}
+function span(min){
+  return min<120?[min,"min"]:min<2880?[Math.round(min/60),"hours"]:[Math.round(min/1440),"days"];
+}
+function clock(ms){return new Date(ms).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});}
+function isGone(o){return fullyRefunded(o)||["cancelled","rejected","expired","noshow"].includes(o.status);}
+/* One big figure per order, readable from across the kitchen, and a colour
+   that only changes when somebody has to do something. */
+function timeFace(o){
+  const since=t=>Math.max(0,Math.floor((Date.now()-t)/60000));
+  const placed=new Date(o.placedAt).getTime();
+  if(isGone(o)||o.status==="delivered")
+    return{tone:"done",big:clock(placed),small:new Date(placed).toLocaleDateString([],{month:"short",day:"numeric"}),line:""};
+  if(unaccepted(o)){
+    if(isSched(o)){const at=new Date(o.scheduledFor).getTime();
+      return{tone:"new",big:clock(at),small:new Date(at).toLocaleDateString([],{weekday:"long"}),line:"Scheduled. Do not prepare it yet."};}
+    const w=since(placed),[n,u]=span(w);
+    return{tone:w>=5?"late":"new",big:n,small:u+" waiting",line:"Paid. Accept it to start."};
+  }
+  if(o.status==="preparing"){
+    const due=dueAt(o),left=minsUntil(due),[n,u]=span(Math.abs(left));
+    return{tone:left<0?"late":left<=5?"soon":"cook",big:left===0?"Now":n,small:left===0?"due":left<0?u+" late":u+" left",line:"Ready by "+clock(due)};
+  }
+  if(o.status==="scheduled"){
+    const start=startCookAt(o),left=minsUntil(start),forT=fmtTime(new Date(o.scheduledFor).getTime());
+    if(left<=0)return{tone:"late",big:"Cook",small:"now",line:"Scheduled for "+forT};
+    return{tone:"plan",big:clock(start),small:"start cooking",line:"Do not prepare yet. It is for "+forT+"."};
+  }
+  if(o.status==="ready"){
+    const t=lastEventAt(o,"ready"),w=since(t),[n,u]=span(w);
+    return{tone:w>=10?"late":"ready",big:n,small:u+" waiting",line:(o.fulfilment==="pickup"?"Waiting for the customer since ":"Waiting for the driver since ")+clock(t)};
+  }
+  if(o.status==="delivery"){const t=lastEventAt(o,"delivery"),[n,u]=span(since(t));
+    return{tone:"plan",big:n,small:u+" on the road",line:"Left at "+clock(t)};}
+  return{tone:"done",big:clock(placed),small:"placed",line:""};
+}
+function dueAt(o){
+  return o.promisedReadyAt?new Date(o.promisedReadyAt).getTime()
+    :(o.acceptedAt?new Date(o.acceptedAt).getTime():new Date(o.updatedAt||o.placedAt).getTime())+prepOf(o)*60000;
+}
+/* Most urgent first: accept, then whatever is due soonest, then later today. */
+function urgency(o){
+  const t=x=>new Date(x).getTime()||0;
+  if(unaccepted(o))return[0,t(o.placedAt)];
+  if(o.status==="preparing")return[1,dueAt(o)];
+  if(o.status==="scheduled")return startCookAt(o)<=Date.now()?[1,startCookAt(o)]:[2,startCookAt(o)];
+  return[3,lastEventAt(o,o.status)];
+}
+function byUrgency(a,b){const x=urgency(a),y=urgency(b);return x[0]-y[0]||x[1]-y[1];}
+function serviceSheet(){
+  const paused=CD.getConfig().pausedUntil>Date.now();
+  openSheet(paused?`<h2>Orders are paused</h2>
+    <p class="sub">Customers can still schedule for later. ASAP orders start again at ${clock(CD.getConfig().pausedUntil)}.</p>
+    <div id="svcError"></div>
+    <button class="btn btn-p btn-block" data-pause="0" type="button">Take orders again now</button>
+    <button class="btn btn-s btn-block" id="sheetClose" type="button">Stay paused</button>`
+  :`<h2>Pause new orders</h2>
+    <p class="sub">Customers see that you are not taking orders right now. Orders you already have are not affected.</p>
+    <div id="svcError"></div>
+    <div class="picks">${[15,30,60].map(m=>`<button class="pick" data-pause="${m}" type="button"><b>${m}</b> min</button>`).join("")}</div>
+    <button class="btn btn-s btn-block" id="sheetClose" type="button">Keep taking orders</button>`);
+  $("sheetClose").onclick=closeSheet;
+  document.querySelectorAll("[data-pause]").forEach(b=>b.onclick=()=>{const m=+b.dataset.pause;
+    saveService({pausedUntil:m?Date.now()+m*60000:0},m?"New orders are paused for "+m+" minutes.":"You are taking orders again.");});
+}
+function prepSheet(){
+  const now=CD.getConfig().prepMinutes||25;
+  openSheet(`<h2>How long is prep right now?</h2>
+    <p class="sub">This is the starting time for every new order. You can still change it when you accept one.</p>
+    <div id="svcError"></div>
+    <div class="picks">${PREP_CHOICES.map(m=>`<button class="pick ${m===now?"on":""}" data-set-prep="${m}" type="button"><b>${m}</b> min</button>`).join("")}</div>
+    <div class="field"><label for="prepOther">Another time, in minutes</label>
+      <div class="link-box"><input id="prepOther" type="number" min="1" max="180" inputmode="numeric" value="${esc(now)}"><button class="btn btn-p" id="prepSave" type="button">Save</button></div></div>
+    <button class="btn btn-s btn-block" id="sheetClose" type="button">Close</button>`);
+  $("sheetClose").onclick=closeSheet;
+  const save=m=>saveService({prepMinutes:m},"Prep time is now "+m+" minutes.");
+  document.querySelectorAll("[data-set-prep]").forEach(b=>b.onclick=()=>save(+b.dataset.setPrep));
+  $("prepSave").onclick=()=>{const m=Number($("prepOther").value);
+    if(!Number.isInteger(m)||m<1||m>180){$("svcError").innerHTML=`<div class="note note-err">Prep time must be between 1 and 180 minutes.</div>`;return;}
+    save(m);};
+}
+async function saveService(patch,done){
+  document.querySelectorAll("#sheet button").forEach(b=>b.disabled=true);
+  try{CD.setConfig(patch);await CD.whenSettled();closeSheet();toast(done);render();}
+  catch(e){document.querySelectorAll("#sheet button").forEach(b=>b.disabled=false);
+    const el=$("svcError");if(el)el.innerHTML=`<div class="note note-err" role="alert">${esc(plain(e))}</div>`;}
+}
+/* Photos on the customer page can be stored relative to it. */
+function photoSrc(u){try{return u?new URL(u,new URL("../",location.href)).href:"";}catch(e){return"";}}
+function thumb(i){const u=photoSrc(i.photo_url);
+  return u?`<img class="thumb" src="${esc(u)}" alt="" loading="lazy" width="56" height="56">`
+    :`<span class="thumb" aria-hidden="true">${esc((i.name||"").slice(0,1).toUpperCase())}</span>`;}
+function settingsPages(){
+  const owner=S.role==="owner",manager=S.role==="manager";
+  return [["device","This device","Sound, light or dark, printer"],
+    ...(owner?[["hours","Opening hours","When customers can order"],
+      ["ordering","Ordering, tax and fees","Pickup, delivery, minimum, distance"]]:[]),
+    ...(owner||manager?[["pins",owner?"PINs":"Staff PIN","Who can open what"]]:[]),
+    ...(owner?[["payments","Payments","Bank and payouts"],["connections","Connections","WhatsApp and delivery company"]]:[]),
+    ["account","Account","Signed-in email, sign out"]];
+}
+function settingsBody(page){
+  const sp=soundPrefs(),r=rest()||{};
+  const look=(()=>{try{return localStorage.getItem("cd-v2-look")||"auto";}catch(e){return"auto";}})();
+  if(page==="hours")return `<h2>Opening hours</h2>${hoursFields("set-")}<div class="savebar"><button class="btn btn-p btn-block" id="saveHoursBtn" type="button">Save hours</button></div>`;
+  if(page==="ordering")return `<h2>Ordering, tax and fees</h2>${orderingFields("set-")}<div class="savebar"><button class="btn btn-p btn-block" id="saveOrderingBtn" type="button">Save ordering settings</button></div>`;
+  if(page==="pins"){const roles=S.role==="owner"?["staff","manager","owner"]:["staff"];
+    return `<h2>${S.role==="owner"?"PINs":"Staff PIN"}</h2><p class="sub">Leave a box blank to keep that PIN. PINs are never shown.</p>
+    ${roles.map(role=>`<div class="field"><label for="set-pin-${role}">New ${ROLE_LABEL[role].toLowerCase()} PIN</label>
+      <input id="set-pin-${role}" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="6 digits">${fieldErr("set-pin-"+role)}</div>`).join("")}
+    <div class="savebar"><button class="btn btn-p btn-block" id="savePinsBtn" type="button">Save PIN changes</button></div>`;}
+  if(page==="payments")return `<h2>Payments</h2>
+    <div class="kv"><span>Bank and payouts</span><span class="badge amber">Not connected</span></div>
+    <p>Bank setup happens with the payment provider, never by typing bank details into CounterDoor. Paid orders stay off until payouts are connected.</p>
+    <button class="btn btn-s btn-block" id="bankBtn" type="button">Connect bank and payouts</button>
+    <div id="bankExplain" hidden><div class="note note-info">This connection is not switched on yet. When it opens, it will start here and finish with the payment provider.</div></div>`;
+  if(page==="connections")return `<h2>Connections</h2>
+    <div class="kv"><span>WhatsApp updates</span><span class="badge amber">Not connected</span></div>
+    <p>Customers still see every update on their tracking page.</p>
+    <div class="kv"><span>Delivery company</span><span class="badge amber">Not connected</span></div>
+    <p>Delivery orders still arrive here. Hand them to your driver as you do today.</p>`;
+  if(page==="account")return `<h2>Account</h2>
+    <div class="kv"><span>Signed in as</span><span>${esc(status().email||"")}</span></div>
+    <div class="kv"><span>Access on this device</span><span>${ROLE_LABEL[S.role]||""}</span></div>
+    <p>Signing out removes this restaurant from the device. To hand the tablet over, use Lock instead.</p>
+    <button class="btn btn-s btn-block" id="signOutBtn2" type="button">Sign out</button>`;
+  return `<h2>This device</h2>
+    ${switchRow("soundMute","Mute the new-order sound","The full-screen alert still shows.",sp.muted)}
+    <div class="field"><label for="soundVolume">Alert volume</label>
+      <select id="soundVolume">
+        <option value="0.5" ${sp.volume===0.5?"selected":""}>Quiet</option>
+        <option value="1" ${sp.volume===1?"selected":""}>Normal</option>
+        <option value="1.8" ${sp.volume===1.8?"selected":""}>Loud</option></select></div>
+    <button class="btn btn-s btn-block" id="soundTestBtn" type="button">Play a test sound</button>
+    <div class="field"><span class="label">Screen</span><div class="tabs">${[["auto","Auto"],["light","Light"],["dark","Dark"]].map(([v,l])=>
+      `<button class="tab ${look===v?"on":""}" data-look="${v}" type="button" aria-pressed="${look===v}">${l}</button>`).join("")}</div></div>
+    <div class="kv"><span>Kitchen printer</span><span class="badge amber">Not connected</span></div>
+    <p>You can print a receipt from any order with this device’s own printer.</p>`;
+}
+function onColour(hex){
+  const l=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(v=>v<=.03928?v/12.92:((v+.055)/1.055)**2.4);
+  return 1.05/(.2126*l[0]+.7152*l[1]+.0722*l[2]+.05)>=4.5?"#ffffff":"#171714";
+}
+/* Every way out of a sheet is the same way out, so leaving "Reject?" by the
+   cross still brings the order's alert back. */
+function dismissSheet(){
+  const b=$("sheet").querySelector("#sheetClose,#eiClose,#wizDelNo,#eiArchiveNo");
+  if(b)b.click();else closeSheet();
+}
+let optDraft=[];
+function itemOptions(item){
+  const sh=shelf();if(!item||!sh||!sh.options)return[];
+  return sh.options.filter(o=>o.item_id===item.id).map(o=>({
+    name:o.name,required:!!o.required,max_picks:o.max_picks||1,
+    choices:(o.choices||[]).map(c=>({name:c.name||c.label||"",
+      price_cents:c.price_cents||0}))}));
+}
+const STATUS_LABEL={awaiting_payment:"Awaiting payment",new:"New order",scheduled:"Scheduled",
+  preparing:"Preparing",ready:"Ready",delivery:"On its way",delivered:"Delivered",
+  rejected:"Rejected",cancelled:"Cancelled",noshow:"No-show",expired:"Expired"};
+function orderAction(o){
+  if(fullyRefunded(o)||["cancelled","rejected","expired","noshow","delivered","awaiting_payment"].includes(o.status))return"";
+  if(o.status==="new"||(o.status==="scheduled"&&!o.acceptedAt))
+    return`<button class="btn btn-p" data-act="accept" data-id="${esc(o.id)}" type="button">Accept order</button>
+    <button class="btn btn-s" data-act="reject" data-id="${esc(o.id)}" type="button">Reject</button>`;
+  if(o.status==="scheduled"){
+    if(startCookAt(o)>Date.now())return"";
+    return`<button class="btn btn-p" data-act="startcook" data-id="${esc(o.id)}" type="button">Start cooking</button>`;
+  }
+  if(o.status==="preparing")return`<button class="btn btn-p" data-act="ready" data-id="${esc(o.id)}" type="button">Mark ready</button>`;
+  if(o.status==="ready"&&o.fulfilment==="pickup")return`<button class="btn btn-p" data-act="handed" data-id="${esc(o.id)}" type="button">Handed to customer</button>`;
+  if(o.status==="ready")return`<button class="btn btn-p" data-act="pickedup" data-id="${esc(o.id)}" type="button">Driver picked up · code ${esc(String(o.id).slice(-3))}</button>`;
+  if(o.status==="delivery")return`<button class="btn btn-p" data-act="delivered" data-id="${esc(o.id)}" type="button">Mark delivered</button>`;
+  return"";
+}
+function orderCard(o,full){
+  const f=timeFace(o),sub=o.substituteRequest;
+  const state=f.tone==="done"?(STATUS_LABEL[o.status]||o.status):"";
+  const act=orderAction(o),msgs=unreadCount(o);
+  return `<article class="ticket is-${f.tone} ${full?"":"is-short"}">
+    <button class="ticket-head" data-open-order="${esc(o.id)}" type="button" aria-label="Open order ${esc(o.id)}">
+      <span class="ticket-time"><b>${esc(f.big)}</b><span>${esc(f.small)}</span></span>
+      <span class="ticket-who"><b>${esc(o.customer||"Customer")}</b>
+        <span>${esc(o.id)}, ${o.fulfilment==="delivery"?"delivery":"pickup"}, ${money(o.totalCents)}</span>
+        ${state?`<span class="ticket-state">${esc(state)}</span>`:""}${f.line?`<span class="ticket-line">${esc(f.line)}</span>`:""}</span>
+      ${icon("chev")}
+    </button>
+    ${refundBadge(o)||sub?`<p class="ticket-flags">${refundBadge(o)}${sub?`<span class="badge ${sub.state==="pending"?"amber":""}">Substitute ${sub.state==="pending"?"waiting for the customer":esc(sub.state)}</span>`:""}</p>`:""}
+    ${full?`<div class="ticket-food">
+      ${o.allergy?`<p class="allergy">${icon("warn")}<span>Allergy: ${esc(o.allergy)}</span></p>`:""}
+      <ul>${(o.items||[]).map(i=>`<li><b>${i.qty}</b><span>${esc(i.name)}${i.opt?`<small>${esc(i.opt)}</small>`:""}</span></li>`).join("")}</ul>
+      ${o.notes?`<p class="ticket-note">Note: ${esc(o.notes)}</p>`:""}</div>`:""}
+    ${full||act||msgs?`<div class="act">${act}
+      <button class="btn btn-s msg-btn" data-chat="${esc(o.id)}" type="button" aria-label="Message the customer${msgs?", "+msgs+" new":""}">${icon("chat")}${msgs?`<span class="msg-badge">${msgs}</span>`:""}</button></div>`:""}
+  </article>`;
+}
+function viewOrders(){
+  const all=orders().slice().reverse();
+  const waiting=CD.listOrders().filter(o=>o.status==="awaiting_payment").slice().reverse();
+  const c=CD.getConfig(),paused=c.pausedUntil>Date.now();
+  const inTab=(o,tab)=>tab==="all"?true:isGone(o)?false
+    :tab==="live"?["new","preparing","scheduled"].includes(o.status):o.status===tab;
+  const tabs=[["live","Live"],["ready","Ready"],["delivery","In delivery"],["all","All"]];
+  const list=all.filter(o=>inTab(o,S.orderTab));
+  if(S.orderTab!=="all")list.sort(byUrgency);
+  const cards=x=>`<div class="rail">${x.map(o=>orderCard(o,S.orderTab!=="all"||!isGone(o)&&o.status!=="delivered")).join("")}</div>`;
+  const groups=[["Accept now",o=>urgency(o)[0]===0],["Cooking",o=>urgency(o)[0]===1],["Later",o=>urgency(o)[0]===2]];
+  const empty={live:"No live orders. New ones open on this screen with a sound.",ready:"Nothing is waiting to be collected.",
+    delivery:"No orders are on the road.",all:"No orders yet."}[S.orderTab];
+  return `<div class="page-top"><h1>Orders</h1>
+    <div class="service">
+      <button class="svc ${paused?"is-paused":"is-on"}" id="serviceBtn" type="button"><i></i><span>${paused?"Paused until "+clock(c.pausedUntil):"Taking orders"}</span></button>
+      <button class="svc" id="prepBtn" type="button">${icon("clock")}<span>Prep ${esc(c.prepMinutes||25)} min</span></button>
+    </div></div>
+  ${status().ordersCapped?`<div class="banner banner-amber">Showing the newest 100 orders. Older orders may not appear in History or Money yet.</div>`:""}
+  <div class="tabs order-tabs">${tabs.map(([id,label])=>{
+    const n=all.filter(o=>inTab(o,id)).length;
+    return`<button class="tab ${S.orderTab===id?"on":""}" data-order-tab="${id}" type="button" aria-pressed="${S.orderTab===id}">${label}${n&&id!=="all"?` <b>${n}</b>`:""}</button>`;}).join("")}</div>
+  ${!list.length?`<p class="empty">${empty}</p>`
+    :S.orderTab==="live"?groups.map(([t,fn])=>{const x=list.filter(fn);return x.length?`<h2 class="rail-title">${t}</h2>${cards(x)}`:"";}).join("")
+    :cards(list)}
+  ${waiting.length?`<section class="unpaid"><h2>Waiting for payment</h2>
+    <p>Not paid yet, so do not prepare these. They expire on their own.</p>
+    ${waiting.map(o=>`<div class="kv"><span>${esc(o.customer||"Customer")}, ${esc(o.id)}, ${money(o.totalCents)}</span>
+      ${(S.role==="manager"||S.role==="owner")?`<button class="quiet" data-cancel-waiting="${esc(o.id)}" type="button">Cancel</button>`:""}</div>`).join("")}
+  </section>`:""}`;
+}
+function viewMenu(){
+  const groups=menuGroups(),items=menuItems(),stock=CD.getStock();
+  const q=S.menuSearch.trim().toLowerCase();
+  const gname={};groups.forEach(g=>gname[g.id]=g.name);
+  const isOn=i=>!!(stock[i.client_key]!==undefined?stock[i.client_key]:i.in_stock);
+  const match=i=>!q||q.split(/\s+/).every(w=>
+    (i.name+" "+(i.description||"")+" "+(gname[i.group_id]||"")).toLowerCase().includes(w));
+  const row=i=>{const on=isOn(i);
+    return `<div class="dish ${on?"":"is-off"}">${S.role==="owner"
+      ?`<button class="dish-main" data-edit-item="${esc(i.id)}" type="button" aria-label="Edit ${esc(i.name)}">`:`<div class="dish-main">`}
+      ${thumb(i)}<span class="dish-text"><b>${esc(i.name)}</b>
+      <span>${money(i.price_cents)}${i.is_offer?", "+esc((i.offer&&i.offer.label)||"deal"):""}</span></span>
+      ${S.role==="owner"?`${icon("chev")}</button>`:`</div>`}
+      <span class="dish-stock"><span>${on?"In stock":"Sold out"}</span><button class="sw ${on?"on":""}" data-stock="${esc(i.client_key)}" type="button" role="switch"
+        aria-checked="${on}" aria-label="${esc(i.name)} in stock"><i></i></button></span></div>`;};
+  const section=(title,gi)=>gi.length?`<section class="dishes"><h2>${esc(title)}</h2><div class="dish-list">${gi.map(row).join("")}</div></section>`:"";
+  const off=items.filter(i=>!isOn(i)).length;
+  return `<div class="page-top"><div><h1>Menu</h1><p class="sub">${off?off+" sold out right now. ":""}Switch an item off when it runs out. A deal that is off disappears from the customer page.</p></div>
+    ${S.role==="owner"?`<button class="btn btn-p" id="addItemDailyBtn" type="button">${icon("plus")}Add a dish</button>`:""}</div>
+  <div class="search">${icon("search")}<input id="menuSearch" type="search" placeholder="Find a dish" aria-label="Find a dish" value="${esc(S.menuSearch)}"></div>
+  ${groups.map(g=>section(g.name,items.filter(i=>i.group_id===g.id&&match(i)))).join("")}
+  ${section("Menu",items.filter(i=>!gname[i.group_id]&&match(i)))}
+  ${!items.length?`<p class="empty">No dishes yet.</p>`
+    :q&&!items.some(match)?`<p class="empty">Nothing matches “${esc(S.menuSearch)}”. Try another word.</p>`:""}`;
+}
+function restaurantDayStart(daysAgo){
+  /* Calendar day in the restaurant timezone, not rolling 24h. */
+  const tz=(rest()&&rest().timezone)||"America/Halifax";
+  const now=new Date();
+  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:tz,year:"numeric",month:"2-digit",day:"2-digit"})
+    .formatToParts(now).reduce((a,x)=>(a[x.type]=x.value,a),{});
+  let start=Date.UTC(+parts.year,+parts.month-1,+parts.day);
+  /* Convert that wall-clock midnight to an instant via offset probe. */
+  for(let i=0;i<2;i++){
+    const probe=new Date(start);
+    const local=new Date(probe.toLocaleString("en-US",{timeZone:tz}));
+    const utc=new Date(probe.toLocaleString("en-US",{timeZone:"UTC"}));
+    start=Date.UTC(+parts.year,+parts.month-1,+parts.day)-(local-utc);
+  }
+  return start-(daysAgo||0)*86400000;
+}
+function moneyRangeStart(){
+  return restaurantDayStart(S.moneyRange==="today"?0:S.moneyRange==="week"?6:29);
+}
+function moneyOrders(){
+  const from=moneyRangeStart();
+  return orders().filter(o=>o.status==="delivered"&&o.placedAt&&
+    new Date(o.placedAt).getTime()>=from);
+}
+function viewMoney(){
+  if(S.role==="staff")return`<h1>Money</h1><p class="empty">Money needs manager or owner access. Lock the app and use that PIN.</p>`;
+  const from=moneyRangeStart();
+  const list=moneyOrders();
+  const inRange=orders().filter(o=>o.placedAt&&new Date(o.placedAt).getTime()>=from);
+  const food=list.reduce((s,o)=>s+(o.foodCents||0)-(o.discountCents||0),0);
+  const tax=list.reduce((s,o)=>s+(o.taxCents||0),0);
+  const fees=list.reduce((s,o)=>s+(o.feeCents||0)+(o.tipCents||0),0);
+  const paidTotal=list.reduce((s,o)=>s+(o.totalCents||0),0);
+  /* Refunds count from every order in range, not only delivered. */
+  const refunds=inRange.reduce((s,o)=>s+(o.refund?o.refund.amountCents:0),0);
+  const net=Math.max(0,food+tax-refunds);
+  const counts={};list.forEach(o=>(o.items||[]).forEach(i=>counts[i.name]=(counts[i.name]||0)+i.qty));
+  const top=Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,5);
+  const line=(k,v,cls)=>`<div class="kv ${cls||""}"><span>${k}</span><span>${v}</span></div>`;
+  return `<div class="page-top"><h1>Money</h1></div>
+  <div class="tabs">${[["today","Today"],["week","7 days"],["month","30 days"]].map(([id,label])=>
+    `<button class="tab ${S.moneyRange===id?"on":""}" data-money-range="${id}" type="button" aria-pressed="${S.moneyRange===id}">${label}</button>`).join("")}</div>
+  <div class="money">
+  <section><p class="money-label">Food sold</p><p class="money-big">${money(food)}</p>
+    <p class="money-sub">${list.length?`${list.length} finished order${list.length===1?"":"s"}, ${money(paidTotal/list.length)} on average`:"No finished orders in this time."}</p>
+    ${line("Food",money(food))}${line("Tax collected",money(tax))}${line("Refunds on all orders","−"+money(refunds))}
+    ${line("Food and tax after refunds",money(net),"kv-total")}
+    <p class="hint">Food and tax count orders that were delivered or collected.</p></section>
+  <div>
+  ${top.length?`<section><h2>Best sellers</h2><div class="sellers">${top.map(([n,c])=>
+    `<div class="seller"><span>${esc(n)}</span><b>${c}</b><i style="width:${Math.round(c/top[0][1]*100)}%"></i></div>`).join("")}</div></section>`:""}
+  ${S.role==="owner"?`<section><h2>Payouts</h2>
+    ${line("Bank and payouts",`<span class="badge amber">Not connected</span>`)}
+    ${line("Delivery fees and tips, for the delivery side",money(fees))}
+    ${line("Expected for you, before bank fees",money(net))}
+    <p class="hint">Paid orders stay off until payouts are connected in Settings, and no payout date is promised before that.</p></section>`
+  :`<section><p class="hint">Payouts and bank details are for the owner only.</p></section>`}
+  </div></div>`;
+}
+function viewHistory(){
+  const q=S.historySearch.trim().toLowerCase();
+  const f=S.historyFilter;
+  const inFilter=o=>f==="all"?true
+    :f==="pickup"?o.fulfilment==="pickup"
+    :f==="delivery"?o.fulfilment==="delivery"
+    :f==="refunded"?!!(o.refund&&o.refund.amountCents>0)
+    :f==="complaints"?!!((o.rating&&o.rating<=2)||(o.ratingComment&&o.ratingComment.trim()))
+    :f==="low"?!!(o.rating&&o.rating<=3):true;
+  const list=orders().filter(o=>o.status==="delivered"||isGone(o))
+    .filter(inFilter)
+    .filter(o=>!q||[o.id,o.customer,o.phone,o.address].join(" ").toLowerCase().includes(q))
+    .slice().reverse();
+  const chips=[["all","All"],["pickup","Pickup"],["delivery","Delivery"],["refunded","Refunded"],["complaints","Complaints"],["low","Low rating"]];
+  return `<div class="page-top"><h1>History</h1></div>
+  <div class="search">${icon("search")}<input id="historySearch" type="search" placeholder="Order, name, phone or address" aria-label="Search past orders" value="${esc(S.historySearch)}"></div>
+  <div class="chips">${chips.map(([id,label])=>
+    `<button class="chip ${f===id?"on":""}" data-history-filter="${id}" type="button" aria-pressed="${f===id}">${label}</button>`).join("")}</div>
+  ${list.length?`<div class="rail">${list.map(o=>orderCard(o,false)).join("")}</div>`:`<p class="empty">No past orders match.</p>`}`;
+}
+function soundPrefs(){
+  try{return{muted:false,volume:1,...JSON.parse(localStorage.getItem("counterdoor-restaurant-v2-sound")||"{}")};}
+  catch(e){return{muted:false,volume:1};}
+}
+function saveSoundPrefs(patch){
+  try{localStorage.setItem("counterdoor-restaurant-v2-sound",
+    JSON.stringify({...soundPrefs(),...patch}));}catch(e){}
+}
+function viewSettings(){
+  const c=CD.getConfig(),r=rest()||{},owner=S.role==="owner";
+  const pages=settingsPages(),page=pages.some(([id])=>id===S.setPage)?S.setPage:"";
+  const shown=page||"device",paused=c.pausedUntil>Date.now();
+  const row=(attrs,t,d)=>`<button class="set-row" ${attrs} type="button"><span><b>${esc(t)}</b><span>${esc(d)}</span></span>${icon("chev")}</button>`;
+  return `<div class="page-top ${page?"has-page":""}"><h1>Settings</h1></div>
+  <div class="settings ${page?"has-page":""}">
+  <div class="set-list">
+    ${row('id="serviceBtn"',paused?"Orders are paused":"Taking orders",paused?"Until "+clock(c.pausedUntil):"Tap to pause for a while")}
+    ${row('id="prepBtn"',"Prep time",(c.prepMinutes||25)+" minutes for new orders")}
+    ${owner?`<h2>${esc(r.name||"Restaurant")}</h2>
+    ${row('id="yourPageBtn"',"Your ordering page","Logo, colour, font, section order")}
+    ${row('id="editSetupBtn"',"Restaurant details","Name, address, phone and the setup steps")}
+    <div class="field"><label for="orderLink2">Your ordering link</label>
+      <div class="link-box"><input id="orderLink2" type="text" readonly value="${esc(customerLink())}">
+      <button class="btn btn-s" id="copyLinkBtn2" type="button">Copy</button></div></div>`:""}
+    <h2>Settings</h2>
+    ${pages.map(([id,t,d])=>row(`data-set-page="${id}" ${id===shown?'data-shown="1"':""}`,t,d)).join("")}
+  </div>
+  <section class="set-page"><button class="quiet set-back" data-set-page="" type="button">${icon("left")}All settings</button>${settingsBody(shown)}</section>
+  </div>`;
+}
+
+/* ---------- New-order alerts (Noor Dec 18: pop-up + sound + prep choice) ---------- */
+const PREP_CHOICES=[15,20,25,30,40,45,60];
+let alertQueue=[],alertCurrent=null,alertPrep=null,audioCtx=null,alertBeepTimer=null;
+const seenKey="cd-v2-seen-orders",startKey="cd-v2-start-alerted";
+const loadSet=k=>{try{return new Set(JSON.parse(localStorage.getItem(k)||"[]"));}catch(e){return new Set();}};
+const saveSet=(k,set)=>{try{localStorage.setItem(k,JSON.stringify([...set].slice(-200)));}catch(e){}};
+const seenOrders=loadSet(seenKey),startAlerted=loadSet(startKey);
+function armAudio(){try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+  if(audioCtx.state==="suspended")audioCtx.resume();}catch(e){}}
+["pointerdown","keydown"].forEach(ev=>document.addEventListener(ev,armAudio,{passive:true}));
+function beep(force){const sp=soundPrefs();if(sp.muted&&!force)return;
+  if(!audioCtx)return;try{const t=audioCtx.currentTime;
+  [880,1174].forEach((f,i)=>{const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+    o.frequency.value=f;g.gain.setValueAtTime(Math.min(.5,.14*(sp.volume||1)),t+i*.22);
+    g.gain.exponentialRampToValueAtTime(.001,t+i*.22+.2);
+    o.connect(g);g.connect(audioCtx.destination);o.start(t+i*.22);o.stop(t+i*.22+.22);});}catch(e){}}
+function isSched(o){return !!(o.scheduledFor&&new Date(o.scheduledFor).getTime()>Date.now()-60000
+  &&["new","scheduled"].includes(o.status));}
+function prepOf(o){return o.prepMinutes||CD.getConfig().prepMinutes||25;}
+function startCookAt(o){return o.scheduledFor?new Date(o.scheduledFor).getTime()-prepOf(o)*60000:null;}
+function fmtTime(ms){return new Date(ms).toLocaleString([],{weekday:"short",hour:"numeric",minute:"2-digit"});}
+function minsUntil(ms){return Math.ceil((ms-Date.now())/60000);}
+function unaccepted(o){return (o.status==="new"||o.status==="scheduled")&&!o.acceptedAt;}
+function queueAlert(o,type){
+  if(alertCurrent&&alertCurrent.id===o.id)return;
+  if(alertQueue.some(a=>a.id===o.id&&a.type===type))return;
+  alertQueue.push({id:o.id,type});showNextAlert();
+}
+function checkAlerts(surfaceAll){
+  if(!S.role||S.screen!=="app")return;
+  for(const o of orders()){
+    if(unaccepted(o)&&(surfaceAll||!seenOrders.has(o.id))){
+      seenOrders.add(o.id);saveSet(seenKey,seenOrders);queueAlert(o,"new");
+    }
+    if(o.status==="scheduled"&&o.acceptedAt&&startCookAt(o)<=Date.now()&&!startAlerted.has(o.id)){
+      startAlerted.add(o.id);saveSet(startKey,startAlerted);queueAlert(o,"start");
+    }
+  }
+}
+function stopBeeping(){clearInterval(alertBeepTimer);alertBeepTimer=null;}
+function closeAlert(){stopBeeping();alertCurrent=null;$("alertRoot").innerHTML="";}
+function advanceAlert(){closeAlert();showNextAlert();}
+function showNextAlert(){
+  if(alertCurrent||!alertQueue.length)return;
+  const next=alertQueue.shift();
+  const o=CD.getOrder(next.id);
+  if(!o||o.status==="awaiting_payment"){showNextAlert();return;}
+  if(next.type==="new"&&!unaccepted(o)){showNextAlert();return;}
+  if(next.type==="start"&&o.status!=="scheduled"){showNextAlert();return;}
+  alertCurrent=next;alertPrep=prepOf(o);
+  renderAlert(o,next.type);
+  beep();stopBeeping();alertBeepTimer=setInterval(beep,4000);
+}
+function renderAlert(o,type){
+  const sched=isSched(o),start=type==="start";
+  const startMs=o.scheduledFor?new Date(o.scheduledFor).getTime()-(alertPrep||prepOf(o))*60000:null;
+  const waiting=alertQueue.length;
+  const [title,line]=start
+    ?["Start cooking now",`Scheduled for ${fmtTime(new Date(o.scheduledFor).getTime())}, ${prepOf(o)} min prep.`]
+    :sched
+    ?["Scheduled order. Do not prepare yet.",`It is for ${fmtTime(new Date(o.scheduledFor).getTime())}. Start cooking at ${fmtTime(startMs)}. We will alert you again then.`]
+    :["New order","Paid online and waiting for you to accept."];
+  $("alertRoot").innerHTML=`<div class="takeover ${sched&&!start?"is-sched":""}" role="alertdialog" aria-modal="true" aria-label="${esc(title)}">
+    <div class="take-head"><h1>${title}</h1><p>${line}</p>
+      ${waiting?`<p class="take-more">${waiting} more waiting after this one</p>`:""}</div>
+    <div class="take-order">
+      <p class="take-who"><b>${esc(o.customer||"Customer")}</b><span>${esc(o.id)}, ${o.fulfilment==="delivery"?"delivery":"pickup"}${o.phone?", "+esc(o.phone):""}</span>
+        ${o.address?`<span>${esc(o.address)}</span>`:""}</p>
+      ${o.allergy?`<p class="allergy">${icon("warn")}<span>Allergy: ${esc(o.allergy)}</span></p>`:""}
+      <ul class="lines">${(o.items||[]).map(i=>`<li><b>${i.qty}</b><span>${esc(i.name)}${i.opt?`<small>${esc(i.opt)}</small>`:""}</span><span>${money(i.priceCents*i.qty)}</span></li>`).join("")}</ul>
+      ${o.notes?`<p class="ticket-note">Note: ${esc(o.notes)}</p>`:""}
+      <div class="kv kv-total"><span>Total paid</span><span>${money(o.totalCents)}</span></div></div>
+    <div class="take-act">
+    ${start?`<div id="alertError"></div><button class="btn btn-p btn-block" id="alertStart" type="button">Start cooking</button>`
+      :`<h2>How long will it take?</h2>
+        <p class="hint">${sched?"This sets when to start cooking. The customer keeps the scheduled time.":"The customer sees this as the ready time."}</p>
+        <div class="picks">${PREP_CHOICES.map(m=>`<button class="pick ${m===alertPrep?"on":""}" data-prep="${m}" type="button" aria-pressed="${m===alertPrep}"><b>${m}</b> min</button>`).join("")}</div>
+        <div id="alertError"></div>
+        <div class="take-btns"><button class="btn btn-danger" id="alertReject" type="button">Reject</button>
+        <button class="btn btn-p" id="alertAccept" type="button">${sched?"Accept for later":`Accept, ${alertPrep} min`}</button></div>`}
+    </div></div>`;
+  document.querySelectorAll("[data-prep]").forEach(b=>b.onclick=()=>{
+    alertPrep=+b.dataset.prep;const y=document.querySelector(".takeover").scrollTop;renderAlert(CD.getOrder(o.id)||o,type);document.querySelector(".takeover").scrollTop=y;});
+  const fail=e=>{const el=$("alertError");if(el)el.innerHTML=`<div class="note note-err">${esc(plain(e))}</div>`;};
+  const acc=$("alertAccept");if(acc)acc.onclick=async()=>{
+    try{
+      if(sched){CD.transition(o.id,"scheduled","Accepted scheduled order",S.role,
+        {prepMinutes:alertPrep,acceptedAt:new Date().toISOString()});
+        toast(o.id+" accepted. Do not prepare yet — start cooking "+fmtTime(startCookAt({...o,prepMinutes:alertPrep}))+".");
+      }else{CD.transition(o.id,"preparing","Accepted",S.role,
+        {prepMinutes:alertPrep,acceptedAt:new Date().toISOString(),
+         promisedReadyAt:new Date(Date.now()+alertPrep*60000).toISOString()});
+        toast(o.id+" accepted, "+alertPrep+" min prep.");}
+      render();await CD.whenSynced(o.id);advanceAlert();render();
+    }catch(e){fail(e);}};
+  const st=$("alertStart");if(st)st.onclick=async()=>{
+    try{CD.transition(o.id,"preparing","Start cooking",S.role,
+      {prepMinutes:prepOf(o),promisedReadyAt:new Date(Date.now()+prepOf(o)*60000).toISOString()});
+      render();await CD.whenSynced(o.id);advanceAlert();render();toast(o.id+" is being prepared.");
+    }catch(e){fail(e);}};
+  const rj=$("alertReject");if(rj)rj.onclick=()=>{closeAlert();rejectSheet(o);};
+}
+/* ---------- Chat (RoadMate pattern), substitute, cancel, refunds ---------- */
+const readKey="cd-v2-msg-read";
+const loadRead=()=>{try{return JSON.parse(localStorage.getItem(readKey)||"{}");}catch(e){return{};}};
+function unreadCount(o){const read=loadRead()[o.id]||0;
+  return (o.messages||[]).filter(m=>m.from!=="restaurant"&&new Date(m.at).getTime()>read).length;}
+function markRead(o){const r=loadRead();r[o.id]=Date.now();
+  try{localStorage.setItem(readKey,JSON.stringify(r));}catch(e){}}
+let lastMsgCounts={};
+function checkNewMessages(){
+  if(!S.role)return;
+  for(const o of orders()){
+    const n=(o.messages||[]).filter(m=>m.from!=="restaurant").length;
+    if(lastMsgCounts[o.id]!=null&&n>lastMsgCounts[o.id]&&unreadCount(o)>0){armAudio();beep();}
+    lastMsgCounts[o.id]=n;
+  }
+}
+function fullyRefunded(o){return !!(o.refund&&o.totalCents>0&&o.refund.amountCents>=o.totalCents);}
+function refundState(o){return o.refund?(o.refund.status||"recorded"):"";}
+function refundBadge(o){
+  if(!o.refund)return"";
+  const st=refundState(o);
+  if(st==="pending")return`<span class="badge amber">Refund pending ${money(o.refund.amountCents)} — not sent yet</span>`;
+  if(st==="failed")return`<span class="badge red">Refund failed — open order</span>`;
+  return fullyRefunded(o)?`<span class="badge red">Refunded ${money(o.refund.amountCents)}</span>`
+    :`<span class="badge amber">Partial refund ${money(o.refund.amountCents)}</span>`;
+}
+function chatMessagesHtml(o){
+  return (o.messages||[]).length?(o.messages||[]).map(m=>
+    `<div class="chat-row ${m.from==="restaurant"?"me":"them"}"><div class="chat-msg">${esc(m.text)}</div>
+     <div class="chat-time">${m.at?new Date(m.at).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):""}</div></div>`).join("")
+    :`<p class="chat-empty">No messages yet. Say hello below.</p>`;
+}
+function refreshChat(){
+  if(!S.chatOrderId)return;
+  const list=$("chatList");if(!list)return;
+  const o=CD.getOrder(S.chatOrderId);if(!o)return;
+  const nearBottom=list.scrollHeight-list.scrollTop-list.clientHeight<80;
+  const html=chatMessagesHtml(o);
+  if(list.innerHTML!==html){list.innerHTML=html;markRead(o);
+    if(nearBottom)list.scrollTop=list.scrollHeight;}
+}
+function chatSheet(o){
+  markRead(o);S.chatOrderId=o.id;
+  const quick=o.fulfilment==="delivery"
+    ?["Your order is being prepared.","Almost ready — a few more minutes.","Driver is on the way.","Sorry for the delay, thank you for waiting."]
+    :["Your order is being prepared.","Almost ready — a few more minutes.","Ready for pickup at the counter.","Sorry for the delay, thank you for waiting."];
+  openSheet(`<div class="chat-sheet">
+  <h2>${esc(o.customer||"Customer")} · ${esc(o.id)}</h2>
+  <p class="sub">${o.fulfilment==="delivery"?"Delivery":"Pickup"} · ${STATUS_LABEL[o.status]||esc(o.status)}</p>
+  <div class="chat-list" id="chatList">${chatMessagesHtml(o)}</div>
+  <div class="quick-row">${quick.map(q=>`<button class="chip" data-quick="${esc(q)}" type="button">${esc(q)}</button>`).join("")}</div>
+  <p class="hint">Tap a quick reply to put it in the box, check it, then Send.</p>
+  <div id="chatError"></div>
+  <div class="chat-input-row"><input id="chatInput" type="text" maxlength="500" placeholder="Message…" autocomplete="off" enterkeyhint="send">
+  <button class="chat-send" id="chatSend" type="button">Send</button></div>
+  <p class="hint" id="chatCount"></p>
+  <button class="quiet btn-block" id="sheetClose" type="button">Close</button></div>`,"side");
+  const list=$("chatList");list.scrollTop=list.scrollHeight;
+  $("sheetClose").onclick=()=>{S.chatOrderId=null;closeSheet();render();};
+  const send=async text=>{
+    text=String(text||"").trim();if(!text)return;
+    try{CD.addMessage(o.id,"restaurant",text);await CD.whenSynced(o.id);
+      const inp=$("chatInput");if(inp)inp.value="";
+      refreshChat();const l=$("chatList");if(l)l.scrollTop=l.scrollHeight;}
+    catch(e){$("chatError").innerHTML=`<div class="note note-err">${esc(plain(e))}</div>`;}};
+  $("chatSend").onclick=()=>send($("chatInput").value);
+  $("chatInput").addEventListener("keydown",e=>{if(e.key==="Enter")send($("chatInput").value);});
+  $("chatInput").addEventListener("input",e=>{
+    const n=e.target.value.length;
+    $("chatCount").textContent=n>450?n+" of 500 characters":"";});
+  document.querySelectorAll("[data-quick]").forEach(b=>b.onclick=()=>{
+    const inp=$("chatInput");inp.value=b.dataset.quick;inp.focus();});
+  render();
+}
+function substituteSheet(o){
+  openSheet(`<h2>Ask for a substitute — ${esc(o.id)}</h2>
+  <p class="sub">The customer approves or declines on their tracking page. No reply in 5 minutes: call ${esc(o.phone||"the customer")} and record what they say. If they decline and the item comes off, record a partial refund for that item.</p>
+  <div class="field"><label for="subItem">Item that is not available</label>
+    <select id="subItem">${(o.items||[]).map(i=>`<option>${esc(i.name)}</option>`).join("")}</select></div>
+  <div class="field"><label for="subProposal">What do you propose?</label>
+    <input id="subProposal" type="text" placeholder="e.g. Replace with Chicken Biryani, same price — or remove it and refund that item"></div>
+  <div id="subError"></div>
+  <button class="btn btn-p btn-block" id="subSend" type="button">Send substitute request</button>
+  <button class="quiet btn-block" id="sheetClose" type="button">Go back</button>`);
+  $("sheetClose").onclick=closeSheet;
+  $("subSend").onclick=async()=>{
+    const proposal=$("subProposal").value.trim();
+    if(!proposal){$("subError").innerHTML=`<div class="note note-err">Write what you propose first.</div>`;return;}
+    try{CD.requestSubstitute(o.id,$("subItem").value,proposal);await CD.whenSynced(o.id);
+      closeSheet();toast("Substitute request sent — customer can approve or decline. Call them if no reply in 5 minutes.");render();}
+    catch(e){$("subError").innerHTML=`<div class="note note-err">${esc(plain(e))}</div>`;}};
+}
+function cancelSheet(o){
+  const beforeAccept=!o.acceptedAt;
+  openSheet(`<h2>Cancel ${esc(o.id)}?</h2>
+  <p class="sub">${beforeAccept
+    ?"Before accept, the customer is refunded in full — food, tax, delivery fee and tip."
+    :"After accept, cancelling refunds in full unless you record a smaller partial refund first. The customer sees Cancelled on tracking."}
+  Cancelling sends the full refund to the customer's card. If it cannot be sent, you will see a plain message and can retry it from the order — never a silent success.</p>
+  <div class="field"><label for="cancelReason">Reason (required)</label>
+    <select id="cancelReason"><option value="">Choose a reason…</option>
+    <option>Kitchen cannot cook this order</option>
+    <option>Item unavailable, no substitute</option><option>Delivery problem</option>
+    <option>Customer asked to cancel</option><option>Duplicate order</option><option>Other — called the customer</option></select></div>
+  <div id="cancelError"></div>
+  <button class="btn btn-danger btn-block" id="cancelYes" type="button">Cancel order and send full refund</button>
+  <button class="quiet btn-block" id="sheetClose" type="button">Keep the order</button>`);
+  $("sheetClose").onclick=closeSheet;
+  $("cancelYes").onclick=async()=>{
+    if(!$("cancelReason").value){$("cancelError").innerHTML=`<div class="note note-err">Choose a reason first.</div>`;$("cancelReason").focus();return;}
+    try{CD.transition(o.id,"cancelled","Cancelled: "+$("cancelReason").value,S.role);
+      await CD.whenSynced(o.id);closeSheet();
+      toast(o.id+" cancelled. "+(o.source==="phone"?"Full refund recorded — return the cash to the customer.":"Full refund sent to the customer's card."));render();}
+    catch(e){$("cancelError").innerHTML=`<div class="note note-err">${esc(plain(e))}</div>`;}};
+}
+
+
+/* ---------- Your Page (owner) + photo crop/upload ---------- */
+/* Values the customer page knows how to draw. Anything older falls back to the standard lettering. */
+const FONTS=[["system","Bold sign (standard)"],["serif","Classic serif"],["rounded","Soft and round"],["humanist","Friendly"]];
+const COLOURS=["#166534","#14532d","#b42318","#92400e","#1d4ed8","#6d28d9","#0f766e","#111827"];
+let pageDraft=null;
+function pageCfg(){const sh=cfg().shelf||{};return sh.page||{};}
+function viewYourPage(){
+  if(S.role!=="owner")return`<h1>Your ordering page</h1><p class="empty">This needs owner access.</p>`;
+  const c=cfg(),pc=pageCfg(),r=rest()||{};
+  if(!pageDraft)pageDraft={
+    logo:c.logo_url||"",primary:(c.colour_theme||{}).primary||"#166534",
+    font:c.font||"system",header:pc.header!==false,cartSide:pc.cartSide||"right",
+    groups:menuGroups().map(g=>({id:g.id,name:g.name}))};
+  const d=pageDraft;
+  if(!/^#[0-9a-fA-F]{6}$/.test(d.primary))d.primary="#166534";
+  if(!FONTS.some(([v])=>v===d.font))d.font="system";
+  if(!["left","right"].includes(d.cartSide))d.cartSide="right";
+  const ink=onColour(d.primary),hero=photoSrc((c.shelf||{}).hero_url);
+  return `<button class="quiet" id="pageBack" type="button">${icon("left")}All settings</button>
+  <div class="page-top"><div><h1>Your ordering page</h1><p class="sub">Nothing changes for customers until you publish.</p></div>
+    <a class="btn btn-s" href="${esc(customerLink())}" target="_blank" rel="noopener">See the live page</a></div>
+  <div class="yp"><div class="yp-preview" data-type="${esc(d.font)}" aria-label="Preview">
+      ${d.header?`<div class="yp-bar">${d.logo?`<img src="${esc(photoSrc(d.logo))}" alt="">`:""}<b>${esc(r.name||"Restaurant")}</b><span>Cart</span></div>`:""}
+      <div class="yp-sign" style="background:${esc(d.primary)};color:${ink}"><b>${esc(r.name||"Restaurant")}</b></div>
+      ${hero?`<img class="yp-hero" src="${esc(hero)}" alt="">`:""}
+      <div class="yp-tabs">${d.groups.map((g,i)=>`<span ${i===0?`style="border-color:${esc(d.primary)}"`:""}>${esc(g.name)}</span>`).join("")}</div>
+      <div class="yp-cart ${d.cartSide==="left"?"is-left":""}"><span style="background:${esc(d.primary)};color:${ink}">View cart</span></div>
+  </div>
+  <div class="yp-form">
+  <section><h2>Colour</h2>
+    <div class="swatches">${COLOURS.map(col=>
+      `<button type="button" class="swatch ${d.primary===col?"on":""}" data-colour="${col}" aria-label="Colour ${col}" aria-pressed="${d.primary===col}" style="background:${col}"></button>`).join("")}
+      <label class="swatch-own"><input id="customColour" type="color" value="${esc(d.primary)}"><span>Your own</span></label></div>
+    <p class="hint">Text on your colour turns black or white by itself, so it always stays readable.</p></section>
+  <section><h2>Logo and type</h2>
+    ${d.logo?`<div class="logo-row"><img src="${esc(photoSrc(d.logo))}" alt="Your logo"><button class="btn btn-s" id="logoRemove" type="button">Remove logo</button></div>`:""}
+    <div class="field"><label for="logoFile">${d.logo?"Replace the logo":"Add a logo"}</label>
+      <input id="logoFile" type="file" accept="image/*"></div>
+    <div class="field"><label for="pageFont">Lettering</label>
+      <select id="pageFont">${FONTS.map(([v,l])=>`<option value="${esc(v)}" ${d.font===v?"selected":""}>${l}</option>`).join("")}</select></div></section>
+  <section><h2>Layout</h2>
+    ${switchRow("pageHeader","Show the top bar","Turn it off when ordering sits inside your own website.",d.header)}
+    <div class="field"><label for="cartSide">Cart button side</label>
+      <select id="cartSide"><option value="right" ${d.cartSide==="right"?"selected":""}>Right</option>
+      <option value="left" ${d.cartSide==="left"?"selected":""}>Left</option></select></div></section>
+  <section><h2>Menu sections</h2>
+    <p class="hint">The first one shows first. Rename them in your own words.</p>
+    ${d.groups.map((g,i)=>`<div class="group-row">
+      <input data-group-name="${i}" type="text" value="${esc(g.name)}" aria-label="Section ${i+1} name">
+      <button class="btn btn-s" data-group-up="${i}" type="button" ${i===0?"disabled":""} aria-label="Move ${esc(g.name)} up">${icon("up")}</button>
+      <button class="btn btn-s" data-group-down="${i}" type="button" ${i===d.groups.length-1?"disabled":""} aria-label="Move ${esc(g.name)} down">${icon("down")}</button></div>`).join("")}</section>
+  <div id="pageError"></div>
+  <div class="savebar"><button class="btn btn-p btn-block" id="pageSave" type="button">Publish to customers</button></div>
+  </div></div>`;
+}
+function bindYourPage(){
+  const d=pageDraft;if(!d)return;
+  const rerender=()=>render();
+  document.querySelectorAll("[data-colour]").forEach(b=>b.onclick=()=>{d.primary=b.dataset.colour;rerender();});
+  const cc=$("customColour");if(cc)cc.oninput=()=>{d.primary=cc.value;};
+  const pf=$("pageFont");if(pf)pf.onchange=()=>{d.font=pf.value;rerender();};
+  const ph=$("pageHeader");if(ph)ph.onclick=()=>{d.header=!d.header;rerender();};
+  const cs=$("cartSide");if(cs)cs.onchange=()=>{d.cartSide=cs.value;rerender();};
+  document.querySelectorAll("[data-group-name]").forEach(inp=>inp.oninput=()=>{
+    d.groups[+inp.dataset.groupName].name=inp.value;});
+  document.querySelectorAll("[data-group-up]").forEach(b=>b.onclick=()=>{
+    const i=+b.dataset.groupUp;[d.groups[i-1],d.groups[i]]=[d.groups[i],d.groups[i-1]];rerender();});
+  document.querySelectorAll("[data-group-down]").forEach(b=>b.onclick=()=>{
+    const i=+b.dataset.groupDown;[d.groups[i+1],d.groups[i]]=[d.groups[i],d.groups[i+1]];rerender();});
+  const lf=$("logoFile");if(lf)lf.onchange=async()=>{
+    const f=lf.files[0];if(!f)return;
+    try{const blob=await cropSquare(f,1);d.logo=await CD.uploadImage(blob,"logo");rerender();toast("Logo uploaded — Save to publish.");}
+    catch(e){$("pageError").innerHTML=`<div class="note note-err">${esc(plain(e))}</div>`;}};
+  const lr=$("logoRemove");if(lr)lr.onclick=()=>{d.logo="";rerender();};
+  $("pageBack").onclick=()=>{pageDraft=null;S.nav="settings";render();};
+  $("pageSave").onclick=async()=>{
+    try{
+      for(let i=0;i<d.groups.length;i++)
+        await CD.upsertMenuGroup({id:d.groups[i].id,name:d.groups[i].name.trim()||"Menu",sort_order:i+1});
+      await CD.updateRestaurantContent({logo_url:d.logo||null,
+        colour_theme:{primary:d.primary},font:d.font,
+        shelf:{page:{header:d.header,cartSide:d.cartSide,groupOrder:d.groups.map(g=>g.id)}}});
+      pageDraft=null;toast("Your Page saved — customer page updated.");S.nav="settings";render();
+    }catch(e){$("pageError").innerHTML=`<div class="note note-err">${esc(plain(e))}</div>`;}};
+}
+/* Square crop, never stretched: centre-crop with zoom, max 800px JPEG. */
+async function cropSquare(file,zoom){
+  const url=URL.createObjectURL(file);
+  try{
+    const img=await new Promise((res,rej)=>{const i=new Image();
+      i.onload=()=>res(i);i.onerror=()=>rej(new Error("That photo could not be read."));i.src=url;});
+    const side=Math.min(img.naturalWidth,img.naturalHeight)/(zoom||1);
+    const out=Math.min(800,Math.round(side));
+    const cv=document.createElement("canvas");cv.width=out;cv.height=out;
+    cv.getContext("2d").drawImage(img,(img.naturalWidth-side)/2,(img.naturalHeight-side)/2,side,side,0,0,out,out);
+    return await new Promise(res=>cv.toBlob(res,"image/jpeg",0.85));
+  }finally{URL.revokeObjectURL(url);}
+}
+
+
+/* Smart address picker: keyless Photon/OpenStreetMap, Canada-biased,
+   debounced, manual typing always allowed. Pick stores lat/lng. */
+let pickedAddress=null,addrTimer=null;
+function bindAddressPicker(){
+  const input=$("rAddress"),box=$("addrSuggest");
+  if(!input||!box)return;
+  input.addEventListener("input",()=>{
+    pickedAddress=null;clearTimeout(addrTimer);
+    const q=input.value.trim();
+    if(q.length<4){box.hidden=true;box.innerHTML="";return;}
+    addrTimer=setTimeout(async()=>{
+      try{
+        const url="https://photon.komoot.io/api/?q="+encodeURIComponent(q)
+          +"&limit=6&lang=en&bbox=-141,42,-52,72";
+        const res=await fetch(url);if(!res.ok)throw new Error("search");
+        const data=await res.json();
+        const feats=(data.features||[]).filter(f=>f.geometry&&f.geometry.coordinates);
+        if(!feats.length){box.hidden=true;return;}
+        box.innerHTML=feats.map((f,i)=>{
+          const p=f.properties||{};
+          const label=[p.housenumber&&p.street?p.housenumber+" "+p.street:p.name,
+            p.city||p.town||p.village,p.state,p.postcode].filter(Boolean).join(", ");
+          return `<button type="button" role="option" data-addr-pick="${i}"
+            class="addr-pick">${esc(label)}</button>`;
+        }).join("");
+        box.hidden=false;
+        box.querySelectorAll("[data-addr-pick]").forEach(btn=>btn.onclick=()=>{
+          const f=feats[+btn.dataset.addrPick],p=f.properties||{};
+          const label=[p.housenumber&&p.street?p.housenumber+" "+p.street:p.name,
+            p.city||p.town||p.village,p.state,p.postcode].filter(Boolean).join(", ");
+          input.value=label;
+          pickedAddress={text:label,lng:f.geometry.coordinates[0],lat:f.geometry.coordinates[1]};
+          box.hidden=true;box.innerHTML="";
+          const hint=$("addrHint");if(hint)hint.textContent="Location pinned for delivery distance. Address search © OpenStreetMap contributors.";
+        });
+      }catch(e){box.hidden=true;/* manual entry fallback: typing still works */}
+    },350);
+  });
+}
+
+/* ---------- Sheets ---------- */
+function closeSheet(){$("sheet").innerHTML="";S.chatOrderId=null;}
+function openSheet(html,kind){
+  $("sheet").innerHTML=`<div class="sheet-bg ${kind==="side"?"is-side":""}" id="sheetBg"><div class="sheet" role="dialog" aria-modal="true"><button class="sheet-x" id="sheetX" type="button" aria-label="Close">${icon("x")}</button>${html}</div></div>`;
+  $("sheetBg").addEventListener("click",e=>{if(e.target.id==="sheetBg")dismissSheet();});
+  $("sheetX").onclick=dismissSheet;
+}
+const OPT_PRESETS={
+  spice:{name:"Spice level",required:true,max_picks:1,choices:[
+    {name:"Mild",price_cents:0},{name:"Medium",price_cents:0},{name:"Hot",price_cents:0}]},
+  size:{name:"Size",required:true,max_picks:1,choices:[
+    {name:"Small",price_cents:0},{name:"Medium",price_cents:200},{name:"Large",price_cents:400}]},
+  drink:{name:"Drink size",required:true,max_picks:1,choices:[
+    {name:"Regular",price_cents:0},{name:"Large",price_cents:100}]},
+  extras:{name:"Extras",required:false,max_picks:99,choices:[
+    {name:"Extra cheese",price_cents:150},{name:"Extra sauce",price_cents:75}]}};
+function optEditorHtml(){
+  return `<div class="opts"><h3>Choices for this dish</h3>
+  <p class="hint">Spice, sizes, extras. The customer picks on the ordering page.</p>
+  <div class="chips">
+    <button class="chip" data-preset="spice" type="button">Spice level</button>
+    <button class="chip" data-preset="size" type="button">Sizes</button>
+    <button class="chip" data-preset="drink" type="button">Drink sizes</button>
+    <button class="chip" data-preset="extras" type="button">Extras</button>
+    <button class="chip" id="optAddGroup" type="button">New group</button></div>
+  <div id="optGroups">${optDraft.map((g,gi)=>`
+    <div class="opt">
+      <div class="opt-row"><input data-opt-name="${gi}" type="text" value="${esc(g.name)}" placeholder="Title, like Pizza size" aria-label="Group title">
+        <button class="btn btn-s" data-opt-del="${gi}" type="button">Remove</button></div>
+      <div class="opt-row"><label class="tick"><input data-opt-required="${gi}" type="checkbox" ${g.required?"checked":""}> Required</label>
+        <select data-opt-pick="${gi}" aria-label="How many can the customer pick">
+          ${[1,2,3,4,5,99].map(n=>`<option value="${n}" ${g.max_picks===n?"selected":""}>${n===1?"Pick one":n===99?"Pick many":"Pick up to "+n}</option>`).join("")}
+          ${![1,2,3,4,5,99].includes(g.max_picks)?`<option value="${g.max_picks}" selected>Pick up to ${g.max_picks}</option>`:""}</select></div>
+      ${g.choices.map((c,ci)=>`<div class="opt-row">
+        <input data-choice-name="${gi}:${ci}" type="text" value="${esc(c.name)}" placeholder="Choice" aria-label="Choice name">
+        <input class="opt-price" data-choice-price="${gi}:${ci}" type="number" step="0.01" min="0" inputmode="decimal" value="${(c.price_cents/100).toFixed(2)}" aria-label="Extra price in dollars">
+        <button class="btn btn-s" data-choice-del="${gi}:${ci}" type="button" aria-label="Remove choice">${icon("x")}</button></div>`).join("")}
+      <button class="quiet" data-choice-add="${gi}" type="button">Add a choice</button>
+    </div>`).join("")}</div></div>`;
+}
+function bindOptEditor(reopen){
+  const read=()=>{
+    document.querySelectorAll("[data-opt-name]").forEach(el=>optDraft[+el.dataset.optName].name=el.value);
+    document.querySelectorAll("[data-opt-required]").forEach(el=>optDraft[+el.dataset.optRequired].required=el.checked);
+    document.querySelectorAll("[data-opt-pick]").forEach(el=>optDraft[+el.dataset.optPick].max_picks=+el.value);
+    document.querySelectorAll("[data-choice-name]").forEach(el=>{
+      const[gi,ci]=el.dataset.choiceName.split(":").map(Number);optDraft[gi].choices[ci].name=el.value;});
+    document.querySelectorAll("[data-choice-price]").forEach(el=>{
+      const[gi,ci]=el.dataset.choicePrice.split(":").map(Number);
+      const v=el.value.trim()===""?0:strictMoneyCents(el.value);
+      optDraft[gi].choices[ci].price_cents=v==null?-1:v;});
+  };
+  document.querySelectorAll("[data-preset]").forEach(b=>b.onclick=()=>{
+    read();const preset=OPT_PRESETS[b.dataset.preset];
+    if(optDraft.some(g=>g.name.trim().toLowerCase()===preset.name.toLowerCase())){
+      const e=$("eiError");if(e)e.innerHTML=`<div class="note note-amber">${esc(preset.name)} is already on this item.</div>`;return;}
+    optDraft.push(JSON.parse(JSON.stringify(preset)));reopen();});
+  const ag=$("optAddGroup");if(ag)ag.onclick=()=>{read();
+    optDraft.push({name:"",required:false,max_picks:1,choices:[{name:"",price_cents:0}]});reopen();};
+  document.querySelectorAll("[data-opt-del]").forEach(b=>b.onclick=()=>{
+    read();optDraft.splice(+b.dataset.optDel,1);reopen();});
+  document.querySelectorAll("[data-choice-add]").forEach(b=>b.onclick=()=>{
+    read();optDraft[+b.dataset.choiceAdd].choices.push({name:"",price_cents:0});reopen();});
+  document.querySelectorAll("[data-choice-del]").forEach(b=>b.onclick=()=>{
+    read();const[gi,ci]=b.dataset.choiceDel.split(":").map(Number);
+    optDraft[gi].choices.splice(ci,1);reopen();});
+  return read;
+}
+let eiKeep=null;
+function itemSheet(item,keepDraft){
+  const groups=menuGroups();
+  if(keepDraft&&$("eiName")){
+    const prev=eiKeep||{};
+    eiKeep={name:$("eiName").value,price:$("eiPrice").value,
+      group:$("eiGroup").value,desc:$("eiDesc").value,
+      isOffer:$("eiOffer")?$("eiOffer").classList.contains("on"):prev.isOffer,
+      offerLabel:$("eiOfferLabel")?$("eiOfferLabel").value:prev.offerLabel,
+      offerBadge:$("eiOfferBadge")?$("eiOfferBadge").value:prev.offerBadge,
+      photoFile:prev.photoFile||null,photoUrl:prev.photoUrl,zoom:$("eiZoom")?$("eiZoom").value:prev.zoom};
+  }
+  if(!keepDraft){optDraft=itemOptions(item);
+    eiKeep={photoFile:null,photoUrl:item?item.photo_url||"":"",zoom:1,
+      isOffer:item?!!item.is_offer:false,
+      offerLabel:item&&item.offer?item.offer.label||"":"",
+      offerBadge:item&&item.offer?item.offer.badge||"Deal":"Deal"};}
+  const k=eiKeep;
+  const photoHtml=k.photoFile
+    ?`<img id="eiPhotoImg" src="${URL.createObjectURL(k.photoFile)}" alt="" style="transform:scale(${k.zoom||1})">`
+    :k.photoUrl?`<img id="eiPhotoImg" src="${esc(photoSrc(k.photoUrl))}" alt="">`
+    :`<p class="hint">No photo yet.</p>`;
+  openSheet(`<h2>${item?"Edit dish":"Add a dish"}</h2>
+  <div class="field"><label for="eiName">Name</label><input id="eiName" type="text" value="${esc(k.name!=null?k.name:item?item.name:"")}">${fieldErr("eiName")}</div>
+  <div class="grid2">
+    <div class="field"><label for="eiPrice">Price ($)</label>
+      <input id="eiPrice" type="text" inputmode="decimal" value="${k.price!=null?esc(k.price):item?(item.price_cents/100).toFixed(2):""}">${fieldErr("eiPrice")}</div>
+    <div class="field"><label for="eiGroup">Group</label>
+      <input id="eiGroup" type="text" list="eiGroups" value="${esc(k.group!=null?k.group:item?(groups.find(g=>g.id===item.group_id)||{}).name||"":"")}">
+      <datalist id="eiGroups">${groups.map(g=>`<option value="${esc(g.name)}">`).join("")}</datalist>
+      <p class="hint">Typing a new group name creates that group.</p></div>
+  </div>
+  <div class="field"><label for="eiDesc">Description <span class="hint">optional</span></label>
+    <input id="eiDesc" type="text" value="${esc(k.desc!=null?k.desc:item?item.description||"":"")}"></div>
+  <div class="card">
+    ${switchRow("eiOffer","Deal / offer","Shows as a deal on the customer page. Switching the item out of stock hides the deal.",!!k.isOffer)}
+    <div class="grid2">
+      <div class="field"><label for="eiOfferLabel">Deal label</label>
+        <input id="eiOfferLabel" type="text" placeholder="e.g. Family bundle · Serves 4" value="${esc(k.offerLabel||"")}"></div>
+      <div class="field"><label for="eiOfferBadge">Badge</label>
+        <input id="eiOfferBadge" type="text" placeholder="Deal" value="${esc(k.offerBadge||"Deal")}"></div>
+    </div>
+  </div>
+  <div class="field"><label>Photo</label>
+    <div id="eiPhotoWrap">${photoHtml}</div>
+    <label for="eiPhoto">Upload from camera or library — square crop, never stretched</label>
+    <input id="eiPhoto" type="file" accept="image/*">
+    <label for="eiZoom">Zoom</label>
+    <input id="eiZoom" type="range" min="1" max="2.5" step="0.1" value="${esc(k.zoom||1)}">
+    ${k.photoUrl||k.photoFile?`<button class="btn btn-s" id="eiPhotoRemove" type="button">Remove photo</button>`:""}
+  </div>
+  <div id="eiError"></div>
+  ${optEditorHtml()}
+  <button class="btn btn-p btn-block" id="eiSave" type="button">Save item</button>
+  ${item?`<button class="btn btn-s btn-block" id="eiArchive" type="button">Remove from menu</button>`:""}
+  <button class="quiet btn-block" id="eiClose" type="button">Close</button>`,"side");
+  $("eiClose").onclick=()=>{eiKeep=null;closeSheet();};
+  const offerSw=$("eiOffer");if(offerSw)offerSw.onclick=()=>{
+    offerSw.classList.toggle("on");offerSw.setAttribute("aria-checked",offerSw.classList.contains("on"));
+    if(eiKeep)eiKeep.isOffer=offerSw.classList.contains("on");};
+  const readOpts=bindOptEditor(()=>itemSheet(item,true));
+  const pf=$("eiPhoto");if(pf)pf.onchange=()=>{
+    eiKeep.photoFile=pf.files[0]||null;
+    if(eiKeep.photoFile)$("eiPhotoWrap").innerHTML=
+      `<img id="eiPhotoImg" src="${URL.createObjectURL(eiKeep.photoFile)}" alt="">`;};
+  const zoom=$("eiZoom");if(zoom)zoom.oninput=()=>{
+    eiKeep.zoom=zoom.value;const img=$("eiPhotoImg");
+    if(img)img.style.transform="scale("+zoom.value+")";};
+  const pr=$("eiPhotoRemove");if(pr)pr.onclick=()=>{eiKeep.photoUrl="";eiKeep.photoFile=null;
+    $("eiPhotoWrap").innerHTML=`<p class="hint">Photo will be removed on save.</p>`;};
+  $("eiSave").onclick=async()=>{
+    try{
+      let photoUrl=eiKeep.photoUrl||"";
+      if(eiKeep.photoFile){const blob=await cropSquare(eiKeep.photoFile,parseFloat($("eiZoom").value)||1);
+        photoUrl=await CD.uploadImage(blob,"item");}
+      readOpts();
+      for(const g of optDraft){
+        if(!g.name.trim()&&g.choices.some(c=>c.name.trim()))
+          throw new Error("Give every option group a title, or remove the group.");
+        if(g.name.trim()&&!g.choices.some(c=>c.name.trim()))
+          throw new Error("Option group “"+g.name.trim()+"” needs at least one choice.");
+        if(g.choices.some(c=>c.price_cents<0))
+          throw new Error("Option prices must be $0 or more, like 1.50.");
+      }
+      const options=optDraft.filter(g=>g.name.trim()).map((g,i)=>({
+        name:g.name.trim(),required:!!g.required,
+        min_picks:g.required?1:0,max_picks:g.max_picks||1,sort_order:i,
+        choices:g.choices.filter(c=>c.name.trim()).map(c=>({
+          name:c.name.trim(),price_cents:Math.max(0,c.price_cents|0),in_stock:true}))}));
+      const isOffer=$("eiOffer").classList.contains("on");
+      const offer={...(item?item.offer||{}:{}),
+        label:$("eiOfferLabel").value.trim(),badge:$("eiOfferBadge").value.trim()||"Deal"};
+      if(!isOffer){delete offer.label;delete offer.badge;}
+      await saveMenuItem($("eiName").value,$("eiPrice").value,$("eiGroup").value,$("eiDesc").value,item,photoUrl,options,{isOffer,offer});
+      eiKeep=null;closeSheet();toast("Menu item saved.");render();}
+    catch(e){$("eiError").innerHTML=`<div class="note note-err">${esc(plain(e))}</div>`;
+      if(e.field&&$(e.field))$(e.field).focus();}};
+  if(item)$("eiArchive").onclick=()=>{
+    openSheet(`<h2>Remove ${esc(item.name)}?</h2>
+    <p class="sub">It leaves the customer menu right away. You can add it again later.</p>
+    <button class="btn btn-danger btn-block" id="eiArchiveYes" type="button">Remove from menu</button>
+    <button class="quiet btn-block" id="eiArchiveNo" type="button">Keep it</button>`);
+    $("eiArchiveNo").onclick=()=>itemSheet(item,false);
+    $("eiArchiveYes").onclick=async()=>{
+      try{await CD.archiveMenuItem(item.id);eiKeep=null;closeSheet();toast("Item removed from the menu.");render();}
+      catch(e){toast(plain(e));}};};
+}
+function printReceipt(o){
+  const r=rest()||{};
+  $("printRoot").innerHTML=`<h1>${esc(r.name||"Restaurant")}</h1>
+  <p><b>${esc(o.id)}</b> · ${o.fulfilment==="delivery"?"Delivery":"Pickup"} · ${STATUS_LABEL[o.status]||esc(o.status)}</p>
+  <p>${esc(o.customer||"Customer")}${o.phone?" · "+esc(o.phone):""}</p>
+  ${o.address?`<p>${esc(o.address)}</p>`:""}
+  ${(o.items||[]).map(i=>`<div class="kv"><span>${i.qty} × ${esc(i.name)}${i.opt?" ("+esc(i.opt)+")":""}</span><span>${money(i.priceCents*i.qty)}</span></div>`).join("")}
+  ${o.allergy?`<p><b>Allergy: ${esc(o.allergy)}</b></p>`:""}
+  ${o.notes?`<p>Note: ${esc(o.notes)}</p>`:""}
+  <div class="kv"><span>Food</span><span>${money((o.foodCents||0)-(o.discountCents||0))}</span></div>
+  ${o.feeCents?`<div class="kv"><span>Delivery fee</span><span>${money(o.feeCents)}</span></div>`:""}
+  ${o.tipCents?`<div class="kv"><span>Tip</span><span>${money(o.tipCents)}</span></div>`:""}
+  <div class="kv"><span>Tax</span><span>${money(o.taxCents)}</span></div>
+  <div class="kv"><span><b>Total paid</b></span><span><b>${money(o.totalCents)}</b></span></div>
+  ${o.refund?`<div class="kv"><span>Refunded</span><span>${money(o.refund.amountCents)}</span></div>`:""}`;
+  window.print();
+}
+function orderSheet(o){
+  const canRefund=S.role==="manager"||S.role==="owner";
+  const already=o.refund?o.refund.amountCents:0;
+  const remaining=Math.max(0,(o.totalCents||0)-already);
+  const refundable=canRefund&&remaining>0&&
+    ["new","scheduled","preparing","ready","delivery","delivered","cancelled","rejected"].includes(o.status);
+  const actions=orderAction(o);
+  const f=timeFace(o);
+  openSheet(`<h2>${esc(o.customer||"Customer")}</h2>
+  <p class="sub">${esc(o.id)}, ${o.fulfilment==="delivery"?"delivery":"pickup"}. ${STATUS_LABEL[o.status]||esc(o.status)}.${f.line?" "+esc(f.line)+(/[.]$/.test(f.line)?"":"."):""}</p>
+  ${o.phone?`<a class="btn btn-s btn-block" href="tel:${esc(o.phone.replace(/[^+0-9]/g,""))}">Call ${esc(o.phone)}</a>`:""}
+  ${o.address?`<p>${esc(o.address)}</p>`:""}
+  ${o.allergy?`<p class="allergy">${icon("warn")}<span>Allergy: ${esc(o.allergy)}</span></p>`:""}
+  ${actions?`<div class="act">${actions}</div>`:""}
+  <ul class="lines">${(o.items||[]).map(i=>`<li><b>${i.qty}</b><span>${esc(i.name)}${i.opt?`<small>${esc(i.opt)}</small>`:""}</span><span>${money(i.priceCents*i.qty)}</span></li>`).join("")}</ul>
+  ${o.notes?`<p class="ticket-note">Note: ${esc(o.notes)}</p>`:""}
+  <div class="kv"><span>Food</span><span>${money((o.foodCents||0)-(o.discountCents||0))}</span></div>
+  ${o.feeCents?`<div class="kv"><span>Delivery fee</span><span>${money(o.feeCents)}</span></div>`:""}
+  ${o.tipCents?`<div class="kv"><span>Tip</span><span>${money(o.tipCents)}</span></div>`:""}
+  <div class="kv"><span>Tax</span><span>${money(o.taxCents)}</span></div>
+  <div class="kv kv-total"><span>Total</span><span>${money(o.totalCents)}</span></div>
+  ${o.refund?`<div class="kv"><span>${refundState(o)==="pending"?"Refund recorded, not sent yet":refundState(o)==="failed"?"Refund failed, not sent":"Refunded"}</span><span>${money(o.refund.amountCents)}</span></div>`:""}
+  ${o.refund&&refundState(o)==="pending"?`<div class="note note-amber">This refund is recorded but has not reached the customer's card yet.${canRefund?` <button class="btn btn-s btn-block" id="retryRefundBtn" type="button">Retry refund</button>`:" A manager or owner can retry it from this order."}</div>`:""}
+  ${o.refund&&refundState(o)==="failed"?`<div class="note note-err">The refund could not be sent to the customer's card.${canRefund&&remaining>0?" Send the refund below, or contact CounterDoor support.":" Contact CounterDoor support."}</div>`:""}
+  ${o.rating?`<div class="kv"><span>Customer rating</span><span>${esc(o.rating)} of 5</span></div>${o.ratingComment?`<p class="ticket-note">“${esc(o.ratingComment)}”</p>`:""}`:""}
+  ${o.substituteRequest?`<div class="note ${o.substituteRequest.state==="pending"?"note-amber":"note-info"}">
+    Substitute for ${esc(o.substituteRequest.item)}: ${esc(o.substituteRequest.proposal)}. ${o.substituteRequest.state==="pending"?"Waiting for the customer. If there is no reply in 5 minutes, call them.":"The customer "+esc(o.substituteRequest.state)+" it."}</div>`:""}
+  <div class="sheet-tools">
+  <button class="btn btn-s" id="chatBtn" type="button">Message${unreadCount(o)?" ("+unreadCount(o)+" new)":""}</button>
+  <button class="btn btn-s" id="printBtn" type="button">Print receipt</button>
+  ${["new","scheduled","preparing"].includes(o.status)&&!fullyRefunded(o)?`<button class="btn btn-s" id="subBtn" type="button">Ask for a substitute</button>`:""}
+  ${canRefund&&["new","scheduled","preparing","ready"].includes(o.status)&&!fullyRefunded(o)?`<button class="btn btn-danger" id="cancelBtn" type="button">Cancel order</button>`:""}</div>
+  ${!canRefund?`<p class="hint">Cancelling and refunds need manager or owner access.</p>`
+    :o.status==="delivery"?`<p class="hint">This order is on its way, so it cannot be cancelled here. Call the customer or driver if something is wrong.</p>`:""}
+  ${refundable?`<section class="refund"><h3>Refund</h3>
+  <p class="hint">Up to ${money(remaining)}${already?`. Already refunded ${money(already)}`:""}. It goes back to the customer’s card.</p>
+  <div class="grid2">
+    <div class="field"><label for="refundAmt">Amount ($)</label>
+      <input id="refundAmt" type="text" inputmode="decimal" placeholder="0.00"><p class="field-err" id="refundAmtErr" hidden></p></div>
+    <div class="field"><label for="refundReason">Reason</label>
+      <input id="refundReason" type="text"><p class="field-err" id="refundReasonErr" hidden></p></div>
+  </div>
+  <button class="btn btn-s btn-block" id="refundBtn" type="button">Send refund</button></section>`
+  :canRefund&&remaining<=0&&already>0?`<p class="hint">This order is fully refunded.</p>`:""}
+  <div id="sheetError"></div>
+  <button class="btn btn-s btn-block" id="sheetClose" type="button">Close</button>`,"side");
+  $("sheetClose").onclick=closeSheet;
+  $("chatBtn").onclick=()=>chatSheet(o);
+  $("printBtn").onclick=()=>printReceipt(CD.getOrder(o.id)||o);
+  document.querySelectorAll("#sheet [data-act]").forEach(b=>b.onclick=async()=>{
+    const act=b.dataset.act;
+    if(act==="accept"||act==="reject"){closeSheet();orderAct(act,o.id);return;}
+    await orderAct(act,o.id);
+    const fresh=CD.getOrder(o.id);if(fresh)orderSheet(fresh);});
+  const sb=$("subBtn");if(sb)sb.onclick=()=>substituteSheet(o);
+  const cb=$("cancelBtn");if(cb)cb.onclick=()=>cancelSheet(o);
+  if(refundable)$("refundBtn").onclick=async()=>{
+    const amt=strictMoneyCents($("refundAmt").value);
+    const reason=$("refundReason").value.trim();
+    const showErr=(id,msg)=>{const e=$(id);e.textContent=msg;e.hidden=false;};
+    $("refundAmtErr").hidden=true;$("refundReasonErr").hidden=true;
+    if(amt==null||amt<=0){showErr("refundAmtErr","Type a refund amount above $0, like 5.00.");$("refundAmt").focus();return;}
+    if(amt>remaining){showErr("refundAmtErr","That is more than the "+money(remaining)+" left to refund.");$("refundAmt").focus();return;}
+    if(!reason){showErr("refundReasonErr","Type the refund reason.");$("refundReason").focus();return;}
+    try{
+      await CD.refund(o.id,amt,reason,S.role);
+      toast(already+amt>=(o.totalCents||0)?"Full refund sent — order leaves Live.":"Partial refund sent — order stays live.");
+      closeSheet();render();}
+    catch(e){$("sheetError").innerHTML=`<div class="note note-err">${esc(plain(e))}</div>`;}};
+  const rrb=$("retryRefundBtn");
+  if(rrb)rrb.onclick=async()=>{
+    try{const out=await CD.retryRefund(o.id);
+      toast(out&&out.recorded_cash?"Refund recorded — return the cash to the customer.":"Refund sent to the customer's card.");
+      closeSheet();render();}
+    catch(e){$("sheetError").innerHTML=`<div class="note note-err">${esc(plain(e))}</div>`;}};
+}
+function rejectSheet(o){
+  const reasons=["Kitchen is closed","Too busy right now","Item unavailable","Outside delivery area","Other"];
+  openSheet(`<h2>Reject ${esc(o.id)}?</h2>
+  <p class="sub">Rejecting sends a full refund to the customer's card. Pick the reason first — rejecting is never one accidental tap.</p>
+  ${reasons.map(r=>`<button class="btn btn-s btn-block" data-reject-reason="${esc(r)}" type="button">${esc(r)}</button>`).join("")}
+  <button class="quiet btn-block" id="sheetClose" type="button">Keep the order</button>`);
+  $("sheetClose").onclick=()=>{closeSheet();
+    const fresh=CD.getOrder(o.id);
+    if(fresh&&unaccepted(fresh))queueAlert(fresh,"new");};
+  document.querySelectorAll("[data-reject-reason]").forEach(b=>b.onclick=async()=>{
+    try{CD.transition(o.id,"rejected","Rejected: "+b.dataset.rejectReason,S.role);
+      await CD.whenSynced(o.id);closeSheet();toast("Order rejected. "+(o.source==="phone"?"Full refund recorded — return the cash to the customer.":"Full refund sent to the customer's card."));render();showNextAlert();}
+    catch(e){S.error=plain(e);closeSheet();render();}});
+}
+function forgotPinSheet(){
+  openSheet(`<h2>Forgot owner PIN?</h2>
+  <p class="sub">We send a code to the owner recovery phone on file. Codes reset the PIN — PINs are never shown.</p>
+  <div id="fpError"></div>
+  <button class="btn btn-p btn-block" id="fpStart" type="button">Send code to owner phone</button>
+  <div class="field"><label for="fpCode">Code from the message</label>
+    <input id="fpCode" type="text" inputmode="numeric" autocomplete="one-time-code"></div>
+  <div class="field"><label for="fpPin">New owner PIN (6 digits)</label>
+    <input id="fpPin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></div>
+  <button class="btn btn-s btn-block" id="fpReset" type="button">Reset owner PIN</button>
+  <button class="quiet btn-block" id="sheetClose" type="button">Close</button>`);
+  $("sheetClose").onclick=closeSheet;
+  const fail=e=>{$("fpError").innerHTML=`<div class="note note-err">${esc(plain(e))}</div>`;};
+  $("fpStart").onclick=async()=>{try{await CD.ownerRecoveryStart();toast("Code sent to the owner phone on file.");}catch(e){fail(e);}};
+  $("fpReset").onclick=async()=>{
+    if(!$("fpCode").value.trim()){fail(new Error("Type the code from the message first."));return;}
+    if(trivialPin($("fpPin").value.trim())){fail(new Error("New owner PIN must be 6 digits, not repeated or a simple sequence."));return;}
+    try{await CD.ownerRecoveryReset($("fpCode").value.trim(),$("fpPin").value.trim());
+      closeSheet();toast("Owner PIN reset. Use the new PIN to log in.");}
+    catch(e){fail(e);}};
+}
+
+/* ---------- Actions ---------- */
+async function guard(fn){
+  /* A1/A2: capture form state (incl. switches/days, never files)
+     BEFORE the busy re-render, restore it after, and reset busy in
+     a finally that also covers the render itself. */
+  const cap=captureForm();
+  S.busy=true;S.error="";S.notice="";S.fieldError=null;
+  try{render();restoreForm(cap);await fn();}
+  catch(e){S.error=plain(e);S.notice="";
+    if(e&&e.field){S.fieldError={id:e.field,msg:S.error};S.focusField=e.field;}}
+  finally{S.busy=false;try{route();}catch(e){render();}}
+}
+function clearPrivateUi(){
+  closeSheet();closeAlert();alertQueue=[];stopBeeping();
+  pageDraft=null;eiKeep=null;optDraft=[];S.chatOrderId=null;
+  if(CD.clearOrderCache)CD.clearOrderCache();
+}
+function lockApp(){
+  /* S9: lock clears sheet, alert, beeping and in-memory orders. */
+  if(CD.pinLock)CD.pinLock();
+  clearPrivateUi();
+  S.role=null;S.entry="";S.lockRole="staff";S.error="";S.notice="";
+  S.lastActivity=Date.now();route();
+}
+function signOut(){
+  if(CD.pinLock)CD.pinLock();
+  clearPrivateUi();
+  CD.signOut();S.role=null;S.entry="";S.pinStatus=null;S.nav="orders";S.authMode="login";
+  S.editingSetup=false;S.error="";S.notice="";route();
+}
+async function saveMenuItem(name,price,groupName,desc,existing,photoUrl,options,deal){
+  name=String(name||"").trim();
+  const cents=strictMoneyCents(price);
+  if(!name)fieldFail("eiName","Type the item name first.");
+  if(cents==null||!(cents>0))fieldFail("eiPrice","Type a price above $0, like 16.99.");
+  let groupId=existing?existing.group_id:null;
+  const gname=String(groupName||"").trim();
+  if(gname){
+    const found=menuGroups().find(g=>g.name.toLowerCase()===gname.toLowerCase());
+    if(found)groupId=found.id;
+    else{const g=await CD.upsertMenuGroup({name:gname,sort_order:menuGroups().length});groupId=g.id;}
+  }
+  await CD.upsertMenuItem({id:existing?existing.id:undefined,
+    client_key:existing?existing.client_key:undefined,group_id:groupId,
+    name,description:desc||"",price_cents:cents,
+    photo_url:photoUrl!==undefined?photoUrl:(existing?existing.photo_url||"":""),
+    is_offer:deal?!!deal.isOffer:(existing?!!existing.is_offer:false),
+    ...(options!==undefined?{options}:{}),
+    offer:deal?deal.offer:(existing?existing.offer||{}:{}),tags:existing?existing.tags||[]:[],
+    allergen_tags:existing?existing.allergen_tags||[]:[],
+    in_stock:existing?!!existing.in_stock:true,sort_order:existing?existing.sort_order||0:menuItems().length});
+}
+function trivialPin(pin){
+  if(!/^\d{6}$/.test(pin))return true;
+  if(/^(\d)\1{5}$/.test(pin))return true;
+  const seq="0123456789",rev="9876543210";
+  return seq.includes(pin)||rev.includes(pin);
+}
+async function setupNext(){
+  const step=S.step;
+  if(step===2){
+    const name=$("rName").value.trim(),address=$("rAddress").value.trim(),phone=$("rPhone").value.trim();
+    if(name.length<2)fieldFail("rName","Type your restaurant name.");
+    if(address.length<5)fieldFail("rAddress","Type your restaurant address.");
+    if(phone.replace(/\D/g,"").length<10)fieldFail("rPhone","Type a valid restaurant phone number.");
+    const logo=$("rLogo").value.trim();
+    if(logo&&!/^https:\/\/[^\s]+\.[^\s]+$/.test(logo)&&!/^[\w./-]+\.(svg|png|jpe?g|webp)$/i.test(logo))
+      fieldFail("rLogo","Logo link must start with https:// — or leave it blank and upload a logo later in Your Page.");
+    const gst=$("rGst").value.trim().replace(/[\s-]/g,"");
+    if(gst&&!/^\d{9}(RT\d{4})?$/i.test(gst))
+      fieldFail("rGst","GST/HST number looks like 123456789RT0001 — or leave it blank for now.");
+    if(!status().memberRole)await CD.createOwnRestaurant(name,phone);
+    await CD.updateRestaurantContent({name,address,phone,
+      logo_url:logo||null,
+      shelf:{gst_hst:gst,
+        ...(pickedAddress&&pickedAddress.text===address
+          ?{location:{lat:pickedAddress.lat,lng:pickedAddress.lng}}:{})}});
+  }else if(step===3){
+    const {hours,overnight}=readHours("");
+    await CD.updateRestaurantContent({hours});
+    if(overnight)S.notice="Hours saved — closing time is after midnight.";
+  }else if(step===4){
+    if(!menuItems().length)throw new Error("Add at least one menu item with a price to continue.");
+  }else if(step===5){
+    await CD.updateRestaurantContent(readOrdering(""));
+  }else if(step===6){
+    const p=S.pinStatus||{};
+    const pins={staff:$("pin-staff").value.trim(),manager:$("pin-manager").value.trim(),
+      owner:$("pin-owner").value.trim()};
+    const set={staff:p.staff_set,manager:p.manager_set,owner:p.owner_set};
+    for(const role of["staff","manager","owner"]){
+      if(!pins[role]&&!set[role])fieldFail("pin-"+role,"Create the "+ROLE_LABEL[role]+" PIN (6 digits).");
+      if(pins[role]&&trivialPin(pins[role]))
+        fieldFail("pin-"+role,ROLE_LABEL[role]+" PIN must be 6 digits, not repeated or a simple sequence.");
+    }
+    const entered=Object.entries(pins).filter(([,v])=>v);
+    if(new Set(entered.map(([,v])=>v)).size!==entered.length)
+      fieldFail("pin-"+entered[entered.length-1][0],"Staff, Manager and Owner PINs must all be different.");
+    for(const role of["staff","manager","owner"])
+      if(pins[role])await CD.setPin(role,pins[role]);
+    const phone=$("ownerPhone").value.trim();
+    if(phone&&phone.replace(/\D/g,"").length<10)
+      fieldFail("ownerPhone","Type a valid owner recovery phone, or leave it blank.");
+    if(phone)await CD.setOwnerPhone(phone);
+    await refreshPinStatus();
+    if(!pinsReady())throw new Error("PINs did not save. Check the connection and try again.");
+  }else if(step===7){
+    saveProgress({done:true,step:7});S.editingSetup=false;S.screen="boot";S.step=2;
+    S.role=null;S.lockRole="staff";S.entry="";
+    S.notice="Setup finished. Use the Staff, Manager or Owner PIN for daily use.";
+    return;
+  }
+  S.step=Math.min(7,step+1);saveProgress({step:S.step});
+}
+
+function bind(){
+  const on=(id,fn)=>{const el=$(id);if(el)el.onclick=fn;};
+  on("signOutBtn",signOut);on("signOutBtn2",signOut);
+  on("tabLogin",()=>{S.authMode="login";S.error="";S.notice="";render();});
+  on("tabCreate",()=>{S.authMode="create";S.error="";S.notice="";render();});
+  document.querySelectorAll("[data-show-pw]").forEach(b=>b.onclick=()=>{
+    const el=$(b.dataset.showPw);if(!el)return;
+    el.type=el.type==="password"?"text":"password";
+    b.textContent=el.type==="password"?"Show":"Hide";el.focus();});
+  ["email","password"].forEach(id=>{const el=$(id);
+    if(el)el.addEventListener("keydown",e=>{if(e.key==="Enter")$("authBtn").click();});});
+  const np=$("newPassword");
+  if(np)np.addEventListener("keydown",e=>{if(e.key==="Enter")$("savePasswordBtn").click();});
+  on("resendBtn",()=>guard(async()=>{
+    const email=$("email").value.trim();
+    if(!validEmail(email))fieldFail("email","Type your email first, then tap Resend confirmation email.");
+    await CD.resendConfirm(email,location.href.split("#")[0]);
+    S.linkExpired=false;
+    S.notice="Confirmation email sent to "+email+". Open the newest link.";
+  }));
+  on("waitingRetryBtn",()=>guard(async()=>{
+    await CD.syncNow().catch(()=>{});await refreshPinStatus();
+    if(!pinsReady())S.notice="Still waiting — the owner has not finished the PINs yet.";
+  }));
+  const exitSetup=()=>{S.editingSetup=false;saveProgress({done:true});S.error="";S.notice="";route();};
+  on("exitSetupBtn",exitSetup);on("cancelSetupBtn",exitSetup);
+  on("authBtn",()=>guard(async()=>{
+    const email=$("email").value.trim(),pw=$("password").value;
+    if(!validEmail(email))fieldFail("email","Type a valid email address.");
+    if(!pw)fieldFail("password","Type your password.");
+    if(S.authMode==="create"){
+      if(pw.length<8)fieldFail("password","Use a password of at least 8 characters.");
+      const out=await CD.signUp(email,pw,location.href.split("#")[0]);
+      if(out.needsConfirm){S.notice="Account created. Open the confirmation link in your email, then log in.";S.authMode="login";S.linkExpired=true;return;}
+      S.step=2;
+    }else await CD.signIn(email,pw);
+    await refreshPinStatus();
+  }));
+  on("googleBtn",()=>guard(async()=>{await CD.googleSignIn(location.href.split("#")[0]);}));
+  on("forgotBtn",()=>guard(async()=>{
+    const email=$("email").value.trim();
+    if(!validEmail(email))fieldFail("email","Type your email first, then tap Forgot password.");
+    await CD.resetPassword(email,location.href.split("#")[0]);
+    S.notice="Password reset email sent to "+email+".";
+  }));
+  on("savePasswordBtn",()=>guard(async()=>{
+    const pw=$("newPassword").value;
+    if(pw.length<8)fieldFail("newPassword","Use a password of at least 8 characters.");
+    await CD.updatePassword(pw);S.screen="boot";S.notice="Password saved.";
+    await refreshPinStatus();
+  }));
+  on("inviteToggle",()=>{S.inviteMode=!S.inviteMode;render();});
+  on("inviteBtn",()=>guard(async()=>{
+    const code=$("inviteCode").value.trim().toUpperCase();
+    if(!code)fieldFail("inviteCode","Type your invite code first.");
+    await CD.redeemInvite(code);await refreshPinStatus();
+    S.notice="Invite accepted. Finish setup for your restaurant.";
+  }));
+  on("backBtn",()=>{S.step=Math.max(2,S.step-1);if(!S.editingSetup)saveProgress({step:S.step});S.error="";S.notice="";render();});
+  on("nextBtn",()=>guard(setupNext));
+  document.querySelectorAll("[data-day],[data-always-day],[data-set-day],[data-set-always-day]").forEach(b=>b.onclick=()=>{
+    b.classList.toggle("on");b.setAttribute("aria-pressed",b.classList.contains("on"));});
+  ["","set-"].forEach(p=>{
+    on(p+"alwaysOpen",()=>{const el=$(p+"alwaysOpen");el.classList.toggle("on");
+      el.setAttribute("aria-checked",el.classList.contains("on"));
+      document.querySelectorAll(`[data-${p}always-day]`)
+        .forEach(b=>{b.classList.toggle("on",el.classList.contains("on"));
+          b.setAttribute("aria-pressed",el.classList.contains("on"));});});
+    const oc=$(p+"closeTime"),oo=$(p+"openTime");
+    const hint=()=>{const h=$(p+"overnightHint");if(!h||!oc||!oo)return;
+      h.textContent=oc.value&&oo.value&&oc.value<oo.value
+        ?"Closing time is after midnight — for example 10:00 a.m. to 2:00 a.m. the next morning."
+        :"If you close after midnight, set the closing time to the early-morning time, for example 2:00 a.m.";};
+    if(oc)oc.onchange=hint;if(oo)oo.onchange=hint;
+  });
+  document.querySelectorAll("[data-pause-mins]").forEach(b=>b.onclick=()=>{
+    S.pauseMins=+b.dataset.pauseMins;
+    document.querySelectorAll("[data-pause-mins]").forEach(x=>{
+      x.classList.toggle("on",x===b);x.setAttribute("aria-pressed",x===b);});});
+  bindAddressPicker();
+  ["swPickup","swDelivery","set-swPickup","set-swDelivery","setPause"].forEach(id=>on(id,()=>{
+    const el=$(id);el.classList.toggle("on");
+    el.setAttribute("aria-checked",el.classList.contains("on"));
+    if(id.endsWith("swDelivery")){const card=$(id.startsWith("set-")?"set-deliveryCard":"deliveryCard");
+      if(card)card.hidden=!el.classList.contains("on");}}));
+  on("soundMute",()=>{const el=$("soundMute");el.classList.toggle("on");
+    el.setAttribute("aria-checked",el.classList.contains("on"));
+    saveSoundPrefs({muted:el.classList.contains("on")});});
+  const sv=$("soundVolume");if(sv)sv.onchange=()=>saveSoundPrefs({volume:parseFloat(sv.value)||1});
+  on("soundTestBtn",()=>{armAudio();beep(true);toast(soundPrefs().muted?"Sound is muted — this was a test beep.":"Test sound played.");});
+  on("addItemBtn",()=>{
+    const pf=$("itemPhoto");const file=pf&&pf.files[0]?pf.files[0]:null;
+    const name=$("itemName").value,price=$("itemPrice").value,group=$("itemGroup").value;
+    guard(async()=>{
+      if(!name.trim())fieldFail("itemName","Type the item name first.");
+      const cents=strictMoneyCents(price);
+      if(cents==null||cents<=0)fieldFail("itemPrice","Type a price above $0, like 16.99.");
+      let photoUrl="";
+      if(file)photoUrl=await CD.uploadImage(await cropSquare(file,1),"item");
+      await saveMenuItem(name,price,group,"",null,photoUrl);
+      S.notice="Item added to the menu.";});});
+  document.querySelectorAll("[data-wiz-edit]").forEach(b=>b.onclick=()=>{
+    const item=menuItems().find(i=>i.id===b.dataset.wizEdit);if(item)itemSheet(item);});
+  document.querySelectorAll("[data-wiz-del]").forEach(b=>b.onclick=()=>{
+    const item=menuItems().find(i=>i.id===b.dataset.wizDel);if(!item)return;
+    openSheet(`<h2>Remove ${esc(item.name)}?</h2>
+    <p class="sub">It leaves the menu right away.</p>
+    <button class="btn btn-danger btn-block" id="wizDelYes" type="button">Remove item</button>
+    <button class="quiet btn-block" id="wizDelNo" type="button">Keep it</button>`);
+    $("wizDelNo").onclick=closeSheet;
+    $("wizDelYes").onclick=async()=>{
+      try{await CD.archiveMenuItem(item.id);closeSheet();toast("Item removed.");render();}
+      catch(e){toast(plain(e));}};});
+  on("pasteBtn",()=>{
+    const raw=$("pasteMenu").value;
+    guard(async()=>{
+      const lines=raw.split(/\n/).map(l=>l.trim()).filter(Boolean);
+      if(!lines.length)throw new Error("Paste at least one line: Name | price | group.");
+      const parsed=[],bad=[];
+      for(const line of lines){
+        const parts=line.split("|").map(x=>x.trim());
+        const cents=parts.length>=2?strictMoneyCents(parts[1]):null;
+        if(parts.length<2||!parts[0]||cents==null||cents<=0)bad.push(line);
+        else parsed.push({name:parts[0],price:parts[1],group:parts[2]||""});
+      }
+      if(bad.length)throw new Error("Nothing was added. Fix these lines first (Name | price | group): "+bad.join(" · "));
+      const seen=new Set(menuItems().map(i=>i.name.trim().toLowerCase()));
+      let added=0;const skipped=[];
+      for(const it of parsed){
+        const key=it.name.trim().toLowerCase();
+        if(seen.has(key)){skipped.push(it.name);continue;}
+        seen.add(key);
+        await saveMenuItem(it.name,it.price,it.group,"",null);added++;
+      }
+      S.notice=added+" item"+(added===1?"":"s")+" added to the menu."
+        +(skipped.length?" Skipped duplicates: "+skipped.join(", ")+".":"");
+    });});
+  const copyLink=async id=>{
+    const el=$(id);if(!el)return;
+    try{await navigator.clipboard.writeText(el.value);toast("Ordering link copied.");}
+    catch(e){el.select();toast("Link selected — copy it now.");}};
+  on("copyLinkBtn",()=>copyLink("orderLink"));
+  on("copyLinkBtn2",()=>copyLink("orderLink2"));
+  on("shareLinkBtn",async()=>{
+    const link=customerLink(),r=rest();
+    if(navigator.share){try{await navigator.share({title:(r?r.name:"Restaurant")+" — order direct",url:link});}catch(e){}}
+    else copyLink("orderLink");});
+  /* lock */
+  document.querySelectorAll("[data-lock-role]").forEach(b=>b.onclick=()=>{
+    S.lockRole=b.dataset.lockRole;S.entry="";S.error="";S.notice="";render();});
+  document.querySelectorAll("[data-key]").forEach(b=>b.onclick=()=>pressKey(b.dataset.key));
+  on("forgotPinBtn",forgotPinSheet);
+  on("lockBtn",lockApp);
+  on("serviceBtn",serviceSheet);on("prepBtn",prepSheet);
+  document.querySelectorAll("[data-set-page]").forEach(b=>b.onclick=()=>{S.setPage=b.dataset.setPage;S.error="";S.notice="";render();window.scrollTo(0,0);});
+  document.querySelectorAll("[data-look]").forEach(b=>b.onclick=()=>{
+    try{localStorage.setItem("cd-v2-look",b.dataset.look);}catch(e){}
+    window.dispatchEvent(new Event("cd-look"));render();});
+  on("retryBtn",()=>guard(async()=>{await CD.syncNow();await refreshPinStatus();}));
+  /* daily nav + orders */
+  document.querySelectorAll("[data-nav]").forEach(b=>b.onclick=()=>{S.nav=b.dataset.nav;S.setPage="";S.error="";S.notice="";render();window.scrollTo(0,0);});
+  document.querySelectorAll("[data-order-tab]").forEach(b=>b.onclick=()=>{S.orderTab=b.dataset.orderTab;S.notice="";render();});
+  document.querySelectorAll("[data-history-filter]").forEach(b=>b.onclick=()=>{S.historyFilter=b.dataset.historyFilter;render();});
+  document.querySelectorAll("[data-cancel-waiting]").forEach(b=>b.onclick=async()=>{
+    try{CD.transition(b.dataset.cancelWaiting,"cancelled","Cancelled while waiting for payment",S.role);
+      await CD.whenSynced(b.dataset.cancelWaiting);toast("Waiting-payment order cancelled.");render();}
+    catch(e){S.error=plain(e);render();}});
+  document.querySelectorAll("[data-money-range]").forEach(b=>b.onclick=()=>{S.moneyRange=b.dataset.moneyRange;render();});
+  document.querySelectorAll("[data-open-order]").forEach(b=>b.onclick=()=>{
+    const o=CD.getOrder(b.dataset.openOrder);if(o)orderSheet(o);});
+  document.querySelectorAll("[data-chat]").forEach(b=>b.onclick=()=>{
+    const o=CD.getOrder(b.dataset.chat);if(o)chatSheet(o);});
+  document.querySelectorAll("[data-act]").forEach(b=>b.onclick=()=>orderAct(b.dataset.act,b.dataset.id));
+  on("resumeBtn",()=>guard(async()=>{CD.setConfig({pausedUntil:0});await CD.whenSettled();}));
+  const ms=$("menuSearch");if(ms)ms.oninput=()=>{S.menuSearch=ms.value;render();};
+  const hs=$("historySearch");if(hs)hs.oninput=()=>{S.historySearch=hs.value;render();};
+  document.querySelectorAll("[data-stock]").forEach(b=>b.onclick=async()=>{
+    const key=b.dataset.stock,onNow=!b.classList.contains("on");
+    CD.setStock(key,onNow);render();
+    try{await CD.whenSettled();
+      toast(onNow?"Item back in stock.":"Item marked out of stock.",{label:"Undo",fn:async()=>{
+        CD.setStock(key,!onNow);render();
+        try{await CD.whenSettled();toast("Stock change undone.");}
+        catch(e){S.error=plain(e);render();}}});}
+    catch(e){S.error=plain(e);render();}});
+  document.querySelectorAll("[data-edit-item]").forEach(b=>b.onclick=()=>{
+    const item=menuItems().find(i=>i.id===b.dataset.editItem);if(item)itemSheet(item);});
+  on("addItemDailyBtn",()=>itemSheet(null));
+  on("saveTodayBtn",()=>{
+    const pause=$("setPause").classList.contains("on");
+    const prepRaw=$("setPrep").value.trim(),mins=S.pauseMins||30;
+    guard(async()=>{
+      const prep=parseInt(prepRaw,10);
+      if(prepRaw===""||!(prep>=1&&prep<=180))fieldFail("setPrep","Prep time must be between 1 and 180 minutes.");
+      CD.setConfig({pausedUntil:pause?Date.now()+mins*60000:0,prepMinutes:prep});
+      await CD.whenSettled();
+      S.notice=pause?"Orders paused for "+mins+" minutes, until "
+        +new Date(Date.now()+mins*60000).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})+"."
+        :"Today’s settings saved.";
+    });});
+  on("saveHoursBtn",()=>guard(async()=>{
+    const {hours,overnight}=readHours("set-");
+    await CD.updateRestaurantContent({hours});
+    S.notice=overnight?"Hours saved — closing time is after midnight.":"Hours saved.";
+  }));
+  on("saveOrderingBtn",()=>guard(async()=>{
+    await CD.updateRestaurantContent(readOrdering("set-"));
+    S.notice="Ordering settings saved.";
+  }));
+  on("savePinsBtn",()=>{
+    const roles=["staff","manager","owner"].filter(r=>$("set-pin-"+r));
+    const pins={};roles.forEach(r=>pins[r]=$("set-pin-"+r).value.trim());
+    guard(async()=>{
+      const entered=Object.entries(pins).filter(([,v])=>v);
+      if(!entered.length)throw new Error("Type a new PIN first, or leave every box blank to keep the current PINs.");
+      for(const [role,pin] of entered)
+        if(trivialPin(pin))fieldFail("set-pin-"+role,ROLE_LABEL[role]+" PIN must be 6 digits, not repeated or a simple sequence.");
+      if(new Set(entered.map(([,v])=>v)).size!==entered.length)
+        fieldFail("set-pin-"+entered[entered.length-1][0],"Staff, Manager and Owner PINs must all be different.");
+      for(const [role,pin] of entered)await CD.setPin(role,pin);
+      await refreshPinStatus();
+      S.notice="PIN changes saved.";
+    });});
+  document.querySelectorAll("[data-explain]").forEach(b=>b.onclick=()=>{
+    const el=$("explain-"+b.dataset.explain);if(el)el.hidden=!el.hidden;});
+  on("editSetupBtn",()=>{S.editingSetup=true;S.step=2;S.screen="setup";S.error="";S.notice="";render();});
+  on("yourPageBtn",()=>{pageDraft=null;S.nav="yourpage";render();});
+  if(S.nav==="yourpage")bindYourPage();
+  on("bankBtn",()=>{const el=$("bankExplain");if(el){el.hidden=!el.hidden;
+    if(!el.hidden)el.scrollIntoView({behavior:"smooth",block:"nearest"});}});
+}
+async function orderAct(act,id){
+  const o=CD.getOrder(id);if(!o)return;
+  if(act==="reject"){rejectSheet(o);return;}
+  if(act==="accept"){armAudio();
+    if(alertCurrent&&alertCurrent.id!==id)toast("That order’s alert is queued — finish the current alert first.");
+    queueAlert(o,"new");return;}
+  if(act==="startcook"){try{CD.transition(id,"preparing","Start cooking",S.role,
+    {prepMinutes:prepOf(o),promisedReadyAt:new Date(Date.now()+prepOf(o)*60000).toISOString()});
+    render();await CD.whenSynced(id);toast(id+" is being prepared.");}
+    catch(e){S.error=plain(e);render();}return;}
+  const map={accept:["preparing","Accepted"],ready:["ready","Mark ready"],
+    handed:["delivered","Handed to customer"],pickedup:["delivery","Driver picked up"],
+    delivered:["delivered","Delivered"]};
+  const m=map[act];if(!m)return;
+  try{
+    CD.transition(id,m[0],m[1],S.role,act==="accept"?{prepMinutes:CD.getConfig().prepMinutes||25}:null);
+    render();await CD.whenSynced(id);
+    if(act==="ready"){
+      const until=Date.now()+2*60000;
+      toast("Marked ready.",{label:"Undo",fn:async()=>{
+        if(Date.now()>until){toast("Undo time has passed.");return;}
+        try{CD.transition(id,"preparing","Undo mark ready",S.role);
+          await CD.whenSynced(id);toast(id+" is back to Preparing.");render();}
+        catch(e){S.error=plain(e);render();}}});
+    }else toast(m[1]+" — saved.");
+  }catch(e){S.error=plain(e);render();}
+}
+async function pressKey(k){
+  if(S.lockBusy||cooldownLeftMs(S.lockRole)>0)return;
+  if(k==="back"){S.entry=S.entry.slice(0,-1);render();return;}
+  if(S.entry.length>=6)return;
+  S.entry+=k;render();
+  if(S.entry.length<6)return;
+  S.lockBusy=true;const pin=S.entry,role=S.lockRole;S.entry="";
+  try{
+    const out=await CD.verifyPin(role,pin);
+    /* S2 fail-open fix: only an explicit ok:true opens the app. */
+    if(!out||out.ok!==true){
+      if(out&&out.cooldown_until)S.cooldownUntil[role]=new Date(out.cooldown_until).getTime();
+      if(out&&typeof out.tries_left==="number")S.triesLeft[role]=out.tries_left;
+      throw new Error(cooldownLeftMs(role)>0
+        ?"That login is paused after wrong tries. Wait for the countdown, then try again."
+        :"That PIN is not right. Check it and try again.");
+    }
+    S.cooldownUntil[role]=0;S.triesLeft[role]=5;
+    S.role=role;S.nav="orders";S.error="";S.notice="";S.lastActivity=Date.now();
+    armAudio();setTimeout(()=>checkAlerts(true),50);
+    toast(ROLE_LABEL[role]+" access open.");
+  }catch(e){S.error=plain(e);S.notice="";}
+  finally{S.lockBusy=false;route();}
+}
+/* Auto-lock: manager/owner 5 min idle, staff 30 min. Never mid-task:
+   an open sheet/alert or typing defers the lock until the task ends. */
+let lastPinTouch=0;
+function noteActivity(){
+  S.lastActivity=Date.now();
+  if(S.role&&CD.pinTouch&&Date.now()-lastPinTouch>60000){
+    lastPinTouch=Date.now();CD.pinTouch();}
+}
+["pointerdown","keydown","touchstart"].forEach(ev=>
+  document.addEventListener(ev,noteActivity,{passive:true}));
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape"&&document.querySelector("#sheet .sheet")){dismissSheet();return;}
+  if(S.screen!=="lock")return;
+  if(/^[0-9]$/.test(e.key))pressKey(e.key);
+  else if(e.key==="Backspace")pressKey("back");
+});
+window.addEventListener("online",()=>render());
+window.addEventListener("offline",()=>render());
+setInterval(()=>{
+  if(S.screen==="waiting")refreshPinStatus().then(()=>route());
+  refreshChat();
+},5000);
+setInterval(()=>{
+  if(S.screen==="lock"&&cooldownLeftMs(S.lockRole)>0&&!S.entry)render();
+  if(!S.role||S.screen!=="app")return;
+  const limit=S.role==="staff"?30*60000:5*60000;
+  if(Date.now()-S.lastActivity<limit)return;
+  const ae=document.activeElement;
+  const midTask=S.busy||alertCurrent||document.querySelector("#sheet .sheet")
+    ||(ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName));
+  if(midTask)return; /* re-checked every 15s; locks when task ends */
+  lockApp();
+  toast("Locked after inactivity. Enter a PIN to continue.");
+},15000);
+
+/* ---------- Init ---------- */
+(async function init(){
+  render();
+  try{
+    const cb=await CD.handleAuthCallback();
+    if(cb&&cb.type==="recovery"){S.screen="recovery";render();return;}
+    if(cb&&cb.type==="error"){S.error=cb.message;S.linkExpired=true;}
+  }catch(e){S.error=plain(e);S.linkExpired=true;}
+  await refreshPinStatus();
+  route();
+  CD.subscribe(async()=>{
+    /* Never wipe a form the owner is typing in (Noor Dec 18 glitch):
+       poll updates wait until the sheet closes / field loses focus. */
+    const ae=document.activeElement;
+    const typing=ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName)&&ae.type!=="checkbox";
+    const sheetOpen=!!document.querySelector("#sheet .sheet");
+    if(S.screen==="waiting")await refreshPinStatus();
+    if(typing||sheetOpen){checkAlerts(false);checkNewMessages();refreshChat();return;}
+    const before=S.lastKey;
+    if(status().signedIn&&status().memberRole&&(!S.pinStatus||S.screen==="waiting"))await refreshPinStatus();
+    if(stateKey()!==before||S.screen==="app"||S.screen==="lock"){
+      if(S.screen==="setup"||S.screen==="auth"){
+        if(stateKey()!==before)route();
+      }else route();
+    }
+    checkAlerts(false);checkNewMessages();
+  });
+  setInterval(()=>{checkAlerts(false);checkNewMessages();refreshChat();
+    if(S.screen==="waiting")refreshPinStatus().then(()=>route());
+    const ae=document.activeElement;
+    const busy=(ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName))||document.querySelector("#sheet .sheet");
+    if(!busy&&S.screen==="app"&&S.nav==="orders"&&!alertCurrent)render();},15000);
+  if("serviceWorker" in navigator&&location.protocol.startsWith("http"))
+    navigator.serviceWorker.register("sw.js").catch(()=>{});
+})();
