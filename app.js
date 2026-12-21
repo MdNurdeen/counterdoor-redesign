@@ -2040,7 +2040,8 @@ function syncTrackingFromEngine() {
      accepts it; a scheduled one also not inside the owner's cutoff (the
      server checks the same). After that, the customer messages the restaurant. */
   const cut = CD.getConfig().scheduledCutoffHours;
-  const cutHours = Number.isFinite(cut) && cut >= 0 ? cut : 2;
+  /* Noor: 2 hours unless the owner set a longer window. */
+  const cutHours = Number(cut) > 0 ? Number(cut) : 2;
   const cancellable = !o.acceptedAt &&
     ["awaiting_payment", "new", "scheduled"].includes(o.status) &&
     (!o.scheduledFor || new Date(o.scheduledFor).getTime() - Date.now() > cutHours * 3600 * 1000);

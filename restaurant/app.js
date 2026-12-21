@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.2.9";
+const VERSION="v3.2.10";
 const CD=window.CounterDoorEngine;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
