@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.2.10";
+const VERSION="v3.2.11";
 const CD=window.CounterDoorEngine;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -733,7 +733,11 @@ function orderCard(o,full,oneLine){
   const when=past?(STATUS_LABEL[o.status]||o.status):plan?"Cook at "+f.big:unaccepted(o)?"New":f.big+" "+f.small.replace(/ (waiting|on the road)$/,"");
   const info=past?`${o.id}, ${f.small}, ${f.big}, ${money(o.totalCents)}`:sched?`${how} for ${fmtTime(new Date(o.scheduledFor).getTime())}`:`${how}, ${o.id}`;
   const items=o.items||[];
-  return `<article class="ticket is-${f.tone}">
+  /* Noor: a scheduled order that is not due yet stays small (who, when,
+     do not prepare). The dishes show when it is tapped, and the full card
+     comes back by itself at cook time. */
+  if(notYet(o))full=false;
+  return `<article class="ticket is-${f.tone}${notYet(o)?" is-held":""}">
     <button class="ticket-head" data-open-order="${esc(o.id)}" type="button" aria-label="Open order ${esc(o.id)}">
       <span class="ticket-who"><b>${esc(o.customer||"Customer")}</b><span>${esc(info)}</span></span>
       <span class="ticket-when">${esc(when)}</span></button>
