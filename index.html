@@ -6,7 +6,7 @@
 <title>Order</title>
 <meta name="description" content="Order direct from the restaurant. Pickup and delivery.">
 <meta name="theme-color" content="#ffffff">
-<script src="theme.js?v=3.0.0"></script>
+<script src="theme.js?v=3.1.0"></script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://js.stripe.com; style-src 'self'; img-src 'self' data: https://*.supabase.co; connect-src 'self' https://photon.komoot.io https://*.supabase.co https://api.stripe.com; frame-src https://js.stripe.com https://hooks.stripe.com; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="favicon.ico" sizes="48x48">
@@ -20,9 +20,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Restaurant">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="preload" href="fonts/archivo-black.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=3.0.0">
+<link rel="stylesheet" href="styles.css?v=3.1.0">
 </head>
 <body>
 <a class="skip-link" href="#menuSections">Skip to menu</a>
@@ -42,15 +41,15 @@
 
 <div class="offline-banner" id="offlineBanner" role="alert" hidden><span id="offlineBannerText">You are offline. Your cart is saved on this device — ordering needs a connection.</span> <button type="button" class="text-button" id="retryConnectionButton">Try again</button></div>
 <main id="top">
-  <!-- The shopfront: the restaurant's own colour, its name, and its photo -->
-  <section class="sign" aria-label="Restaurant information">
-    <div class="sign-board">
-      <p class="sign-meta" id="restaurantMeta"></p>
-      <h1 class="sign-name" id="restaurantTitle">Restaurant</h1>
-      <p class="sign-status" id="openBadge"><span class="status-dot" id="statusDot" aria-hidden="true"></span><span id="statusText">Loading</span></p>
-      <p class="sign-note" id="timePromise" role="status"></p>
+  <!-- Who this is: small photo, name, and the facts people check first -->
+  <section class="place" aria-label="Restaurant information">
+    <img class="place-photo" id="heroImage" alt="" width="128" height="128" fetchpriority="high" hidden>
+    <div class="place-text">
+      <h1 id="restaurantTitle">Restaurant</h1>
+      <p class="place-status" id="openBadge"><span class="status-dot" id="statusDot" aria-hidden="true"></span><span id="statusText">Loading</span></p>
+      <p class="place-facts"><span id="restaurantMeta"></span><span id="placeFee" hidden></span></p>
+      <p class="place-note" id="timePromise" role="status"></p>
     </div>
-    <div class="sign-photo"><img id="heroImage" alt="" width="1000" height="562" fetchpriority="high" hidden></div>
   </section>
 
   <div class="page">
@@ -139,7 +138,7 @@
       <button type="button" class="btn btn-secondary large-text-btn" id="largeTextToggle" aria-pressed="false">Large text</button>
     </div>
     </div>
-    <p class="app-version">Ordering powered by CounterDoor &middot; v3.0.0</p>
+    <p class="app-version">Ordering powered by CounterDoor &middot; v3.1.0</p>
   </section>
 </main>
 
@@ -379,7 +378,7 @@
 
 <div class="added-toast" id="visibleToast" hidden><span id="visibleToastText"></span><button type="button" id="visibleToastAction" hidden></button></div>
 <p class="visually-hidden" id="liveStatus" role="status" aria-live="polite"></p>
-<script src="counterdoor-engine.js?v=3.0.0"></script>
-<script src="app.js?v=3.0.0"></script>
+<script src="counterdoor-engine.js?v=3.1.0"></script>
+<script src="app.js?v=3.1.0"></script>
 </body>
 </html>

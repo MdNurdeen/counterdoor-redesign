@@ -577,7 +577,7 @@ function addControl(item) {
       <button type="button" data-row-inc="${esc(item.id)}" aria-label="Add one more ${esc(item.name)}">+</button>
     </span>`;
   return `<button type="button" class="add-button" data-add="${esc(item.id)}" aria-label="Add ${esc(item.name)} to cart">
-      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Add</span>
+      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
     </button>`;
 }
 function renderAddControls() {
@@ -592,7 +592,7 @@ function photoTag(item, sizes, eager) {
   const local = photo.startsWith("images/");
   return `<img src="${esc(photo)}"${local ? ` srcset="${esc(photo.replace(/\.jpg$/, "-320.jpg"))} 320w, ${esc(photo)} 480w"` : ""} sizes="${sizes}" alt="${esc(item.name)}" loading="${eager ? "eager" : "lazy"}" decoding="async" width="320" height="320">`;
 }
-const SHAPE_SIZES = { deal: "(max-width:480px) 74vw, 300px", tile: "(max-width:700px) 46vw, 230px", row: "112px", small: "72px" };
+const SHAPE_SIZES = { deal: "168px", row: "92px", small: "64px" };
 function itemCard(item, isDeal, shape) {
   const kind = isDeal ? "deal" : shape || "row";
   const offerLabel = item.dealLabel || (item.isOffer ? (item.badge || "Deal") : "");
@@ -607,9 +607,8 @@ function itemCard(item, isDeal, shape) {
     <div class="item-body">
       <h3 class="item-name">${highlight(item.name)}</h3>
       ${label && !item.soldOut ? `<p class="deal-label">${esc(label)}</p>` : ""}
+      <p class="item-facts"><span class="item-price">${money(item.priceCents)}</span>${item.soldOut ? "<span>Sold out</span>" : tags ? `<span>${tags}</span>` : ""}</p>
       ${note ? `<p class="item-desc">${highlight(note)}</p>` : ""}
-      ${tags ? `<p class="item-tags">${tags}</p>` : ""}
-      <p class="item-price">${money(item.priceCents)}</p>
     </div>
     <div class="add-wrap" data-add-wrap="${esc(item.id)}">${addControl(item)}</div>
   </article>`;
@@ -618,7 +617,6 @@ function sectionShape(section, searching) {
   if (searching) return "row";
   const layout = String(section.layout || "");
   if (/drink|tile/i.test(layout)) return "small";
-  if (/signature/i.test(layout)) return "tile";
   return "row";
 }
 const searchNorm = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -2823,6 +2821,10 @@ function fillRestaurantInfo() {
   $("restaurantTitle").textContent = RESTAURANT.name;
   $("restaurantMeta").textContent = [RESTAURANT.cuisine, RESTAURANT.city].filter(Boolean).join(", ");
   document.title = "Order — " + RESTAURANT.name;
+  /* The delivery price is the first thing people look for. */
+  const fee = $("placeFee"), from = RESTAURANT.deliveryBaseFeeCents;
+  fee.hidden = !from;
+  fee.textContent = from ? "Delivery from " + money(from) : "";
   const hero = $("heroImage");
   if (hero) {
     hero.hidden = !RESTAURANT.heroUrl;

@@ -2,15 +2,14 @@
 
 ## The idea
 
-**The ordering page is a shopfront.** The restaurant's colour fills one solid sign with its name in heavy lettering, and the food sits right below. That colour then appears only on things you act on: the cart, the stepper, the main button, the current section. Everything else is black, white and food.
+**The ordering page is small, clean and dense.** Noor asked for this on 2026-12-21: close to how Uber's app feels, with as much detail on screen as reads comfortably. No big restaurant banner and no big photos. The restaurant gets one compact header (small photo, name, hours, delivery price), then the menu starts. Its colour marks only what you act on: the stepper, the cart, the main button, the current section.
 
-**The restaurant app is a kitchen clock.** Every order leads with one big figure, the minutes that matter now, readable from across the room. Colour means somebody has to do something: blue is new, orange is late, green is ready, red is an allergy. Quiet orders stay grey.
+**The restaurant app is a kitchen clock.** It has the same small, dense look as the ordering page, with no large panels of colour. Every order leads with the minutes that matter now, and two or more orders fit on a phone screen. Colour means somebody has to do something: blue is new, orange is late, green is ready, red is an allergy. Quiet orders stay grey.
 
 ## Type
 
-- Archivo Black ("Sign"): the restaurant name, headings, and the numbers people read at a distance.
-- Geist: everything else. Nothing is smaller than 14px.
-- Owners can choose Bold sign, Classic serif, Soft and round, or Friendly. The stored values are `system`, `serif`, `rounded` and `humanist`. Any other stored value shows as Bold sign.
+- Geist everywhere, in both apps. Body is 15px, details are 14px, and page headings are 22 to 26px. Only the money total is larger (32px). Nothing is smaller than 14px.
+- Owners can choose Clean, Classic serif, Soft and round, or Friendly. The stored values are `system`, `serif`, `rounded` and `humanist`. Any other stored value shows as Clean.
 
 ## Colour
 
@@ -19,8 +18,8 @@ Tokens are at the top of `styles.css` and `restaurant/app.css`, with a light and
 ## Rules that keep it consistent
 
 1. No shadows and no glow. Separate things with space first, then one thin line.
-2. Buttons are at least 44px tall, and the main one is 48px or more.
-3. Add and its stepper are the same size in the same place.
+2. Everything tappable has at least a 44px touch area, and main buttons are 48px or more.
+3. Add is a 36px round plus with a 48px touch area. It opens into the stepper from the same corner, so nothing moves.
 4. No text or badge on a food photo. A dish without a photo shows its first letter, never another dish's picture.
 5. One main button per screen, and it names what happens next.
 6. Orders are sorted by urgency: accept, then due soonest, then scheduled. Ready orders turn orange after 10 minutes.
@@ -30,7 +29,7 @@ Tokens are at the top of `styles.css` and `restaurant/app.css`, with a light and
 
 ## Menu shapes
 
-The owner's section layout picks the shape: `deal` is a sideways row of large photos, `signature` is photo tiles, `classic` is a list with the photo on the right, and `drink_tiles` is compact rows.
+`deal` is a sideways row of small cards. Everything else is a row with the name, price, diet and description on the left and a 92px photo on the right (64px for `drink_tiles`). Tablets and computers show rows in two columns.
 
 ## Check before releasing
 

@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.0.0";
+const VERSION="v3.1.0";
 const CD=window.CounterDoorEngine;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1121,7 +1121,7 @@ function cancelSheet(o){
 
 /* ---------- Your Page (owner) + photo crop/upload ---------- */
 /* Values the customer page knows how to draw. Anything older falls back to the standard lettering. */
-const FONTS=[["system","Bold sign (standard)"],["serif","Classic serif"],["rounded","Soft and round"],["humanist","Friendly"]];
+const FONTS=[["system","Clean (standard)"],["serif","Classic serif"],["rounded","Soft and round"],["humanist","Friendly"]];
 const COLOURS=["#166534","#14532d","#b42318","#92400e","#1d4ed8","#6d28d9","#0f766e","#111827"];
 let pageDraft=null;
 function pageCfg(){const sh=cfg().shelf||{};return sh.page||{};}
@@ -1142,8 +1142,7 @@ function viewYourPage(){
     <a class="btn btn-s" href="${esc(customerLink())}" target="_blank" rel="noopener">See the live page</a></div>
   <div class="yp"><div class="yp-preview" data-type="${esc(d.font)}" aria-label="Preview">
       ${d.header?`<div class="yp-bar">${d.logo?`<img src="${esc(photoSrc(d.logo))}" alt="">`:""}<b>${esc(r.name||"Restaurant")}</b><span>Cart</span></div>`:""}
-      <div class="yp-sign" style="background:${esc(d.primary)};color:${ink}"><b>${esc(r.name||"Restaurant")}</b></div>
-      ${hero?`<img class="yp-hero" src="${esc(hero)}" alt="">`:""}
+      <div class="yp-place">${hero?`<img src="${esc(hero)}" alt="">`:""}<b>${esc(r.name||"Restaurant")}</b></div>
       <div class="yp-tabs">${d.groups.map((g,i)=>`<span ${i===0?`style="border-color:${esc(d.primary)}"`:""}>${esc(g.name)}</span>`).join("")}</div>
       <div class="yp-cart ${d.cartSide==="left"?"is-left":""}"><span style="background:${esc(d.primary)};color:${ink}">View cart</span></div>
   </div>
