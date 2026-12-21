@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.2.14";
+const VERSION="v3.2.15";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -823,7 +823,7 @@ function viewMenu(){
       ?`<button class="dish-main" data-edit-item="${esc(i.id)}" type="button" aria-label="Edit ${esc(i.name)}">`:`<div class="dish-main">`}
       ${thumb(i)}<span class="dish-text"><b>${esc(i.name)}</b>
       <span>${money(i.price_cents)}${i.is_offer?", "+esc((i.offer&&i.offer.label)||"deal"):""}</span>
-      ${i.client_key?"":`<span class="dish-broken">${icon("warn")}Customers cannot order this. ${S.role==="owner"?"Open it and tap Save to fix it, or remove it.":"Ask the owner to fix it."}</span>`}</span>
+      ${i.client_key?"":`<span class="dish-broken">${icon("warn")}Customers cannot order this. ${S.role==="owner"?"Remove it, then add it again as a new dish.":"Ask the owner to remove it and add it again."}</span>`}</span>
       ${S.role==="owner"?`${icon("chev")}</button>`:`</div>`}
       ${i.client_key?`<span class="dish-stock"><span>${on?"In stock":"Sold out"}</span><button class="sw ${on?"on":""}" data-stock="${esc(i.client_key)}" type="button" role="switch"
         aria-checked="${on}" aria-label="${esc(i.name)} in stock"><i></i></button></span>`:""}</div>`;};
