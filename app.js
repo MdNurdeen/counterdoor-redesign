@@ -2030,14 +2030,14 @@ function syncTrackingFromEngine() {
       : o.syncError
         ? "Sync problem: " + o.syncError
         : (labels[o.status] || o.status);
-  /* Noor's rule: only a scheduled order can be cancelled online, before the
-     restaurant accepts it and outside the owner's cutoff (the server checks
-     the same). Anything else goes through a message to the restaurant. */
+  /* Noor's rule: any order can be cancelled online until the restaurant
+     accepts it; a scheduled one also not inside the owner's cutoff (the
+     server checks the same). After that, the customer messages the restaurant. */
   const cut = CD.getConfig().scheduledCutoffHours;
   const cutHours = Number.isFinite(cut) && cut >= 0 ? cut : 2;
-  const cancellable = !!o.scheduledFor && !o.acceptedAt &&
+  const cancellable = !o.acceptedAt &&
     ["awaiting_payment", "new", "scheduled"].includes(o.status) &&
-    new Date(o.scheduledFor).getTime() - Date.now() > cutHours * 3600 * 1000;
+    (!o.scheduledFor || new Date(o.scheduledFor).getTime() - Date.now() > cutHours * 3600 * 1000);
   $("cancelOrderButton").hidden = !cancellable || !$("cancelConfirm").hidden;
   if (!cancellable) $("cancelConfirm").hidden = true;
   $("trackingHeadline").textContent = { awaiting_payment: "Waiting for payment", scheduled: "Scheduled",
