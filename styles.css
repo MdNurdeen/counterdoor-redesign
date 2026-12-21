@@ -171,7 +171,7 @@ mark { background: var(--wait-wash); color: inherit; }
 /* deals: small cards sideways, the next one always in view */
 .deals-row { display: flex; gap: 12px; margin: 4px calc(var(--gutter) * -1) 0; padding: 0 var(--gutter); overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-left: var(--gutter); scrollbar-width: none; }
 .deals-row::-webkit-scrollbar { display: none; }
-.is-deal { flex: 0 0 160px; min-width: 0; scroll-snap-align: start; }
+.is-deal { flex: 0 0 168px; min-width: 0; scroll-snap-align: start; }
 .is-deal > .item-photo { height: 100px; }
 .is-deal > .item-body { padding-top: 8px; }
 .is-deal .item-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

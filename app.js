@@ -433,7 +433,7 @@ function refreshOpenState() {
      not repeat them (audit D4). */
   if (strip) strip.textContent = !contentLoaded ? "" : isOpenNow()
     ? (asapProblem() ? "The kitchen is winding down. You can still schedule an order for tomorrow." : "")
-    : "Have a look now and schedule your order for when we open.";
+    : "You can schedule an order now.";
   const open = isOpenNow();
   const ocNow = openCloseHours();
   const status = open ? (ocNow && ocNow.always ? "Open 24 hours" : `Open now \u00b7 until ${ocNow ? ocNow.closeLabel : ""}`) : closedStatusText();
@@ -450,7 +450,7 @@ function refreshOpenState() {
   document.querySelectorAll("[data-fulfilment-time]").forEach((el) => {
     el.textContent = open
       ? (el.dataset.fulfilmentTime === "pickup" ? `${RESTAURANT.pickupMinutes} min` : `${RESTAURANT.deliveryMinutes[0]}\u2013${RESTAURANT.deliveryMinutes[1]} min`)
-      : "Schedule ahead";
+      : "later";
   });
   if (asapProblem() && state.when !== "scheduled") setWhen("scheduled");
   else updateWhenUI();
