@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.2.4";
+const VERSION="v3.2.5";
 const CD=window.CounterDoorEngine;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -737,6 +737,7 @@ function orderCard(o,full,oneLine){
     <button class="ticket-head" data-open-order="${esc(o.id)}" type="button" aria-label="Open order ${esc(o.id)}">
       <span class="ticket-who"><b>${esc(o.customer||"Customer")}</b><span>${esc(info)}</span></span>
       <span class="ticket-when">${esc(when)}</span></button>
+    ${holdNote(o)}
     ${full&&o.allergy?`<p class="allergy">${icon("warn")}<span>Allergy: ${esc(o.allergy)}</span></p>`:""}
     ${full?(oneLine?`<p class="ticket-brief">${items.map(i=>i.qty+" "+esc(i.name)).join(", ")}</p>`
       :`<ul class="ticket-food">${items.map(i=>`<li><b>${i.qty}</b><span>${esc(i.name)}${i.opt?`<small>${esc(i.opt)}</small>`:""}</span></li>`).join("")}</ul>`):""}
@@ -973,6 +974,9 @@ const PREP_DEFAULT=15;
 function realPrep(m,otherwise){return Number(m)>=PREP_MIN?Number(m):otherwise;}
 function defaultPrep(){return realPrep(CD.getConfig().prepMinutes,PREP_DEFAULT);}
 function prepOf(o){return realPrep(o.prepMinutes,defaultPrep());}
+/* True until it is time to cook: staff must not start these by mistake. */
+function notYet(o){return isSched(o)&&startCookAt(o)>Date.now();}
+function holdNote(o,line){return notYet(o)?`<p class="hold">${icon("clock")}<span>${esc(line||"Do not prepare yet")}</span></p>`:"";}
 function startCookAt(o){return o.scheduledFor?new Date(o.scheduledFor).getTime()-prepOf(o)*60000:null;}
 function fmtTime(ms){return new Date(ms).toLocaleString([],{weekday:"short",hour:"numeric",minute:"2-digit"});}
 function minsUntil(ms){return Math.ceil((ms-Date.now())/60000);}
@@ -1021,23 +1025,27 @@ function releaseAlert(){alertHeld="";showAlerts();}
 function renderAlertList(){
   const fresh=alertQueue.filter(a=>a.type==="new").length,due=alertQueue.length-fresh;
   const count=(n,one,many)=>n+" "+(n===1?one:many);
-  const title=fresh?count(fresh,"new order","new orders"):count(due,"order to start now","orders to start now");
-  const line=fresh&&due?count(due,"scheduled order needs","scheduled orders need")+" to start cooking now."
+  /* Only orders for later: a gray screen, so nobody starts cooking them. */
+  const forLater=a=>a.type==="new"&&isSched(CD.getOrder(a.id)),later=alertQueue.every(forLater);
+  const title=later?count(fresh,"scheduled order","scheduled orders")
+    :fresh?count(fresh,"new order","new orders"):count(due,"order to start now","orders to start now");
+  const line=later?(fresh===1?(notYet(CD.getOrder(alertQueue[0].id))?"Do not prepare yet. ":"")+"Tap it to see the details.":"Tap one to see the details.")
+    :fresh&&due?count(due,"scheduled order needs","scheduled orders need")+" to start cooking now."
     :alertQueue.length===1?"Tap it to see the details.":"Tap one to see the details.";
   const rows=alertQueue.map(a=>{const o=CD.getOrder(a.id),n=(o.items||[]).reduce((s,i)=>s+i.qty,0);
     const when=a.type==="start"?"Start cooking now"
       :isSched(o)?"Scheduled for "+fmtTime(new Date(o.scheduledFor).getTime()):"";
-    return `<button class="lit-order" data-alert="${esc(a.id)}" data-alert-type="${a.type}" type="button">
+    return `<button class="lit-order ${forLater(a)?"is-later":""}" data-alert="${esc(a.id)}" data-alert-type="${a.type}" type="button">
       <span class="lit-text"><b>${esc(o.customer||"Customer")}</b>
         <span>${esc(o.id)}, ${o.fulfilment==="delivery"?"delivery":"pickup"}, ${count(n,"item","items")}</span>
-        ${when?`<span class="lit-when">${esc(when)}</span>`:""}
+        ${when?`<span class="lit-when">${esc(when+(a.type==="new"&&notYet(o)?". Do not prepare yet.":""))}</span>`:""}
         ${o.allergy?`<span class="lit-allergy">${icon("warn")}Allergy: ${esc(o.allergy)}</span>`:""}</span>
       <span class="lit-price">${money(o.totalCents)}</span>${icon("chev")}</button>`;}).join("");
   const html=`<h1>${title}</h1><p>${line}</p><div class="lit-list">${rows}</div>`;
   const now=document.querySelector(".takeover.is-lit");
   if(now&&now.dataset.html===html)return;
   const y=now?now.scrollTop:0;
-  $("alertRoot").innerHTML=`<div class="takeover is-lit" role="alertdialog" aria-modal="true" aria-label="${title}" tabindex="-1"><div class="lit">${html}</div></div>`;
+  $("alertRoot").innerHTML=`<div class="takeover is-lit ${later?"is-later":""}" role="alertdialog" aria-modal="true" aria-label="${title}" tabindex="-1"><div class="lit">${html}</div></div>`;
   const el=document.querySelector(".takeover");el.dataset.html=html;el.scrollTop=y;if(!now)el.focus({preventScroll:true});
   document.querySelectorAll("[data-alert]").forEach(b=>b.onclick=()=>{
     const a=alertQueue.find(x=>x.id===b.dataset.alert&&x.type===b.dataset.alertType);if(a)openAlert(a);else showAlerts();});
@@ -1530,6 +1538,7 @@ function printReceipt(o){
   const r=rest()||{};
   $("printRoot").innerHTML=`<h1>${esc(r.name||"Restaurant")}</h1>
   <p><b>${esc(o.id)}</b> · ${o.fulfilment==="delivery"?"Delivery":"Pickup"} · ${STATUS_LABEL[o.status]||esc(o.status)}</p>
+  ${notYet(o)?`<p><b>Scheduled for ${esc(fmtTime(new Date(o.scheduledFor).getTime()))}. Do not prepare before ${esc(fmtTime(startCookAt(o)))}.</b></p>`:""}
   <p>${esc(o.customer||"Customer")}${o.phone?" · "+esc(o.phone):""}</p>
   ${o.address?`<p>${esc(o.address)}</p>`:""}
   ${(o.items||[]).map(i=>`<div class="kv"><span>${i.qty} × ${esc(i.name)}${i.opt?" ("+esc(i.opt)+")":""}</span><span>${money(i.priceCents*i.qty)}</span></div>`).join("")}
@@ -1552,7 +1561,8 @@ function orderSheet(o){
   const actions=orderAction(o);
   const f=timeFace(o);
   openSheet(`<h2>${esc(o.customer||"Customer")}</h2>
-  <p class="sub">${esc(o.id)}, ${o.fulfilment==="delivery"?"delivery":"pickup"}. ${STATUS_LABEL[o.status]||esc(o.status)}.${f.line?" "+esc(f.line)+(/[.]$/.test(f.line)?"":"."):""}</p>
+  <p class="sub">${esc(o.id)}, ${o.fulfilment==="delivery"?"delivery":"pickup"}. ${STATUS_LABEL[o.status]||esc(o.status)}.${f.line&&!notYet(o)?" "+esc(f.line)+(/[.]$/.test(f.line)?"":"."):""}</p>
+  ${holdNote(o,"Do not prepare yet. Start cooking "+fmtTime(startCookAt(o))+".")}
   ${o.phone?`<a class="btn btn-s btn-block" href="tel:${esc(o.phone.replace(/[^+0-9]/g,""))}">Call ${esc(o.phone)}</a>`:""}
   ${o.address?`<p>${esc(o.address)}</p>`:""}
   ${o.allergy?`<p class="allergy">${icon("warn")}<span>Allergy: ${esc(o.allergy)}</span></p>`:""}
