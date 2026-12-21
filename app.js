@@ -2030,12 +2030,16 @@ function syncTrackingFromEngine() {
       : o.syncError
         ? "Sync problem: " + o.syncError
         : (labels[o.status] || o.status);
-  const cancelBtn = $("cancelOrderButton");
-  if (cancelBtn) {
-    const cancellable = ["awaiting_payment","new","scheduled"].includes(o.status) &&
-      (!o.scheduledFor || new Date(o.scheduledFor).getTime() - Date.now() > 2*3600*1000);
-    cancelBtn.hidden = !cancellable;
-  }
+  /* Noor's rule: only a scheduled order can be cancelled online, before the
+     restaurant accepts it and outside the owner's cutoff (the server checks
+     the same). Anything else goes through a message to the restaurant. */
+  const cut = CD.getConfig().scheduledCutoffHours;
+  const cutHours = Number.isFinite(cut) && cut >= 0 ? cut : 2;
+  const cancellable = !!o.scheduledFor && !o.acceptedAt &&
+    ["awaiting_payment", "new", "scheduled"].includes(o.status) &&
+    new Date(o.scheduledFor).getTime() - Date.now() > cutHours * 3600 * 1000;
+  $("cancelOrderButton").hidden = !cancellable || !$("cancelConfirm").hidden;
+  if (!cancellable) $("cancelConfirm").hidden = true;
   $("trackingHeadline").textContent = { awaiting_payment: "Waiting for payment", scheduled: "Scheduled",
     new: "Sent to the kitchen", preparing: "Being prepared", ready: o.fulfilment === "pickup" ? "Ready to collect" : "Ready for the driver",
     delivery: "On the way", delivered: o.fulfilment === "pickup" ? "Picked up" : "Delivered", rejected: "Not accepted",
@@ -2122,9 +2126,21 @@ if (CD) CD.subscribe(() => {
   syncTrackingFromEngine(); updateOnlineBanner();
   updateWhatsAppSenderNote(CD.getConfig().whatsapp && CD.getConfig().whatsapp.senderScope);
 });
-const cancelBtnEl = $("cancelOrderButton");
-if (cancelBtnEl) cancelBtnEl.addEventListener("click", async () => {
+/* Cancelling takes two taps: never one accidental tap. */
+$("cancelOrderButton").addEventListener("click", () => {
+  const o = CD && CD.getOrder(currentOrderId); if (!o) return;
+  $("cancelConfirmText").textContent = o.status === "awaiting_payment"
+    ? "Cancel this order? Nothing has been charged."
+    : `Cancel this order? You get a full refund of ${money(o.totalCents)} to your card.`;
+  $("cancelOrderButton").hidden = true; $("cancelConfirm").hidden = false;
+  $("keepOrderButton").focus();
+});
+$("keepOrderButton").addEventListener("click", () => {
+  $("cancelConfirm").hidden = true; syncTrackingFromEngine(); $("cancelOrderButton").focus();
+});
+$("confirmCancelButton").addEventListener("click", async () => {
   if (!CD || !currentOrderId) return;
+  $("cancelConfirm").hidden = true;
   CD.transition(currentOrderId, "cancelled", "Customer cancelled before acceptance", "customer");
   syncTrackingFromEngine();
   let cancelError = "";
