@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.2.3";
+const VERSION="v3.2.4";
 const CD=window.CounterDoorEngine;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -153,9 +153,10 @@ function brand(sub){
   return `<div class="brand-row"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" class="mark-bg"/><path d="M18 40V16h28v24" fill="none" class="mark-line" stroke-width="7"/><path d="M10 44h44v8H10z" class="mark-fill"/></svg>
     <span class="brand-name">CounterDoor</span>${sub?`<span class="brand-sub">${esc(sub)}</span>`:""}</div>`;
 }
-function accountRow(hideEmail){
+/* First-time setup only. After that, sign out lives in the owner’s Settings. */
+function accountRow(){
   const st=status();
-  return `<div class="account-row"><span>${hideEmail?"This device is signed in.":"Signed in as "+esc(st.email||"owner")}</span>
+  return `<div class="account-row"><span>Signed in as ${esc(st.email||"owner")}</span>
     <button class="quiet" id="signOutBtn" type="button">Sign out</button></div>`;
 }
 function errNote(){return S.error?`<div class="note note-err" role="alert">${esc(S.error)}</div>`:"";}
@@ -490,8 +491,7 @@ function viewLock(){
     :k==="back"?`<button class="key" data-key="back" type="button" aria-label="Delete last digit" ${off}>${icon("back")}</button>`
     :`<button class="key" data-key="${k}" type="button" ${off}>${k}</button>`).join("");
   return `<div class="door lock"><div class="door-side">${brand()}
-    <p class="door-name">${esc(r?r.name:"")}</p>
-    ${accountRow(true)}</div>
+    <p class="door-name">${esc(r?r.name:"")}</p></div>
   <main class="door-main"><div class="narrow">
   <h1>Who is working?</h1>
   <div class="tabs">${tabs}</div>
@@ -648,7 +648,7 @@ function settingsPages(){
       ["ordering","Ordering, tax and fees","Pickup, delivery, minimum, distance"]]:[]),
     ...(owner||manager?[["pins",owner?"PINs":"Staff PIN","Who can open what"]]:[]),
     ...(owner?[["payments","Payments","Bank and payouts"],["connections","Connections","WhatsApp and delivery company"]]:[]),
-    ["account","Account","Signed-in email, sign out"]];
+    ["account","Account",owner?"Signed-in email, sign out":"Who is signed in"]];
 }
 function settingsBody(page){
   const sp=soundPrefs(),r=rest()||{};
@@ -673,8 +673,9 @@ function settingsBody(page){
   if(page==="account")return `<h2>Account</h2>
     <div class="kv"><span>Signed in as</span><span>${esc(status().email||"")}</span></div>
     <div class="kv"><span>Access on this device</span><span>${ROLE_LABEL[S.role]||""}</span></div>
-    <p>Signing out removes this restaurant from the device. To hand the tablet over, use Lock instead.</p>
-    <button class="btn btn-s btn-block" id="signOutBtn2" type="button">Sign out</button>`;
+    ${S.role==="owner"?`<p>Signing out removes this restaurant from the device. To hand the tablet over, use Lock instead.</p>
+    <button class="btn btn-s btn-block" id="signOutBtn2" type="button">Sign out</button>`
+    :`<p>To hand the tablet over, use Lock. Only the owner can sign this device out.</p>`}`;
   return `<h2>This device</h2>
     ${switchRow("soundMute","Mute the new-order sound","The full-screen alert still shows.",sp.muted)}
     <div class="field"><label for="soundVolume">Alert volume</label>
