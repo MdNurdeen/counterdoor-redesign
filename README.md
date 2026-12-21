@@ -24,4 +24,4 @@ Live: https://mdnurdeen.github.io/counterdoor-redesign/ and https://mdnurdeen.gi
 
 ## Releasing a change
 
-Change `3.2.11` everywhere it appears: `index.html`, `app.js` and `sw.js` in both folders. That is what makes phones pick up the new version.
+Change `3.2.12` everywhere it appears: `index.html`, `app.js` and `sw.js` in both folders. That is what makes phones pick up the new version.

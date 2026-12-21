@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.2.11";
+const VERSION="v3.2.12";
 const CD=window.CounterDoorEngine;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -737,11 +737,17 @@ function orderCard(o,full,oneLine){
      do not prepare). The dishes show when it is tapped, and the full card
      comes back by itself at cook time. */
   if(notYet(o))full=false;
-  return `<article class="ticket is-${f.tone}${notYet(o)?" is-held":""}">
+  /* Noor: a live order shows only the customer and the time left on the
+     prep time it was accepted with. Dishes and notes are one tap away.
+     An allergy stays on the card as a short flag, so it is never missed. */
+  const lean=!past&&!plan&&!notYet(o)&&["new","preparing","scheduled"].includes(o.status);
+  if(lean)full=false;
+  return `<article class="ticket is-${f.tone}${notYet(o)?" is-held":""}${lean?" is-lean":""}">
     <button class="ticket-head" data-open-order="${esc(o.id)}" type="button" aria-label="Open order ${esc(o.id)}">
-      <span class="ticket-who"><b>${esc(o.customer||"Customer")}</b><span>${esc(info)}</span></span>
+      <span class="ticket-who"><b>${esc(o.customer||"Customer")}</b>${lean?"":`<span>${esc(info)}</span>`}</span>
       <span class="ticket-when">${esc(when)}</span></button>
     ${holdNote(o)}
+    ${lean&&o.allergy?`<p class="allergy is-short">${icon("warn")}<span>Allergy</span></p>`:""}
     ${full&&o.allergy?`<p class="allergy">${icon("warn")}<span>Allergy: ${esc(o.allergy)}</span></p>`:""}
     ${full?(oneLine?`<p class="ticket-brief">${items.map(i=>i.qty+" "+esc(i.name)).join(", ")}</p>`
       :`<ul class="ticket-food">${items.map(i=>`<li><b>${i.qty}</b><span>${esc(i.name)}${i.opt?`<small>${esc(i.opt)}</small>`:""}</span></li>`).join("")}</ul>`):""}
