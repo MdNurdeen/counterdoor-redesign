@@ -1,6 +1,15 @@
 "use strict";
-const VERSION="v3.2.12";
+const VERSION="v3.2.13";
 const CD=window.CounterDoorEngine;
+/* An accepted scheduled order keeps the server status "new" until cooking
+   starts; the engine shows it as scheduled only while its time is ahead.
+   Once the time passes it would look like a fresh order to accept again.
+   It was accepted, so it stays a scheduled order (Start cooking). */
+if(CD&&CD.listOrders&&CD.getOrder){
+  const keep=o=>o&&o.status==="new"&&o.acceptedAt&&o.scheduledFor?Object.assign({},o,{status:"scheduled"}):o;
+  const list=CD.listOrders.bind(CD),one=CD.getOrder.bind(CD);
+  CD.listOrders=()=>list().map(keep);CD.getOrder=id=>keep(one(id));
+}
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=c=>"$"+(Math.max(0,Math.round(c||0))/100).toFixed(2);
@@ -563,6 +572,8 @@ function timeFace(o){
   }
   if(o.status==="scheduled"){
     const start=startCookAt(o),left=minsUntil(start),forT=fmtTime(new Date(o.scheduledFor).getTime());
+    const over=minsUntil(new Date(o.scheduledFor).getTime());
+    if(over<0){const [n,u]=span(-over);return{tone:"late",big:n,small:u+" late",line:"Was due "+forT+". Cooking has not started."};}
     if(left<=0)return{tone:"late",big:"Cook",small:"now",line:"Scheduled for "+forT};
     return{tone:"plan",big:clock(start),small:"start cooking",line:"Do not prepare yet. It is for "+forT+"."};
   }
