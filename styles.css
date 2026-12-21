@@ -349,13 +349,30 @@ body.keyboard-open .checkout-sticky-bar { display: none; }
 .track-block > .btn { margin-top: 12px; }
 .tracking-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
 .tracking-actions > .btn { margin: 0; }
-.message-box { grid-column: 1 / -1; order: 9; }
-.message-thread { display: grid; gap: 8px; }
-.message-thread > li { justify-self: start; max-width: 82%; padding: 10px 14px; border-radius: 12px; background: var(--wash); overflow-wrap: anywhere; }
-.message-thread > .message-mine { justify-self: end; background: var(--brand); color: var(--on-brand); }
-.chat-time { display: block; font-size: .875rem; }
-.message-box > .btn { width: 100%; margin-top: 10px; }
 .msg-badge { min-width: 24px; padding: 2px 6px; border-radius: 99px; background: var(--brand); color: var(--on-brand); font-size: .875rem; }
+/* ---------- messages: a full screen on a phone, a panel on a computer ---------- */
+.chat { position: fixed; inset: var(--chat-y, 0px) 0 auto; width: 100%; max-width: none; height: var(--chat-h, 100dvh); max-height: none; margin: 0; padding: 0; border: 0; flex-direction: column; background: var(--ground); color: var(--ink); }
+.chat[open] { display: flex; }
+.chat::backdrop { background: var(--shade); }
+.chat-head { display: flex; align-items: center; gap: 8px; padding: calc(8px + env(safe-area-inset-top, 0px)) var(--gutter) 8px 6px; border-bottom: 1px solid var(--line); }
+.chat-head > div { min-width: 0; overflow-wrap: anywhere; } .chat-head h2 { font-size: 1.0625rem; } .chat-head p { font-size: .875rem; color: var(--ink-2); }
+.chat-close { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 50%; }
+.chat-scroll { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; padding: 16px var(--gutter) 8px; }
+.chat-empty { margin: auto; max-width: 30ch; text-align: center; color: var(--ink-2); }
+.chat-thread { display: grid; gap: 3px; margin-top: auto; }
+.chat-thread:empty { display: none; }
+.chat-thread > li { display: grid; justify-items: start; } .chat-thread > .is-mine { justify-items: end; } .chat-thread > .is-last:not(:last-child) { margin-bottom: 12px; }
+.chat-thread p { max-width: min(80%, 44ch); padding: 8px 13px; border-radius: 18px; background: var(--wash); font-size: 1rem; line-height: 1.35; overflow-wrap: anywhere; }
+.chat-thread .is-mine > p { background: var(--brand); color: var(--on-brand); } .is-theirs.is-last > p { border-bottom-left-radius: 5px; } .is-mine.is-last > p { border-bottom-right-radius: 5px; }
+.chat-thread time { margin: 3px 4px 0; font-size: .875rem; color: var(--ink-2); }
+.chat-note { padding: 4px var(--gutter); font-size: .875rem; color: var(--ink-2); text-align: right; } .chat-note.is-error { color: var(--danger); font-weight: 600; text-align: left; } .chat-form[hidden] ~ .chat-note { text-align: center; }
+.chat-quick { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px var(--gutter) 4px; }
+.chat-chip { min-height: 44px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 99px; font-weight: 500; text-align: left; }
+.chat-form { display: flex; align-items: center; gap: 8px; padding: 8px var(--gutter) calc(10px + var(--foot)); }
+.chat-form > input { flex: 1; min-width: 0; height: 46px; padding: 0 16px; border: 1px solid var(--edge); border-radius: 23px; background: var(--ground); font-size: 1rem; } .chat-form > input::placeholder { color: var(--ink-2); opacity: 1; } .chat-form > input:focus { outline: 0; border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.chat-send { display: grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 50%; background: var(--brand); color: var(--on-brand); } .chat-send:disabled { opacity: .5; }
+@media (min-width: 700px) { .chat { inset: 0; width: 440px; height: min(640px, 88dvh); margin: auto; border-radius: 16px; overflow: hidden; } }
+
 .substitute-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
 .stars { display: flex; gap: 4px; }
 .star-btn { display: grid; place-items: center; width: 52px; height: 52px; color: var(--edge); }

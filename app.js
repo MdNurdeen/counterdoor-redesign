@@ -1345,10 +1345,8 @@ function renderTracking(currentStep, terminalLabel) {
   const back = $("backToMenuButton");
   back.classList.toggle("btn-primary", $("ratingPanel").hidden);
   back.classList.toggle("btn-secondary", !$("ratingPanel").hidden);
-  if (state.fulfilment === "pickup") $("messageDriverButton").hidden = true;
   /* Call-driver appears only when dispatch supplies a real driver
      number; until then it stays hidden rather than showing a wrong one. */
-  $("callDriverLink").hidden = true;
 }
 function renderStars(selected) {
   $("starRow").innerHTML = [1, 2, 3, 4, 5].map((n) =>
@@ -1997,6 +1995,7 @@ function renderTrackingRecap(o) {
     (o.tipCents ? `<div class="total-row"><span>Tip</span><span>${money(o.tipCents)}</span></div>` : "") +
     `<div class="total-row total-grand"><span>Total</span><span>${money(o.totalCents)}</span></div>`;
 }
+const UNREAD_NOTICE = "New message from the restaurant. Tap Message restaurant to read it.";
 function syncTrackingFromEngine() {
   if (!CD || !currentOrderId) return;
   const o = CD.getOrder(currentOrderId); if (!o) return;
@@ -2015,9 +2014,6 @@ function syncTrackingFromEngine() {
     if (showSched)
       sched.textContent = `Scheduled for ${dayLabel(when)} ${when.toLocaleDateString("en-CA", { month: "short", day: "numeric" })} at ${timeLabel(when)}`;
   }
-  /* Message driver only once a driver exists (audit C5). */
-  $("messageDriverButton").hidden = o.fulfilment === "pickup" ||
-    !(o.driver || o.status === "delivery");
   const labels = { awaiting_payment:"Waiting for payment — pay below and the kitchen gets your order.", scheduled:"Scheduled and paid — the kitchen is alerted at cooking time.", new:"Paid and sent. We are waiting for the restaurant to accept it.", preparing:"The restaurant accepted your order and is cooking it now.", ready: o.fulfilment === "pickup" ? "Your order is ready at the counter." : "Your food is ready and waiting for the driver.", delivery:"The driver has your food.", delivered: o.fulfilment === "pickup" ? "Picked up. Enjoy!" : "Delivered.", rejected:"The restaurant could not take this order — refund issued in full.", cancelled:"Cancelled — any payment is refunded in full.", expired:"This payment link expired unpaid, so the order was not cooked. Call the restaurant to order again." };
   /* A recorded-but-unsent refund stays plainly visible on tracking
      (polls/reload included) — never "refunded in full" until it is. */
@@ -2067,24 +2063,21 @@ function syncTrackingFromEngine() {
       pendingPaymentOrderId = null; pendingPaymentTotalCents = 0;
     }
   }
-  const thread = $("messageThread");
-  if (thread) {
-    thread.innerHTML = o.messages.map((m) =>
-      `<li class="${m.from === "customer" ? "message-mine" : "message-theirs"}">${esc(m.text)}<span class="chat-time">${m.at ? new Date(m.at).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}) : ""}</span></li>`).join("");
-  }
-  /* Unread restaurant messages: badge + alert until chat opened. */
+  /* Unread restaurant messages: badge and notice until the chat is opened.
+     Once the order is delivered there is nothing left to message about. */
+  const canMessage = o.status !== "delivered";
   const seenMsgs = Number(localStorage.getItem(LS.msgSeenPrefix + o.id) ||
     localStorage.getItem("cd-cust-msg-seen-" + o.id) || 0);
-  const unread = o.messages.filter((m) => m.from === "restaurant" && new Date(m.at).getTime() > seenMsgs).length;
+  const unread = canMessage && !$("chatSheet").open
+    ? o.messages.filter((m) => m.from === "restaurant" && new Date(m.at).getTime() > seenMsgs).length : 0;
   const msgBtn = $("messageRestaurantButton");
-  if (msgBtn) msgBtn.innerHTML = "Message restaurant" + (unread && $("messageBox").hidden
-    ? `<span class="msg-badge">${unread}</span>` : "");
+  msgBtn.hidden = !canMessage;
+  msgBtn.innerHTML = "Message restaurant" + (unread ? `<span class="msg-badge">${unread}</span>` : "");
+  $("trackingActions").hidden = !canMessage && $("cancelOrderButton").hidden;
   /* Unread notice sits BESIDE the status, never replaces it (B4). */
-  const notice = $("trackingMessageNotice");
-  if (notice && unread && $("messageBox").hidden) {
-    notice.hidden = false;
-    notice.textContent = "New message from the restaurant — tap Message restaurant to read it.";
-  } else if (notice && !$("messageBox").hidden) notice.hidden = true;
+  if (unread) { showTrackingNotice(UNREAD_NOTICE); }
+  else if ($("trackingMessageNotice").textContent === UNREAD_NOTICE) showTrackingNotice("");
+  renderChat(o);
   /* Substitute request: approve / decline. */
   const subPanel = $("substitutePanel");
   if (subPanel) {
@@ -2182,53 +2175,98 @@ $("submitRatingButton").addEventListener("click", async () => {
   $("submitRatingButton").disabled = true;
   $("submitRatingButton").textContent = "Rating sent";
 });
-let messageTarget = "restaurant";
 function showTrackingNotice(message) {
   const notice = $("trackingMessageNotice");
   if (!notice) return;
   notice.hidden = !message;
   notice.textContent = message || "";
 }
-function openMessageBox(target) {
-  messageTarget = target;
-  $("messageBox").hidden = false;
-  if (currentOrderId) {
-    try { localStorage.setItem(LS.msgSeenPrefix + currentOrderId, String(Date.now())); } catch (e) {}
-  }
-  syncTrackingFromEngine();
-  $("messageInput").placeholder = target === "driver" ? "Message your driver" : "Message the restaurant";
-  showTrackingNotice("");
-  $("messageInput").focus();
+/* ---------- messages with the restaurant ---------- */
+function markChatSeen() {
+  try { localStorage.setItem(LS.msgSeenPrefix + currentOrderId, String(Date.now())); } catch (e) {}
 }
-$("messageRestaurantButton").addEventListener("click", () => openMessageBox("restaurant"));
-$("messageDriverButton").addEventListener("click", () => openMessageBox("driver"));
-async function sendMessage() {
-  const text = $("messageInput").value.trim();
-  if (!text) { showTrackingNotice("Type a message first."); return; }
-  const li = document.createElement("li");
-  li.className = "message-mine";
-  li.textContent = text; /* textContent: never HTML */
-  $("messageThread").appendChild(li);
-  $("messageInput").value = "";
-  syncFloatLabels();
-  if (CD && currentOrderId) {
-    CD.addMessage(currentOrderId, "customer", text);
-    {
-      showTrackingNotice("Sending…");
-      try { await CD.whenSynced(currentOrderId); }
-      catch (e) {
-        showTrackingNotice("Message did not send: " + CD.plainError(e && e.message || e));
-        return;
-      }
-    }
-  }
-  showTrackingNotice(`Sent to the ${messageTarget}.`);
-  announce("Message sent.");
+function chatNote(message, isError) {
+  const note = $("chatNote");
+  note.hidden = !message; note.textContent = message || "";
+  note.classList.toggle("is-error", !!isError);
 }
-$("sendMessageButton").addEventListener("click", sendMessage);
-$("messageInput").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") { e.preventDefault(); sendMessage(); }
+function renderChat(o) {
+  const sheet = $("chatSheet"), box = $("chatScroll");
+  if (!sheet.open) return;
+  markChatSeen();
+  $("chatTitle").textContent = RESTAURANT.name;
+  $("chatOrder").textContent = `Order ${o.id}, ${$("trackingHeadline").textContent.toLowerCase()}`;
+  const closed = o.status === "delivered";
+  $("chatForm").hidden = closed;
+  $("chatQuick").hidden = closed || o.messages.some((m) => m.from === "customer");
+  if (closed) chatNote("This order is complete, so messages are closed.");
+  $("chatEmpty").hidden = o.messages.length > 0;
+  /* Messages in a row from one side share one time, under the last. */
+  const minute = (m) => m && m.at ? timeLabel(new Date(m.at)) : "";
+  const html = o.messages.map((m, i) => {
+    const mine = m.from === "customer", next = o.messages[i + 1];
+    const last = !next || (next.from === "customer") !== mine || minute(next) !== minute(m);
+    return `<li class="${mine ? "is-mine" : "is-theirs"}${last ? " is-last" : ""}"><span class="visually-hidden">${mine ? "You" : "Restaurant"}: </span><p>${esc(m.text)}</p>${last ? `<time>${minute(m)}</time>` : ""}</li>`;
+  }).join("");
+  const thread = $("messageThread");
+  if (thread.dataset.html === html) return;
+  const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  const first = thread.dataset.html === undefined;
+  thread.innerHTML = html; thread.dataset.html = html;
+  if (atEnd || first) box.scrollTop = box.scrollHeight;
+}
+/* Keep the message field above the phone keyboard. */
+function fitChat() {
+  const v = window.visualViewport;
+  if (!v || !$("chatSheet").open) return;
+  $("chatSheet").style.setProperty("--chat-h", Math.round(v.height) + "px");
+  $("chatSheet").style.setProperty("--chat-y", Math.round(v.offsetTop) + "px");
+  $("chatScroll").scrollTop = $("chatScroll").scrollHeight;
+}
+if (window.visualViewport) {
+  visualViewport.addEventListener("resize", fitChat);
+  visualViewport.addEventListener("scroll", fitChat);
+}
+function openChat() {
+  const o = CD && currentOrderId && CD.getOrder(currentOrderId); if (!o) return;
+  chatNote("");
+  const quick = ["Please add extra napkins", "No cutlery, please",
+    o.fulfilment === "pickup" ? "I am running a few minutes late" : "Please ring the doorbell"];
+  $("chatQuick").innerHTML = quick.map((q) => `<button type="button" class="chat-chip">${esc(q)}</button>`).join("");
+  delete $("messageThread").dataset.html;
+  $("chatSheet").showModal();
+  document.body.classList.add("no-scroll");
+  syncTrackingFromEngine(); fitChat();
+  $("chatScroll").focus({ preventScroll: true });
+}
+$("messageRestaurantButton").addEventListener("click", openChat);
+$("chatClose").addEventListener("click", () => $("chatSheet").close());
+$("chatSheet").addEventListener("click", (e) => { if (e.target === $("chatSheet")) $("chatSheet").close(); });
+$("chatSheet").addEventListener("close", () => { document.body.classList.remove("no-scroll"); syncTrackingFromEngine(); });
+/* A quick message fills the field; the customer still presses Send. */
+$("chatQuick").addEventListener("click", (e) => {
+  const chip = e.target.closest(".chat-chip"); if (!chip) return;
+  $("messageInput").value = chip.textContent; $("messageInput").focus();
 });
+async function sendMessage() {
+  const field = $("messageInput"), text = field.value.trim();
+  if (!text) { field.focus(); return; }
+  if (!CD || !currentOrderId || $("sendMessageButton").disabled) return;
+  $("sendMessageButton").disabled = true;
+  field.value = ""; chatNote("Sending…");
+  CD.addMessage(currentOrderId, "customer", text);
+  syncTrackingFromEngine();
+  $("chatScroll").scrollTop = $("chatScroll").scrollHeight;
+  try {
+    await CD.whenSynced(currentOrderId);
+    chatNote("Sent"); announce("Message sent.");
+  } catch (e) {
+    /* Give the words back so nothing has to be typed twice. */
+    if (!field.value) field.value = text;
+    chatNote("Not sent. " + CD.plainError(e && e.message || e), true);
+  } finally { $("sendMessageButton").disabled = false; }
+}
+$("chatForm").addEventListener("submit", (e) => { e.preventDefault(); sendMessage(); });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { if (!$("itemBackdrop").hidden) closeItemModal(); else if (state.view === "cart") closeCart(); }
   if ((e.key === "Enter" || e.key === " ") && e.target.classList &&
@@ -2715,7 +2753,6 @@ document.addEventListener("focusout", () => {
       document.body.classList.remove("keyboard-open");
   }, 60);
 });
-$("printReceiptButton").addEventListener("click", () => window.print());
 
 
 /* ---------- cart persistence / offline / back button ---------- */
