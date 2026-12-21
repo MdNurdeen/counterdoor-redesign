@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.2.13";
+const VERSION="v3.2.14";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -563,6 +563,8 @@ function timeFace(o){
   if(unaccepted(o)){
     if(isSched(o)){const at=new Date(o.scheduledFor).getTime();
       return{tone:"new",big:clock(at),small:new Date(at).toLocaleDateString([],{weekday:"long"}),line:"Scheduled. Do not prepare it yet."};}
+    if(o.scheduledFor){const at=new Date(o.scheduledFor).getTime(),[n,u]=span(since(at));
+      return{tone:"late",big:n,small:u+" late",line:"Missed. It was due "+clock(at)+" and nobody accepted it."};}
     const w=since(placed),[n,u]=span(w);
     return{tone:w>=5?"late":"new",big:n,small:u+" waiting",line:"Paid. Accept it to start."};
   }
@@ -741,7 +743,7 @@ function orderCard(o,full,oneLine){
   const f=timeFace(o),sub=o.substituteRequest,act=orderAction(o),msgs=unreadCount(o);
   const past=f.tone==="done",plan=o.status==="scheduled"&&f.tone==="plan",sched=isSched(o)&&o.scheduledFor;
   const how=o.fulfilment==="delivery"?"Delivery":"Pickup";
-  const when=past?(STATUS_LABEL[o.status]||o.status):plan?"Cook at "+f.big:unaccepted(o)?"New":f.big+" "+f.small.replace(/ (waiting|on the road)$/,"");
+  const when=past?(STATUS_LABEL[o.status]||o.status):plan?"Cook at "+f.big:unaccepted(o)&&!missed(o)?"New":f.big+" "+f.small.replace(/ (waiting|on the road)$/,"");
   const info=past?`${o.id}, ${f.small}, ${f.big}, ${money(o.totalCents)}`:sched?`${how} for ${fmtTime(new Date(o.scheduledFor).getTime())}`:`${how}, ${o.id}`;
   const items=o.items||[];
   /* Noor: a scheduled order that is not due yet stays small (who, when,
@@ -757,7 +759,7 @@ function orderCard(o,full,oneLine){
     <button class="ticket-head" data-open-order="${esc(o.id)}" type="button" aria-label="Open order ${esc(o.id)}">
       <span class="ticket-who"><b>${esc(o.customer||"Customer")}</b>${lean?"":`<span>${esc(info)}</span>`}</span>
       <span class="ticket-when">${esc(when)}</span></button>
-    ${holdNote(o)}
+    ${holdNote(o)}${missNote(o)}
     ${lean&&o.allergy?`<p class="allergy is-short">${icon("warn")}<span>Allergy</span></p>`:""}
     ${full&&o.allergy?`<p class="allergy">${icon("warn")}<span>Allergy: ${esc(o.allergy)}</span></p>`:""}
     ${full?(oneLine?`<p class="ticket-brief">${items.map(i=>i.qty+" "+esc(i.name)).join(", ")}</p>`
@@ -998,6 +1000,15 @@ function defaultPrep(){return realPrep(CD.getConfig().prepMinutes,PREP_DEFAULT);
 function prepOf(o){return realPrep(o.prepMinutes,defaultPrep());}
 /* True until it is time to cook: staff must not start these by mistake. */
 function notYet(o){return isSched(o)&&startCookAt(o)>Date.now();}
+/* Noor: an order nobody accepted in time is marked, so it is never mistaken
+   for a fresh one: a scheduled order past its time, or one waiting 10+ min. */
+function missed(o){
+  if(!unaccepted(o)||isSched(o))return"";
+  if(o.scheduledFor){const at=new Date(o.scheduledFor).getTime();if(at<Date.now())return"Missed. It was due "+clock(at)+". Call the customer, or reject it to refund them.";}
+  const w=Math.floor((Date.now()-new Date(o.placedAt).getTime())/60000);
+  return w>=10?"Waiting "+span(w).join(" ")+". Accept it now, or reject it to refund the customer.":"";
+}
+function missNote(o){const m=missed(o);return m?`<p class="missed">${icon("warn")}<span>${esc(m)}</span></p>`:"";}
 function holdNote(o,line){return notYet(o)?`<p class="hold">${icon("clock")}<span>${esc(line||"Do not prepare yet")}</span></p>`:"";}
 function startCookAt(o){return o.scheduledFor?new Date(o.scheduledFor).getTime()-prepOf(o)*60000:null;}
 function fmtTime(ms){return new Date(ms).toLocaleString([],{weekday:"short",hour:"numeric",minute:"2-digit"});}
