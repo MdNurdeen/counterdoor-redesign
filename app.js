@@ -111,10 +111,12 @@ function applyShelf(shelf) {
     });
   });
   const itemsByGroup = {};
-  (shelf.items || []).forEach((i) => {
+  /* The server finds dishes by their menu code. One without a code cannot
+     be ordered, so it is not offered (the restaurant app flags it). */
+  (shelf.items || []).filter((i) => i.client_key).forEach((i) => {
     const offer = i.offer || {};
     (itemsByGroup[i.group_id] = itemsByGroup[i.group_id] || []).push({
-      id: i.client_key || i.id, uuid: i.id, name: i.name,
+      id: i.client_key, uuid: i.id, name: i.name,
       desc: i.description || "", priceCents: i.price_cents,
       image: safeImageUrl(i.photo_url), tags: i.tags || [],
       allergenTags: i.allergen_tags || [], soldOut: !i.in_stock,
@@ -452,7 +454,11 @@ function refreshOpenState() {
       ? (el.dataset.fulfilmentTime === "pickup" ? `${RESTAURANT.pickupMinutes} min` : `${RESTAURANT.deliveryMinutes[0]}\u2013${RESTAURANT.deliveryMinutes[1]} min`)
       : "later";
   });
-  if (asapProblem() && state.when !== "scheduled") setWhen("scheduled");
+  /* Closed forces Schedule for later. If the page chose that by itself (the
+     hours were not loaded yet, or it closed and reopened) and ASAP works
+     now, go back to it. A customer's own choice is never changed. */
+  if (asapProblem() && state.when !== "scheduled") { setWhen("scheduled"); state.autoScheduled = true; }
+  else if (!asapProblem() && state.when === "scheduled" && state.autoScheduled) setWhen("asap");
   else updateWhenUI();
 }
 function itemUnavailable(item) {
@@ -1701,7 +1707,7 @@ function setWhen(value) {
   updateWhenUI();
 }
 document.querySelectorAll("[data-when]").forEach((b) =>
-  b.addEventListener("click", () => setWhen(b.dataset.when)));
+  b.addEventListener("click", () => { state.autoScheduled = false; setWhen(b.dataset.when); }));
 function scheduleProblem() {
   const v = $("scheduleInput").value;
   if (!v) return "Pick a date and time for your order.";
@@ -2499,7 +2505,37 @@ function updatePaymentLabels() {
 }
 /* Raw Stripe integration errors never reach the customer. Genuine
    card messages (declined, incorrect number…) are already plain. */
+/* The engine turns a refused order into one general sentence. Keep the
+   server's own reason for the last order attempt, so the customer is told
+   what to fix. Only order placing is read; nothing is changed. */
+let lastOrderRefusal = "";
+const pageFetch = window.fetch.bind(window);
+window.fetch = async (input, init) => {
+  const res = await pageFetch(input, init);
+  try {
+    if (!res.ok && /\/rpc\/place_order(\?|$)/.test(String(input && input.url || input)))
+      res.clone().json().then((d) => { lastOrderRefusal = String((d && (d.message || d.hint)) || ""); }).catch(() => {});
+  } catch (e) { /* reading the reason is optional */ }
+  return res;
+};
+function orderRefusalText() {
+  const m = lastOrderRefusal;
+  const dish = (key) => { const it = findItem(key); return it ? it.name : "A dish in your cart"; };
+  let r;
+  if ((r = /item not on the menu: (.+)$/i.exec(m))) return `${dish(r[1].trim())} can't be ordered online right now. Remove it from your cart, then try again.`;
+  if ((r = /^choose (.+) for (.+)$/i.exec(m))) return `Pick the ${r[1].toLowerCase()} for ${r[2]}, then try again.`;
+  if ((r = /^unknown option for (.+?):/i.exec(m))) return `One of the choices for ${r[1]} is no longer offered. Remove it from your cart and add it again.`;
+  if (/time slot is full/i.test(m)) return "That time is fully booked. Pick another time.";
+  if (/scheduled time is in the past/i.test(m)) return "That time has already passed. Pick a later time.";
+  if (/scheduled too far ahead/i.test(m)) return "That time is too far ahead. Pick a sooner time.";
+  if (/tip out of range|pickup tip/i.test(m)) return "The tip could not be used. Change the tip, then try again.";
+  if (/not taking orders/i.test(m)) return "The restaurant is not taking online orders right now. Call them to order.";
+  return "";
+}
 function plainPaymentError(e) {
+  const refused = !pendingPaymentOrderId && orderRefusalText();
+  lastOrderRefusal = "";
+  if (refused) return refused;
   const m = String((e && e.message) || e || "");
   if (/elements\.submit|confirmPayment|clientSecret|client_secret|integration|payment ?element|publishable|api key|stripe\.js|payment_method|automatic payment|allowed_payment|configured through|collected through/i.test(m))
     return "Payment could not be completed. Check the card and try again — nothing was charged.";

@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.2.8";
+const VERSION="v3.2.9";
 const CD=window.CounterDoorEngine;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -799,10 +799,11 @@ function viewMenu(){
     return `<div class="dish ${on?"":"is-off"}">${S.role==="owner"
       ?`<button class="dish-main" data-edit-item="${esc(i.id)}" type="button" aria-label="Edit ${esc(i.name)}">`:`<div class="dish-main">`}
       ${thumb(i)}<span class="dish-text"><b>${esc(i.name)}</b>
-      <span>${money(i.price_cents)}${i.is_offer?", "+esc((i.offer&&i.offer.label)||"deal"):""}</span></span>
+      <span>${money(i.price_cents)}${i.is_offer?", "+esc((i.offer&&i.offer.label)||"deal"):""}</span>
+      ${i.client_key?"":`<span class="dish-broken">${icon("warn")}Customers cannot order this. ${S.role==="owner"?"Open it and tap Save to fix it, or remove it.":"Ask the owner to fix it."}</span>`}</span>
       ${S.role==="owner"?`${icon("chev")}</button>`:`</div>`}
-      <span class="dish-stock"><span>${on?"In stock":"Sold out"}</span><button class="sw ${on?"on":""}" data-stock="${esc(i.client_key)}" type="button" role="switch"
-        aria-checked="${on}" aria-label="${esc(i.name)} in stock"><i></i></button></span></div>`;};
+      ${i.client_key?`<span class="dish-stock"><span>${on?"In stock":"Sold out"}</span><button class="sw ${on?"on":""}" data-stock="${esc(i.client_key)}" type="button" role="switch"
+        aria-checked="${on}" aria-label="${esc(i.name)} in stock"><i></i></button></span>`:""}</div>`;};
   const section=(title,gi)=>gi.length?`<section class="dishes"><h2>${esc(title)}</h2><div class="dish-list">${gi.map(row).join("")}</div></section>`:"";
   const off=items.filter(i=>!isOn(i)).length;
   return `<button class="quiet" id="menuBack" type="button">${icon("left")}Settings</button>
@@ -1695,6 +1696,13 @@ function signOut(){
   CD.signOut();S.role=null;S.entry="";S.pinStatus=null;S.nav="orders";S.authMode="login";
   S.editingSetup=false;S.error="";S.notice="";route();
 }
+/* The ordering server finds a dish by its menu code, so every dish needs
+   one. A new dish, or an old one saved again, gets one made from its name. */
+function menuCode(name){
+  const base=String(name).toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,40)||"dish";
+  const taken=new Set(menuItems().map(i=>i.client_key).filter(Boolean));
+  let k=base;while(taken.has(k))k=base+"-"+Math.random().toString(36).slice(2,6);return k;
+}
 async function saveMenuItem(name,price,groupName,desc,existing,photoUrl,options,deal){
   name=String(name||"").trim();
   const cents=strictMoneyCents(price);
@@ -1708,7 +1716,7 @@ async function saveMenuItem(name,price,groupName,desc,existing,photoUrl,options,
     else{const g=await CD.upsertMenuGroup({name:gname,sort_order:menuGroups().length});groupId=g.id;}
   }
   await CD.upsertMenuItem({id:existing?existing.id:undefined,
-    client_key:existing?existing.client_key:undefined,group_id:groupId,
+    client_key:existing&&existing.client_key?existing.client_key:menuCode(name),group_id:groupId,
     name,description:desc||"",price_cents:cents,
     photo_url:photoUrl!==undefined?photoUrl:(existing?existing.photo_url||"":""),
     is_offer:deal?!!deal.isOffer:(existing?!!existing.is_offer:false),
