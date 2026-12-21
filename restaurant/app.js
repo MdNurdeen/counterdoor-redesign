@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.2.2";
+const VERSION="v3.2.3";
 const CD=window.CounterDoorEngine;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -363,7 +363,7 @@ function orderingFields(p){
     ${fieldErr(p+"swDelivery")}
     <div class="grid2">
       <div class="field"><label for="${p}prepMin">Prep time (minutes)</label>
-        <input id="${p}prepMin" type="number" min="1" max="180" inputmode="numeric" value="${esc(c.prep_default_min||25)}">${fieldErr(p+"prepMin")}</div>
+        <input id="${p}prepMin" type="number" min="5" max="180" inputmode="numeric" value="${esc(realPrep(c.prep_default_min,PREP_DEFAULT))}">${fieldErr(p+"prepMin")}</div>
       <div class="field"><label for="${p}taxRate">Tax rate (%)</label>
         <input id="${p}taxRate" type="number" min="0" max="30" step="0.01" inputmode="decimal" value="${esc(((c.tax_rate_bp||1500)/100).toFixed(2).replace(/\.?0+$/,"")||"15")}">${fieldErr(p+"taxRate")}</div>
     </div>
@@ -406,9 +406,9 @@ function readOrdering(p){
     return v;
   };
   const prepRaw=$(p+"prepMin").value.trim();
-  if(prepRaw==="")fieldFail(p+"prepMin","Type the prep time in minutes, between 1 and 180.");
+  if(prepRaw==="")fieldFail(p+"prepMin","Type the prep time in minutes, between 5 and 180.");
   const prep=parseInt(prepRaw,10);
-  if(!(prep>=1&&prep<=180))fieldFail(p+"prepMin","Prep time must be between 1 and 180 minutes.");
+  if(!(prep>=PREP_MIN&&prep<=PREP_MAX))fieldFail(p+"prepMin","Prep time must be between 5 and 180 minutes.");
   const patch={pickup_enabled:pickup,delivery_enabled:delivery,prep_default_min:prep};
   const tax=num("taxRate","Tax rate",{noZero:true,max:30});
   if(tax!=null)patch.tax_rate_bp=Math.round(tax*100);
@@ -604,7 +604,7 @@ function serviceSheet(){
     saveService({pausedUntil:m?Date.now()+m*60000:0},m?"New orders are paused for "+m+" minutes.":"You are taking orders again.");});
 }
 function prepSheet(){
-  const now=CD.getConfig().prepMinutes||25;
+  const now=defaultPrep();
   openSheet(`<h2>How long is prep right now?</h2>
     <p class="sub">This is the starting time for every new order. You can still change it when you accept one.</p>
     <div id="svcError"></div>
@@ -625,7 +625,8 @@ function prepStepper(m){
     <button id="prepMore" type="button" aria-label="5 minutes more" ${m>=PREP_MAX?"disabled":""}>${icon("plus")}</button></div>`;
 }
 function wirePrep(get,set){
-  const move=d=>{const m=Math.min(PREP_MAX,Math.max(PREP_MIN,get()+d));set(m);
+  const move=d=>{const at=get()/PREP_STEP,to=(d>0?Math.floor(at)+1:Math.ceil(at)-1)*PREP_STEP;
+    const m=Math.min(PREP_MAX,Math.max(PREP_MIN,to));set(m);
     $("prepNow").textContent=m;$("prepLess").disabled=m<=PREP_MIN;$("prepMore").disabled=m>=PREP_MAX;};
   $("prepLess").onclick=()=>move(-PREP_STEP);$("prepMore").onclick=()=>move(PREP_STEP);
 }
@@ -770,7 +771,7 @@ function viewOrders(){
   return `<div class="page-top"><h1>Orders</h1>
     <div class="service">
       <button class="svc ${paused?"is-paused":"is-on"}" id="serviceBtn" type="button"><i></i><span>${paused?"Paused until "+clock(c.pausedUntil):"Taking orders"}</span></button>
-      <button class="svc" id="prepBtn" type="button">${icon("clock")}<span>Prep ${esc(c.prepMinutes||25)} min</span></button>
+      <button class="svc" id="prepBtn" type="button">${icon("clock")}<span>Prep ${esc(defaultPrep())} min</span></button>
     </div></div>
   ${status().ordersCapped?`<div class="banner banner-amber">Showing the newest 100 orders. Older orders may not appear in History or Money yet.</div>`:""}
   ${boardWide.matches?board():`<div class="tabs order-tabs">${tabs.map(([id,label])=>{
@@ -908,7 +909,7 @@ function viewSettings(){
   <div class="set-list">
     ${row('id="serviceBtn"',paused?"Orders are paused":"Taking orders",paused?"Until "+clock(c.pausedUntil):"Tap to pause for a while")}
     ${row('id="menuPageBtn"',"Menu","Dishes, prices and what is sold out")}
-    ${row('id="prepBtn"',"Prep time",(c.prepMinutes||25)+" minutes for new orders")}
+    ${row('id="prepBtn"',"Prep time",(defaultPrep())+" minutes for new orders")}
     ${owner?`<h2>${esc(r.name||"Restaurant")}</h2>
     ${row('id="yourPageBtn"',"Your ordering page","Logo, colour, font, section order")}
     ${row('id="editSetupBtn"',"Restaurant details","Name, address, phone and the setup steps")}
@@ -966,7 +967,11 @@ function ring(force){const sp=soundPrefs();if(sp.muted&&!force)return;
     ringInto(audioCtx,ringOut,audioCtx.currentTime+.02,sp.volume||1);}catch(e){}}
 function isSched(o){return !!(o.scheduledFor&&new Date(o.scheduledFor).getTime()>Date.now()-60000
   &&["new","scheduled"].includes(o.status));}
-function prepOf(o){return o.prepMinutes||CD.getConfig().prepMinutes||25;}
+/* Anything under 5 minutes is a slip, not a prep time: use 15 instead. */
+const PREP_DEFAULT=15;
+function realPrep(m,otherwise){return Number(m)>=PREP_MIN?Number(m):otherwise;}
+function defaultPrep(){return realPrep(CD.getConfig().prepMinutes,PREP_DEFAULT);}
+function prepOf(o){return realPrep(o.prepMinutes,defaultPrep());}
 function startCookAt(o){return o.scheduledFor?new Date(o.scheduledFor).getTime()-prepOf(o)*60000:null;}
 function fmtTime(ms){return new Date(ms).toLocaleString([],{weekday:"short",hour:"numeric",minute:"2-digit"});}
 function minsUntil(ms){return Math.ceil((ms-Date.now())/60000);}
@@ -2014,7 +2019,7 @@ async function orderAct(act,id){
     delivered:["delivered","Delivered"]};
   const m=map[act];if(!m)return;
   try{
-    CD.transition(id,m[0],m[1],S.role,act==="accept"?{prepMinutes:CD.getConfig().prepMinutes||25}:null);
+    CD.transition(id,m[0],m[1],S.role,act==="accept"?{prepMinutes:defaultPrep()}:null);
     render();await CD.whenSynced(id);
     if(act==="ready"){
       const until=Date.now()+2*60000;
