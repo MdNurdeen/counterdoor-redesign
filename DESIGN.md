@@ -4,7 +4,7 @@
 
 **The ordering page is small, clean and dense.** Noor asked for this on 2026-12-21: close to how Uber's app feels, with as much detail on screen as reads comfortably. No big restaurant banner and no big photos. The restaurant gets one compact header (small photo, name, hours, delivery price), then the menu starts. Its colour marks only what you act on: the stepper, the cart, the main button, the current section.
 
-**The restaurant app is a kitchen clock.** It has the same small, dense look as the ordering page, with no large panels of colour. Every order leads with the minutes that matter now, and two or more orders fit on a phone screen. Colour means somebody has to do something: blue is new, orange is late, green is ready, red is an allergy. Quiet orders stay grey.
+**The restaurant app is a kitchen clock.** It has the same small, dense look as the ordering page, with no large panels of colour except one: when an order comes in, the whole screen turns the theme colour and says how many are waiting. Tapping an order opens its details, with the default prep time and plus and minus buttons that move it by 5 minutes. Every order leads with the minutes that matter now, and two or more orders fit on a phone screen. Tablets show Live, Ready and In delivery side by side with no tabs; phones keep the tabs. Colour means somebody has to do something: orange is late, green is ready, red is an allergy. Quiet orders stay grey. An order card shows only who, how long, what to cook and one button; everything else is inside the order (Noor found the fuller cards cluttered). Plum (#6d2e5b) is the theme colour Noor picked on 2026-12-21, for buttons, the open tab and the new-order screen.
 
 ## Type
 
