@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.2.1";
+const VERSION="v3.2.2";
 const CD=window.CounterDoorEngine;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -713,10 +713,10 @@ function orderAction(o){
   if(o.status==="new"||(o.status==="scheduled"&&!o.acceptedAt))
     return`<button class="btn btn-p" data-act="accept" data-id="${esc(o.id)}" type="button">See and accept</button>`;
   if(o.status==="scheduled"){
-    if(startCookAt(o)>Date.now())return"";
-    return`<button class="btn btn-p" data-act="startcook" data-id="${esc(o.id)}" type="button">Start cooking</button>`;
+    /* Always offered: a kitchen may start early, and an order must never be stuck. */
+    return`<button class="btn ${startCookAt(o)>Date.now()?"btn-s":"btn-p"}" data-act="startcook" data-id="${esc(o.id)}" type="button">Start cooking</button>`;
   }
-  if(o.status==="preparing")return`<button class="btn btn-p" data-act="ready" data-id="${esc(o.id)}" type="button">Mark ready</button>`;
+  if(o.status==="preparing")return`<button class="btn btn-p" data-act="ready" data-id="${esc(o.id)}" type="button">${o.fulfilment==="delivery"?"Ready for delivery":"Ready for pickup"}</button>`;
   if(o.status==="ready"&&o.fulfilment==="pickup")return`<button class="btn btn-p" data-act="handed" data-id="${esc(o.id)}" type="button">Picked up</button>`;
   if(o.status==="ready")return`<button class="btn btn-p" data-act="pickedup" data-id="${esc(o.id)}" type="button">Driver picked up</button>`;
   if(o.status==="delivery")return`<button class="btn btn-p" data-act="delivered" data-id="${esc(o.id)}" type="button">Mark delivered</button>`;
@@ -2003,8 +2003,10 @@ async function orderAct(act,id){
   if(act==="accept"){armAudio();
     if(!alertQueue.some(a=>a.id===id&&a.type==="new"))alertQueue.push({id,type:"new"});
     openAlert(alertQueue.find(a=>a.id===id&&a.type==="new"));showAlerts();return;}
-  if(act==="startcook"){try{CD.transition(id,"preparing","Start cooking",S.role,
-    {prepMinutes:prepOf(o),promisedReadyAt:new Date(Date.now()+prepOf(o)*60000).toISOString()});
+  if(act==="startcook"){try{
+    /* Starting early never moves the time the customer chose. */
+    const due=Math.max(Date.now()+prepOf(o)*60000,o.scheduledFor?new Date(o.scheduledFor).getTime():0);
+    CD.transition(id,"preparing","Start cooking",S.role,{prepMinutes:prepOf(o),promisedReadyAt:new Date(due).toISOString()});
     render();await CD.whenSynced(id);toast(id+" is being prepared.");}
     catch(e){S.error=plain(e);render();}return;}
   const map={accept:["preparing","Accepted"],ready:["ready","Mark ready"],
