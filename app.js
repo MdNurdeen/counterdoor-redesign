@@ -2069,6 +2069,7 @@ function syncTrackingFromEngine() {
   if (!CD || !currentOrderId) return;
   const o = CD.getOrder(currentOrderId); if (!o) return;
   state.fulfilment = o.fulfilment;
+  $("trackingView").dataset.order = o.id; /* driver-chat.js reads this */
   trackingStep = stepForStatus(o.status);
   const terminal = { cancelled: "Cancelled", expired: "Payment link expired",
     rejected: "Not accepted by the restaurant" }[o.status] || "";
@@ -2151,7 +2152,7 @@ function syncTrackingFromEngine() {
   const msgBtn = $("messageRestaurantButton");
   msgBtn.hidden = !canMessage;
   msgBtn.innerHTML = "Message restaurant" + (unread ? `<span class="msg-badge">${unread}</span>` : "");
-  $("trackingActions").hidden = !canMessage && $("cancelOrderButton").hidden;
+  $("trackingActions").hidden = !canMessage && $("cancelOrderButton").hidden && $("messageDriverButton").hidden;
   /* Unread notice sits BESIDE the status, never replaces it (B4). */
   if (unread) { showTrackingNotice(UNREAD_NOTICE); }
   else if ($("trackingMessageNotice").textContent === UNREAD_NOTICE) showTrackingNotice("");

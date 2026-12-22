@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.2.35";
+const VERSION="v3.2.36";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -23,7 +23,7 @@ const ICONS={
   lock:'<path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"/>',
   back:'<path d="M9 5h12v14H9l-6-7zM12 9.5l5 5M17 9.5l-5 5"/>',
   chev:'<path d="m9 5 7 7-7 7"/>',left:'<path d="M19 12H5M11 6l-6 6 6 6"/>',up:'<path d="M12 19V5M6 11l6-6 6 6"/>',down:'<path d="M12 5v14M6 13l6 6 6-6"/>',
-  chat:'<path d="M4 5h16v11H11l-5 4v-4H4z"/>',clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>',
+  chat:'<path d="M4 5h16v11H11l-5 4v-4H4z"/>',car:'<path d="M5 11l1.6-4.5h10.8L19 11M4 11h16v6H4zM6 17v2M18 17v2M7.5 14h.1M16.5 14h.1"/>',clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>',
   warn:'<path d="M12 4 2.5 20h19zM12 10v4.5M12 17.4v.1"/>',search:'<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
   tick:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',x:'<path d="M6 6l12 12M18 6 6 18"/>'};
 const DAYS=[["mon","Mon"],["tue","Tue"],["wed","Wed"],["thu","Thu"],["fri","Fri"],["sat","Sat"],["sun","Sun"]];
@@ -755,7 +755,7 @@ function orderAction(o){
 /* One card, one glance: who, how long, what to cook, one button. Price, phone,
    address, messages and reject are one tap away in the order itself. */
 function orderCard(o,full,oneLine){
-  const f=timeFace(o),sub=o.substituteRequest,act=orderAction(o),msgs=unreadCount(o);
+  const f=timeFace(o),sub=o.substituteRequest,act=orderAction(o),msgs=unreadCount(o),drv=driverUnread(o);
   const past=f.tone==="done",plan=o.status==="scheduled"&&f.tone==="plan",sched=isSched(o)&&o.scheduledFor;
   const how=o.fulfilment==="delivery"?"Delivery":"Pickup";
   const when=past?(STATUS_LABEL[o.status]||o.status):plan?"Cook at "+f.big:unaccepted(o)&&!missed(o)?"New":f.big+" "+f.small.replace(/ (waiting|on the road)$/,"");
@@ -781,7 +781,7 @@ function orderCard(o,full,oneLine){
       :`<ul class="ticket-food">${items.map(i=>`<li><b>${i.qty}</b><span>${esc(i.name)}${i.opt?`<small>${esc(i.opt)}</small>`:""}</span></li>`).join("")}</ul>`):""}
     ${full&&o.notes&&!oneLine?`<p class="ticket-note">Note: ${esc(o.notes)}</p>`:""}
     ${refundBadge(o)||sub?`<p class="ticket-flags">${refundBadge(o)}${sub?`<span class="badge ${sub.state==="pending"?"amber":""}">Substitute ${sub.state==="pending"?"waiting for the customer":esc(sub.state)}</span>`:""}</p>`:""}
-    ${act||msgs?`<div class="act">${act}${msgs?`<button class="btn btn-s msg-btn" data-chat="${esc(o.id)}" type="button" aria-label="Read ${msgs} new from the customer">${icon("chat")}<span class="msg-badge">${msgs}</span></button>`:""}</div>`:""}
+    ${act||msgs||drv?`<div class="act">${act}${drv?`<button class="btn btn-s msg-btn is-driver" data-drv-chat="${esc(o.id)}" type="button" aria-label="Read ${drv} new from the driver">${icon("car")}<span class="msg-badge">${drv}</span></button>`:""}${msgs?`<button class="btn btn-s msg-btn" data-chat="${esc(o.id)}" type="button" aria-label="Read ${msgs} new from the customer">${icon("chat")}<span class="msg-badge">${msgs}</span></button>`:""}</div>`:""}
   </article>`;
 }
 /* Tablets and computers show live, ready and in delivery side by side.
@@ -1425,7 +1425,7 @@ function bindAddressPicker(){
 }
 
 /* ---------- Sheets ---------- */
-function closeSheet(){$("sheet").innerHTML="";S.chatOrderId=null;}
+function closeSheet(){$("sheet").innerHTML="";S.chatOrderId=null;drvOpen=null;}
 function openSheet(html,kind){
   $("sheet").innerHTML=`<div class="sheet-bg ${kind==="side"?"is-side":""}" id="sheetBg"><div class="sheet" role="dialog" aria-modal="true"><button class="sheet-x" id="sheetX" type="button" aria-label="Close">${icon("x")}</button>${html}</div></div>`;
   $("sheetBg").addEventListener("click",e=>{if(e.target.id==="sheetBg")dismissSheet();});
@@ -1651,7 +1651,8 @@ function orderSheet(o){
   ${o.substituteRequest?`<div class="note ${o.substituteRequest.state==="pending"?"note-amber":"note-info"}">
     Substitute for ${esc(o.substituteRequest.item)}: ${esc(o.substituteRequest.proposal)}. ${o.substituteRequest.state==="pending"?"Waiting for the customer. If there is no reply in 5 minutes, call them.":"The customer "+esc(o.substituteRequest.state)+" it."}</div>`:""}
   <div class="sheet-tools">
-  <button class="btn btn-s" id="chatBtn" type="button">Message${unreadCount(o)?" ("+unreadCount(o)+" new)":""}</button>
+  <button class="btn btn-s" id="chatBtn" type="button">Message customer${unreadCount(o)?" ("+unreadCount(o)+" new)":""}</button>
+  <button class="btn btn-driver" id="drvChatBtn" type="button" hidden>Message driver</button>
   <button class="btn btn-s" id="printBtn" type="button">Print receipt</button>
   ${["new","scheduled","preparing"].includes(o.status)&&!fullyRefunded(o)?`<button class="btn btn-s" id="subBtn" type="button">Ask for a substitute</button>`:""}
   ${canRefund&&["new","scheduled","preparing","ready"].includes(o.status)&&!fullyRefunded(o)?`<button class="btn btn-danger" id="cancelBtn" type="button">Cancel order</button>`:""}</div>
@@ -1672,6 +1673,7 @@ function orderSheet(o){
   $("sheetClose").onclick=closeSheet;
   deliveryBox(o);
   $("chatBtn").onclick=()=>chatSheet(o);
+  $("drvChatBtn").onclick=()=>driverSheet(o);driverButton(o);
   $("printBtn").onclick=()=>printReceipt(CD.getOrder(o.id)||o);
   document.querySelectorAll("#sheet [data-act]").forEach(b=>b.onclick=async()=>{
     const act=b.dataset.act;
@@ -1831,6 +1833,68 @@ function deliveryBox(o){
     catch(e){b.disabled=false;const er=$("dlvErr");if(er)er.innerHTML=`<div class="note note-err">${esc(e.message)}</div>`;}};};
   load();dlvTimer=setInterval(load,10000);
 }
+/* ---------- Chat with the driver ----------
+   Never mixed with the customer's chat: its own list, its own dark header,
+   and the button says who it goes to. It shows only while a driver is on the
+   order and the delivery side has this chat switched on. */
+let drvChats={},drvOpen=null,drvBusy=false,drvRetry=null;
+const driverChat=o=>(o&&o.uuid&&drvChats[o.uuid])||null;
+function driverUnread(o){const c=driverChat(o);return c&&drvOpen!==o.uuid?c.unread||0:0;}
+function driverButton(o){const b=$("drvChatBtn");if(!b)return;const c=driverChat(o);
+  b.hidden=!c||(!c.open&&!(c.messages||[]).length);const n=driverUnread(o);
+  b.textContent=c&&c.open?"Message driver"+(n?" ("+n+" new)":""):"Driver messages";b.dataset.order=o.uuid;}
+const newId=()=>crypto.randomUUID?crypto.randomUUID():"10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(+c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>+c/4).toString(16));
+async function loadDriverChats(){
+  const m=membership();if(drvBusy||!DL||!S.role||S.screen!=="app"||document.hidden||!m||!m.restaurantId||!cfg().delivery_connection_on)return;
+  drvBusy=true;let next=null;
+  try{next=await DL.driverChats(m.restaurantId);}catch(e){}
+  drvBusy=false;if(!next||!S.role)return;
+  const count=c=>Object.values(c).reduce((n,x)=>n+(x.unread||0),0);
+  const more=Object.keys(next).some(id=>(next[id].unread||0)>((drvChats[id]||{}).unread||0));
+  const changed=count(next)!==count(drvChats);drvChats=next;
+  if(more){armAudio();beep();}
+  if(drvOpen){drawDriverChat();return;}
+  const b=$("drvChatBtn");if(b){const o=orders().find(x=>x.uuid===b.dataset.order);if(o)driverButton(o);}
+  const ae=document.activeElement;
+  if(changed&&S.nav==="orders"&&!document.querySelector("#sheet .sheet")&&!document.querySelector(".takeover")&&!(ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName)))render();
+}
+setInterval(loadDriverChats,5000);
+function drawDriverChat(){
+  const c=drvChats[drvOpen],list=$("drvList");if(!c||!list)return;
+  const when=t=>new Date(t).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
+  const html=(c.messages||[]).map(m=>`<div class="chat-row ${m.from==="me"?"me":"them"}${m.state==="failed"?" is-failed":""}"><div class="chat-msg">${esc(m.text)}</div>
+    <div class="chat-time">${when(m.at)}${m.from==="me"?({sending:", sending",failed:", not sent",seen:", seen"}[m.state]||""):""}</div></div>`).join("")||`<p class="chat-empty">Nothing yet. The customer does not see this chat.</p>`;
+  if(list.dataset.html!==html){const end=list.dataset.html===undefined||list.scrollHeight-list.scrollTop-list.clientHeight<80;
+    list.innerHTML=html;list.dataset.html=html;if(end)list.scrollTop=list.scrollHeight;}
+  $("drvWho").textContent=(c.driver||"Driver")+", "+({assigned:"on the way to you",at_restaurant:"here for the food",picked_up:"taking it to the customer"}[c.status]||"finished");
+  $("drvWrite").hidden=!c.open;$("drvClosed").hidden=!!c.open;
+  if(c.unread){c.unread=0;DL.driverSeen(drvOpen).catch(()=>{});}
+}
+function driverSheet(o){
+  const c=driverChat(o);if(!c)return;
+  const quick=["Almost ready, 5 more minutes.","It is ready at the counter.","Please come to the back door."];
+  openSheet(`<div class="chat-sheet is-driver">
+  <div class="drv-head">${icon("car")}<div><h2>Driver</h2><p id="drvWho"></p></div></div>
+  <p class="sub">Order ${esc(o.id)} for ${esc(o.customer||"Customer")}</p>
+  <div class="chat-list" id="drvList" role="log" aria-label="Messages with the driver"></div>
+  <p class="hint" id="drvClosed" hidden>The driver is no longer on this order, so this chat is closed.</p>
+  <div id="drvWrite"><div class="quick-row">${quick.map(q=>`<button class="chip" data-drv-quick="${esc(q)}" type="button">${esc(q)}</button>`).join("")}</div>
+  <div class="chat-input-row"><input id="drvInput" type="text" maxlength="500" placeholder="Message the driver" aria-label="Message to the driver" autocomplete="off" enterkeyhint="send">
+  <button class="chat-send" id="drvSend" type="button">Send to driver</button></div></div>
+  <div id="drvError" role="alert"></div>
+  <button class="quiet btn-block" id="sheetClose" type="button">Close</button></div>`,"side");
+  drvOpen=o.uuid;drawDriverChat();
+  $("sheetClose").onclick=()=>{closeSheet();render();};
+  const send=async()=>{const inp=$("drvInput"),b=$("drvSend"),text=inp.value.trim();if(!text||b.disabled)return;
+    if(!drvRetry||drvRetry.text!==text||drvRetry.order!==o.uuid)drvRetry={id:newId(),text,order:o.uuid}; /* the same words tried again are not sent twice */
+    b.disabled=true;$("drvError").innerHTML="";
+    try{drvChats[o.uuid]=await DL.driverSay(o.uuid,text,drvRetry.id);drvRetry=null;
+      if(drvOpen===o.uuid){inp.value="";drawDriverChat();const l=$("drvList");l.scrollTop=l.scrollHeight;}}
+    catch(e){const er=$("drvError");if(er)er.innerHTML=`<div class="note note-err">${esc(/PIN/.test(e.message)?"Enter your PIN again to send messages.":/too many/i.test(e.message)?"Too many messages. Wait a little, or call the delivery company.":e.message)}</div>`;}
+    b.disabled=false;};
+  $("drvSend").onclick=send;$("drvInput").addEventListener("keydown",e=>{if(e.key==="Enter")send();});
+  document.querySelectorAll("[data-drv-quick]").forEach(b=>b.onclick=()=>{const i=$("drvInput");i.value=b.dataset.drvQuick;i.focus();});
+}
 function rejectSheet(o){
   const reasons=["Kitchen is closed","Too busy right now","Item unavailable","Outside delivery area","Other"];
   openSheet(`<h2>Reject ${esc(o.id)}?</h2>
@@ -1881,7 +1945,7 @@ async function guard(fn){
 }
 function clearPrivateUi(){
   closeSheet();closeAlert();alertQueue=[];stopBeeping();
-  pageDraft=null;eiKeep=null;optDraft=[];S.chatOrderId=null;
+  pageDraft=null;eiKeep=null;optDraft=[];S.chatOrderId=null;drvChats={};drvOpen=null;
   if(CD.clearOrderCache)CD.clearOrderCache();
 }
 function lockApp(){
@@ -2211,6 +2275,8 @@ function bind(){
     const o=CD.getOrder(b.dataset.openOrder);if(o)orderSheet(o);});
   document.querySelectorAll("[data-chat]").forEach(b=>b.onclick=()=>{
     const o=CD.getOrder(b.dataset.chat);if(o)chatSheet(o);});
+  document.querySelectorAll("[data-drv-chat]").forEach(b=>b.onclick=()=>{
+    const o=CD.getOrder(b.dataset.drvChat);if(o)driverSheet(o);});
   document.querySelectorAll("[data-act]").forEach(b=>b.onclick=()=>orderAct(b.dataset.act,b.dataset.id));
   on("resumeBtn",()=>guard(async()=>{CD.setConfig({pausedUntil:0});await CD.whenSettled();}));
   const ms=$("menuSearch");if(ms)ms.oninput=()=>{S.menuSearch=ms.value;render();};

@@ -60,6 +60,10 @@
     /* restaurant uuid + { delivery_connection_on?, auto_send? } — owner PIN */
     saveSwitches: (restaurantUuid, patch) =>
       rpc("member_set_config", { p_restaurant_id: restaurantUuid, p_patch: patch }),
+    /* chat with the driver: separate from the chat with the customer */
+    driverChats: (restaurantUuid) => rpc("member_driver_chats", { p_restaurant_id: restaurantUuid }),
+    driverSay: (orderUuid, text, id) => rpc("member_driver_message", { p_order_id: orderUuid, p_body: text, p_id: id }),
+    driverSeen: (orderUuid) => rpc("member_driver_seen", { p_order_id: orderUuid }),
     links: (slug) => settings(slug, "links"),
     findNearby: (slug) => settings(slug, "area"),
     connect: (slug, companyId) => settings(slug, "connect", { company_id: companyId }),

@@ -6,7 +6,7 @@
 <title>Order</title>
 <meta name="description" content="Order direct from the restaurant. Pickup and delivery.">
 <meta name="theme-color" content="#ffffff">
-<script src="theme.js?v=3.2.35"></script>
+<script src="theme.js?v=3.2.36"></script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://js.stripe.com; style-src 'self'; img-src 'self' data: https://*.supabase.co; connect-src 'self' https://photon.komoot.io https://*.supabase.co https://api.stripe.com; frame-src https://js.stripe.com https://hooks.stripe.com; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="favicon.ico" sizes="48x48">
@@ -21,7 +21,7 @@
 <meta name="apple-mobile-web-app-title" content="Restaurant">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=3.2.35">
+<link rel="stylesheet" href="styles.css?v=3.2.36">
 </head>
 <body>
 <a class="skip-link" href="#menuSections">Skip to menu</a>
@@ -138,7 +138,7 @@
       <button type="button" class="btn btn-secondary large-text-btn" id="largeTextToggle" aria-pressed="false">Large text</button>
     </div>
     </div>
-    <p class="app-version">Ordering powered by CounterDoor &middot; v3.2.35</p>
+    <p class="app-version">Ordering powered by CounterDoor &middot; v3.2.36</p>
   </section>
 </main>
 
@@ -348,6 +348,7 @@
     <ol class="timeline" id="trackingTimeline"></ol>
   </div>
   <p class="warning-note tracking-message-notice" id="trackingMessageNotice" role="status" hidden></p>
+  <button type="button" class="driver-notice" id="driverNotice" hidden></button>
   <div class="track-block" id="substitutePanel" hidden></div>
   <div class="track-block" id="trackingPaymentPanel" hidden>
     <h2>Finish paying</h2>
@@ -367,6 +368,7 @@
     <span class="field-note" id="ratingStatus" role="status"></span>
   </div>
   <div class="track-block tracking-actions" id="trackingActions">
+    <button type="button" class="btn btn-driver" id="messageDriverButton" hidden>Message driver</button>
     <button type="button" class="btn btn-secondary" id="messageRestaurantButton">Message restaurant</button>
     <button type="button" class="btn btn-secondary" id="cancelOrderButton" hidden>Cancel order</button>
     <div class="cancel-confirm" id="cancelConfirm" hidden>
@@ -397,9 +399,27 @@
   </form>
 </dialog>
 
+<dialog class="chat chat-driver" id="driverSheet" aria-labelledby="driverTitle">
+  <div class="chat-head">
+    <button type="button" class="chat-close" id="driverClose" aria-label="Close messages"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    <div><h2 id="driverTitle">Driver</h2><p id="driverName"></p></div>
+  </div>
+  <div class="chat-scroll" id="driverScroll" tabindex="-1">
+    <p class="chat-empty" id="driverEmpty">Tell the driver how to find you. For changes to the food, message the restaurant.</p>
+    <ul class="chat-thread" id="driverThread" role="log" aria-label="Messages with the driver"></ul>
+  </div>
+  <p class="chat-note" id="driverNote" role="status" hidden></p>
+  <div class="chat-quick" id="driverQuick" aria-label="Quick messages"></div>
+  <form class="chat-form" id="driverForm">
+    <input type="text" id="driverInput" maxlength="300" placeholder="Message the driver" aria-label="Message to the driver" autocomplete="off" enterkeyhint="send">
+    <button type="submit" class="chat-send" id="driverSend" aria-label="Send to the driver"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button>
+  </form>
+</dialog>
+
 <div class="added-toast" id="visibleToast" hidden><span id="visibleToastText"></span><button type="button" id="visibleToastAction" hidden></button></div>
 <p class="visually-hidden" id="liveStatus" role="status" aria-live="polite"></p>
-<script src="counterdoor-engine.js?v=3.2.35"></script>
-<script src="app.js?v=3.2.35"></script>
+<script src="counterdoor-engine.js?v=3.2.36"></script>
+<script src="app.js?v=3.2.36"></script>
+<script src="driver-chat.js?v=3.2.36"></script>
 </body>
 </html>

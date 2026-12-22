@@ -373,6 +373,12 @@ body.keyboard-open .checkout-sticky-bar { display: none; }
 .chat-form { display: flex; align-items: center; gap: 8px; padding: 8px var(--gutter) calc(10px + var(--foot)); }
 .chat-form > input { flex: 1; min-width: 0; height: 46px; padding: 0 16px; border: 1px solid var(--edge); border-radius: 23px; background: var(--ground); font-size: 1rem; } .chat-form > input::placeholder { color: var(--ink-2); opacity: 1; } .chat-form > input:focus { outline: 0; border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 .chat-send { display: grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 50%; background: var(--brand); color: var(--on-brand); } .chat-send:disabled { opacity: .5; }
+/* The driver's chat must never be mistaken for the restaurant's: solid dark header, role as the title, outlined replies. */
+.chat-driver > .chat-head { padding-bottom: 12px; border: 0; background: var(--ink); color: var(--ground); } .chat-driver > .chat-head h2 { font-size: 1.25rem; } .chat-driver > .chat-head p { color: inherit; }
+.chat-driver .is-theirs > p { border: 1px solid var(--edge); background: var(--ground); } .chat-driver .is-mine > p, .chat-driver .chat-send { background: var(--ink); color: var(--ground); }
+.chat-driver .is-failed > time { color: var(--danger); font-weight: 600; }
+.btn-driver { background: var(--ink); color: var(--ground); } .btn-driver > .msg-badge { margin-left: 8px; background: var(--ground); color: var(--ink); }
+.driver-notice { display: grid; gap: 2px; width: 100%; margin-top: 16px; padding: 12px 14px; border-radius: var(--round); background: var(--ink); color: var(--ground); text-align: left; overflow-wrap: anywhere; } .driver-notice[hidden] { display: none; }
 @media (min-width: 700px) { .chat { inset: 0; width: 440px; height: min(640px, 88dvh); margin: auto; border-radius: 16px; overflow: hidden; } }
 
 .substitute-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
