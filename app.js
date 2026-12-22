@@ -255,6 +255,16 @@ function restaurantNow(d) {
   const v = {}; parts.forEach((x) => { v[x.type] = Number(x.value); });
   return new Date(v.year, v.month - 1, v.day, v.hour % 24, v.minute, v.second);
 }
+/* The reverse of restaurantNow: a Date whose local fields are restaurant wall time -> the real moment.
+   Without it a phone set to another time zone scheduled the order hours off (self-found, Dec 22). */
+function restaurantWallToInstant(w) {
+  const guess = Date.UTC(w.getFullYear(), w.getMonth(), w.getDate(), w.getHours(), w.getMinutes(), w.getSeconds());
+  const offsetAt = (ms) => { const r = restaurantNow(new Date(ms));
+    return Date.UTC(r.getFullYear(), r.getMonth(), r.getDate(), r.getHours(), r.getMinutes(), r.getSeconds()) - ms; };
+  let t = guess - offsetAt(guess);
+  t = guess - offsetAt(t); /* second pass settles daylight-saving edges */
+  return new Date(t);
+}
 function isOpenNow(d) {
   const now = d || restaurantNow(); const oc = openCloseHours(now);
   if (!oc) return false;
@@ -1985,7 +1995,7 @@ async function placeCheckoutOrder(useExpress) {
       notes: ($("notesInput") ? $("notesInput").value.trim() : ""),
       items: state.cart.map((l) => ({ itemId: l.itemId, name: l.name, qty: l.qty, priceCents: l.unitCents, opt: l.detail })),
       foodCents: t.subtotal, feeCents: t.deliveryFee, tipCents: t.tip, taxCents: t.tax, totalCents: t.total,
-      scheduledFor: state.when === "scheduled" && scheduleDate() ? scheduleDate().toISOString() : null,
+      scheduledFor: state.when === "scheduled" && scheduleDate() ? restaurantWallToInstant(scheduleDate()).toISOString() : null,
       distanceKm: state.fulfilment === "delivery" ? state.deliveryDistanceKm : null,
       whatsappChallengeId: null,
       whatsappPollToken: null,
@@ -2038,7 +2048,8 @@ function renderTrackingRecap(o) {
   /* Where it goes and when (Muse, Dec 22: the confirmation had neither). The time is the kitchen's
      own ready time, shown only once the restaurant has accepted; no guessed delivery time. */
   const addr = typeof o.address === "string" ? o.address : (o.address && o.address.text) || "";
-  const ready = o.promisedReadyAt ? new Date(o.promisedReadyAt) : null;
+  const readyReal = o.promisedReadyAt ? new Date(o.promisedReadyAt) : null;
+  const ready = readyReal && !isNaN(readyReal) ? restaurantNow(readyReal) : null; /* restaurant time, like the schedule */
   const open = !["cancelled", "rejected", "expired", "delivered", "noshow"].includes(o.status);
   const whenTxt = !open ? "" : ready && !isNaN(ready)
     ? (o.fulfilment === "delivery" ? `Food ready about ${timeLabel(ready)}, then a driver brings it.` : `Ready for pickup about ${timeLabel(ready)}.`)
@@ -2065,9 +2076,10 @@ function syncTrackingFromEngine() {
   renderTrackingRecap(o);
   const sched = $("trackingScheduled");
   if (sched) {
-    const when = o.scheduledFor ? new Date(o.scheduledFor) : null;
-    const showSched = when && !isNaN(when) &&
-      (o.status === "scheduled" || when.getTime() > Date.now());
+    const real = o.scheduledFor ? new Date(o.scheduledFor) : null;
+    const showSched = real && !isNaN(real) &&
+      (o.status === "scheduled" || real.getTime() > Date.now());
+    const when = showSched ? restaurantNow(real) : null; /* shown in restaurant time, like the time picked */
     sched.hidden = !showSched;
     if (showSched)
       sched.textContent = `Scheduled for ${dayLabel(when)} ${when.toLocaleDateString("en-CA", { month: "short", day: "numeric" })} at ${timeLabel(when)}`;
