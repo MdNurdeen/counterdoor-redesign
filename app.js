@@ -2535,7 +2535,9 @@ function updatePaymentLabels() {
    server's own reason for the last order attempt, so the customer is told
    what to fix. Only order placing is read; nothing is changed. */
 let lastOrderRefusal = "";
-let unknownRestaurant = false;
+let unknownRestaurant = !!window.__cdUnknownRestaurant;
+window.__cdShowUnknownRestaurant = () => { unknownRestaurant = true; if (!contentLoaded)
+  showMissingRestaurant("We can't find this restaurant", "Check the link with the restaurant. It may have changed its ordering link."); };
 const pageFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const res = await pageFetch(input, init);
@@ -3034,6 +3036,7 @@ function showMissingRestaurant(title, text) {
 }
 function init() {
   if (!linkNamesRestaurant()) { showMissingRestaurant(); return; }
+  if (window.__cdUnknownRestaurant) { window.__cdShowUnknownRestaurant(); return; }
   applyEngineShelf();
   lastShelfSignature = shelfSignature();
   fillRestaurantInfo();

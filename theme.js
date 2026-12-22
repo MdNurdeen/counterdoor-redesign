@@ -70,3 +70,26 @@
     });
   });
 })();
+
+/* 3. Unknown restaurant link (Muse, Dec 22). The engine asks for the restaurant before app.js
+   loads, and only says "something went wrong". Read the server's own answer to that first call
+   here, so app.js can say "We can't find this restaurant" at once instead of after a retry.
+   Only the restaurant lookup is read; nothing is changed. */
+(function () {
+  if (!window.fetch) return;
+  const early = window.fetch.bind(window);
+  window.__cdUnknownRestaurant = false;
+  window.fetch = async function (input, init) {
+    const res = await early(input, init);
+    try {
+      if (!res.ok && /\/rpc\/get_public_shelf(\?|$)/.test(String((input && input.url) || input))) {
+        const d = await res.clone().json();
+        if (/not available|not found/i.test(String((d && d.message) || ""))) {
+          window.__cdUnknownRestaurant = true;
+          if (typeof window.__cdShowUnknownRestaurant === "function") window.__cdShowUnknownRestaurant();
+        }
+      }
+    } catch (e) { /* reading the reason is optional */ }
+    return res;
+  };
+})();
