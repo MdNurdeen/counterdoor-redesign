@@ -37,6 +37,7 @@
     btn.hidden = !on || !chat.open && !open;
     btn.innerHTML = `Message driver${n ? `<span class="msg-badge">${n}</span>` : ""}`;
     if (!btn.hidden) $("trackingActions").hidden = false;
+    drawAssigned();
     const banner = $("driverNotice");
     banner.hidden = !n;
     if (n) banner.innerHTML = `<b>${esc(chat.driver || "Your driver")}, your driver</b><span>${esc(chat.messages.filter((m) => m.from === "driver").pop().text)}</span>`;
@@ -56,6 +57,25 @@
     const end = list.dataset.html === undefined || box.scrollHeight - box.scrollTop - box.clientHeight < 80;
     list.innerHTML = html; list.dataset.html = html;
     if (end) box.scrollTop = box.scrollHeight;
+  }
+  /* Noor, Dec 22: the customer was never told a driver took the order. The tracking page now says
+     who the driver is and where they are, and tells the customer once when a driver is first on it. */
+  const STAGE = { assigned: "is on the way to the restaurant", at_restaurant: "is at the restaurant", picked_up: "has your food and is on the way" };
+  function drawAssigned() {
+    const el = $("driverAssigned"), x = order();
+    const live = !!(x && chat && chat.on && chat.driver && chat.open && !["delivered", "cancelled", "rejected"].includes(x.o.status));
+    el.hidden = !live;
+    if (!live) return;
+    const line = (STAGE[chat.status] || "is taking your order");
+    el.innerHTML = `<span><b>${esc(chat.driver)}</b>, your driver, ${esc(line)}.</span>`;
+    const key = "cd-driver-told-" + x.o.id + "-" + chat.driver;
+    let told = false; try { told = !!localStorage.getItem(key); localStorage.setItem(key, "1"); } catch (e) {}
+    if (told) return;
+    const msg = chat.driver + " is your driver for order " + x.o.id + ".";
+    const live2 = $("liveStatus"); if (live2) live2.textContent = msg;
+    try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
+    try { if (document.hidden && "Notification" in window && Notification.permission === "granted" && navigator.serviceWorker)
+      navigator.serviceWorker.ready.then((r) => r.showNotification("Driver on the way", { body: msg, tag: "driver-" + x.o.id })).catch(() => {}); } catch (e) {}
   }
   async function load() {
     const x = order();

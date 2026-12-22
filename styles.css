@@ -382,6 +382,7 @@ body.keyboard-open .checkout-sticky-bar { display: none; }
 .chat-driver .is-failed > time { color: var(--danger); font-weight: 600; }
 .btn-driver { background: var(--ink); color: var(--ground); } .btn-driver > .msg-badge { margin-left: 8px; background: var(--ground); color: var(--ink); }
 .driver-notice { display: grid; gap: 2px; width: 100%; margin-top: 16px; padding: 12px 14px; border-radius: var(--round); background: var(--ink); color: var(--ground); text-align: left; overflow-wrap: anywhere; } .driver-notice[hidden] { display: none; }
+.driver-assigned { display: flex; gap: 10px; align-items: center; margin-top: 16px; padding: 12px 14px; border-radius: var(--round); border: 1px solid var(--line, currentColor); font-size: 16px; overflow-wrap: anywhere; } .driver-assigned[hidden] { display: none; } .driver-assigned b { font-weight: 650; }
 @media (min-width: 700px) { .chat { inset: 0; width: 440px; height: min(640px, 88dvh); margin: auto; border-radius: 16px; overflow: hidden; } }
 
 .change-ask { margin: 10px 0; } .change-ask > li { padding: 10px 0; border-top: 1px solid var(--line); } .change-ask s { display: block; color: var(--ink-2); } .change-ask b { display: block; font-size: 1.0625rem; }
