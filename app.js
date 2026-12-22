@@ -1797,6 +1797,8 @@ $("postalInput").addEventListener("input", (e) => {
   else if (raw.length >= 3 && /^[A-Z]\d[A-Z]/.test(raw) && !(raw.slice(0, 3) in POSTAL_KM) &&
       !(state.deliveryDistanceKm != null && !state.deliveryDistanceEstimated))
     msg = "That postal code is outside our delivery area. Choose pickup, or call us and we will see what we can do.";
+  if (!msg && raw.length === 6 && state.deliveryPoint && state.deliveryPoint.fsa && raw.slice(0, 3) !== state.deliveryPoint.fsa)
+    msg = `That postal code does not match the address you picked (${state.deliveryPoint.fsa}). Check the postal code, or pick the address again.`;
   setFieldError(e.target, $("postalError"), msg);
 });
 let trackingStep = 0;
@@ -1841,6 +1843,10 @@ function postalProblem() {
   if (!postal) return "Add your postal code so we can check the delivery area.";
   if (!/^[A-Z]\d[A-Z][ -]?\d[A-Z]\d$/.test(postal))
     return "That postal code does not look right. Example: B3K 1A1.";
+  /* Muse: postal B4D with a picked B4C address went through unflagged. The area must match the address. */
+  const pt = state.deliveryPoint;
+  if (pt && /^[A-Z]\d[A-Z]$/.test(pt.fsa || "") && postal.replace(/[^A-Z0-9]/g, "").slice(0, 3) !== pt.fsa)
+    return `That postal code does not match the address you picked (${pt.fsa}). Check the postal code, or pick the address again.`;
   if (!(postal.replace(/[^A-Z0-9]/g, "").slice(0, 3) in POSTAL_KM) &&
       !(state.deliveryDistanceKm != null && !state.deliveryDistanceEstimated &&
         state.deliveryDistanceKm <= RESTAURANT.deliveryZone.maxKm))
@@ -2407,7 +2413,8 @@ function pickSuggestion(i) {
   $("addressStatus").textContent = p.city ? `${p.city}${p.postcode ? " · " + p.postcode : ""}` : "";
   const coords = f.geometry && f.geometry.coordinates;
   if (coords && coords.length === 2)
-    { state.deliveryPoint = { lat: coords[1], lng: coords[0], text: $("addressInput").value.trim() };
+    { state.deliveryPoint = { lat: coords[1], lng: coords[0], text: $("addressInput").value.trim(),
+        fsa: String(p.postcode || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 3) };
       setDeliveryDistance(distanceKm(RESTAURANT.lat, RESTAURANT.lon, coords[1], coords[0]), false); }
   else estimateFromPostal();
   /* Picking a suggestion revalidates immediately: a stale
@@ -3122,7 +3129,7 @@ function init() {
       $("postalInput").value = d.postal || "";
       if (d.phone && phoneProblem()) $("phoneInput").value = ""; /* an old saved bad number is not brought back */ }
     if (d && d.point && d.point.text && d.point.text === ($("addressInput").value || "").trim()) {
-      state.deliveryPoint = { lat: Number(d.point.lat), lng: Number(d.point.lng), text: d.point.text };
+      state.deliveryPoint = { lat: Number(d.point.lat), lng: Number(d.point.lng), text: d.point.text, fsa: d.point.fsa || "" };
       state.lastPickedPoint = state.deliveryPoint;
     }
     if (d && (d.fulfilment === "delivery" || d.fulfilment === "pickup")) state.fulfilment = d.fulfilment;
@@ -3222,7 +3229,7 @@ function detailsSnapshot() {
     name: $("nameInput").value.trim(), phone: phoneProblem() ? "" : $("phoneInput").value.trim(),
     address: $("addressInput").value.trim(), unit: $("unitInput").value.trim(),
     postal: $("postalInput").value.trim(),
-    point: pt && pt.text ? { lat: pt.lat, lng: pt.lng, text: pt.text } : null,
+    point: pt && pt.text ? { lat: pt.lat, lng: pt.lng, text: pt.text, fsa: pt.fsa || "" } : null,
     fulfilment: state.fulfilment, when: state.when,
     schedule: state.when === "scheduled" ? ($("scheduleInput").value || "") : "",
   };

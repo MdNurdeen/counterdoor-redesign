@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.2.30";
+const VERSION="v3.2.31";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -34,6 +34,7 @@ const S={screen:"boot",authMode:"login",step:2,role:null,lockRole:"staff",entry:
   cooldownUntil:{},triesLeft:{},editingSetup:false,fieldError:null,focusField:"",linkExpired:false,
   chatOrderId:null,setPage:"",pauseMins:30,lastActivity:Date.now()};
 let toastTimer=null;
+function hideToast(){const t=$("toast");if(t)t.style.display="none";clearTimeout(toastTimer);}
 function toast(msg,action){
   const t=$("toast");t.innerHTML="";
   const span=document.createElement("span");span.textContent=msg;t.appendChild(span);
@@ -2156,7 +2157,7 @@ function bind(){
   on("forgotPinBtn",forgotPinSheet);
   on("lockBtn",lockApp);
   on("serviceBtn",serviceSheet);on("prepBtn",prepSheet);
-  document.querySelectorAll("[data-set-page]").forEach(b=>b.onclick=()=>{S.setPage=b.dataset.setPage;S.error="";S.notice="";
+  document.querySelectorAll("[data-set-page]").forEach(b=>b.onclick=()=>{S.setPage=b.dataset.setPage;S.error="";S.notice="";S.fieldError=null;hideToast(); /* Muse: an error stayed after leaving the page */
     if(S.setPage==="delivery"){S.dlv.error="";dlvLoad(true);}render();window.scrollTo(0,0);});
   bindDelivery();
   document.querySelectorAll("[data-look]").forEach(b=>b.onclick=()=>{
@@ -2164,7 +2165,7 @@ function bind(){
     window.dispatchEvent(new Event("cd-look"));render();});
   on("retryBtn",()=>guard(async()=>{await CD.syncNow();await refreshPinStatus();}));
   /* daily nav + orders */
-  document.querySelectorAll("[data-nav]").forEach(b=>b.onclick=()=>{S.nav=b.dataset.nav;S.setPage="";S.error="";S.notice="";render();window.scrollTo(0,0);});
+  document.querySelectorAll("[data-nav]").forEach(b=>b.onclick=()=>{S.nav=b.dataset.nav;S.setPage="";S.error="";S.notice="";S.fieldError=null;if(S.dlv)S.dlv.error="";hideToast();render();window.scrollTo(0,0);});
   document.querySelectorAll("[data-order-tab]").forEach(b=>b.onclick=()=>{S.orderTab=b.dataset.orderTab;S.notice="";render();});
   document.querySelectorAll("[data-history-filter]").forEach(b=>b.onclick=()=>{S.historyFilter=b.dataset.historyFilter;render();});
   document.querySelectorAll("[data-cancel-waiting]").forEach(b=>b.onclick=async()=>{
