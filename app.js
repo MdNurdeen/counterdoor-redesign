@@ -1482,6 +1482,7 @@ function renderOrderAgain() {
     $("orderAgainButton").onclick = () => reorder(false);
     $("orderAgainCheckoutButton").onclick = () => reorder(true);
     $("notYouButton").onclick = () => {
+      if (!window.confirm("Remove your name, address and past orders from this phone? This cannot be undone.")) return;
       /* Full device clear (audit S8/M25): session, caches, cart,
          details, tokens, theme — every CounterDoor key. */
       clearAllDeviceData();

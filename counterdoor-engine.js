@@ -1177,6 +1177,7 @@
     },
     /* Your orders (customer page): receipts for the links this device holds. */
     trackingToken(orderId) { return load().tokens[orderId] || null; },
+    async orderByToken(token) { return mapRemoteOrder(await rpc("get_order_by_token", { p_token: token })); },
     async receipts(tokens) {
       return (await rpc("receipts_by_tokens", { p_tokens: tokens }) || [])
         .map((r) => ({ ...mapRemoteOrder(r), endedAt: r.ended_at || null }));

@@ -93,7 +93,10 @@ mark { background: var(--wait-wash); color: inherit; }
 /* ---------- the restaurant ---------- */
 .place { display: flex; align-items: center; gap: 12px; padding: 14px var(--side) 0; }
 .place-photo { width: 64px; height: 64px; flex: none; object-fit: cover; border-radius: var(--round-photo); }
-.place-text { min-width: 0; }
+.place-text { flex: 1; min-width: 0; }
+.place-orders { display: grid; justify-items: center; align-content: center; gap: 2px; flex: none; align-self: flex-start; min-width: 60px; min-height: 56px; border-radius: 12px; background: var(--wash); font-size: .8125rem; font-weight: 600; } .place-orders > .i { width: 20px; height: 20px; }
+/* On a phone the labelled one by the name is enough. */
+@media (max-width: 699px) { .orders-button { display: none; } }
 .place-status { display: flex; align-items: center; gap: 7px; font-weight: 600; }
 .status-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--brand-text); }
 .status-dot.closed { background: none; box-shadow: inset 0 0 0 2px var(--ink-2); }
@@ -419,7 +422,7 @@ body.keyboard-open .checkout-sticky-bar { display: none; }
   .order-again { grid-template-columns: 1fr auto; align-items: center; }
   .order-again-actions > .btn { flex: 0 1 auto; }
   .header-nav { display: flex; }
-  .orders-button > span { display: inline; } .orders-button { margin-right: 0; }
+  .orders-button > span { display: inline; } .orders-button { margin-right: 0; } body:has(.site-header:not([hidden])) .place-orders { display: none; }
   .grid-row, .grid-small { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; }
   .grid-row > .menu-item:nth-child(2), .grid-small > .menu-item:nth-child(2) { border-top: 0; }
   .is-deal { flex-basis: 200px; }

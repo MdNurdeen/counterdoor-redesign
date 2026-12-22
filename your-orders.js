@@ -5,10 +5,6 @@
 const RECEIPTS_KEY = "counterdoor-customer-receipts-v1:" + ((CD && CD.config && CD.config.slug) || "");
 const YEAR_MS = 365 * DAY_MS;
 const OPEN_STATUS = ["awaiting_payment", "new", "scheduled", "preparing", "ready", "delivery"];
-/* Shown only once the server has answered receipts at least once; without it statuses here would go stale. */
-const READY_KEY = "counterdoor-receipts-ready";
-let ready = false, readyAsked = false;
-try { ready = localStorage.getItem(READY_KEY) === "1"; } catch (e) { /* storage optional */ }
 let receiptId = null, receiptsAsked = 0, receiptsSig = "";
 
 function loadReceipts() {
@@ -38,13 +34,12 @@ function keepReceipts() {
   CD.listOrders().forEach((o) => {
     const token = CD.trackingToken(o.id);
     if (!token || o.status === "expired" || !o.placedAt) return;
-    const had = d.orders[o.id]; if (had && had.final) return; /* the server's last word stays; this copy may be older */
+    const had = d.orders[o.id]; if (had && (had.final || (!OPEN_STATUS.includes(had.status) && OPEN_STATUS.includes(o.status)))) return; /* the server's last word stays; this copy may be older */
     const r = toReceipt(o);
     if (JSON.stringify(d.orders[o.id]) !== JSON.stringify(r) || d.tokens[o.id] !== token) { d.orders[o.id] = r; d.tokens[o.id] = token; changed = true; }
   });
   if (changed) saveReceipts(d);
   showOrdersEntry();
-  if (!ready && !readyAsked && Object.keys(d.tokens).length) { readyAsked = true; askReceipts(); }
 }
 async function askReceipts() {
   const d = loadReceipts(), tokens = Object.values(d.tokens);
@@ -54,14 +49,25 @@ async function askReceipts() {
     const list = await CD.receipts(tokens), fresh = loadReceipts();
     list.forEach((o) => { if (fresh.tokens[o.id]) fresh.orders[o.id] = { ...toReceipt(o), final: !OPEN_STATUS.includes(o.status) }; });
     saveReceipts(fresh);
-    if (!ready) { ready = true; try { localStorage.setItem(READY_KEY, "1"); } catch (e) { /* storage optional */ } showOrdersEntry(); }
     drawOrders();
-  } catch (e) { /* offline: the copies on this device still show */ }
+  } catch (e) { await askOneByOne(d); /* offline: the copies on this device still show */ }
 }
+/* Without the receipts function: each unfinished order by its own link, which works until a day after it ends. */
+async function askOneByOne(d) {
+  const open = Object.values(d.orders).filter((o) => isOpen(o) && d.tokens[o.id]).slice(-10), got = [];
+  for (const o of open) { try { got.push(await CD.orderByToken(d.tokens[o.id])); } catch (e) { /* link expired, or offline */ } }
+  if (!got.length) return;
+  const fresh = loadReceipts();
+  got.forEach((o) => { if (fresh.tokens[o.id]) fresh.orders[o.id] = toReceipt(o); });
+  saveReceipts(fresh); drawOrders();
+}
+/* An order nobody could check for three days is over, however its last copy looks. */
+const isOpen = (o) => OPEN_STATUS.includes(o.status) && Date.now() - new Date(o.scheduledFor || o.placedAt).getTime() < 3 * DAY_MS;
 const allReceipts = () => Object.values(loadReceipts().orders).sort((a, b) => String(b.placedAt).localeCompare(String(a.placedAt)));
 function showOrdersEntry() {
-  const any = ready && allReceipts().some((o) => o.status !== "awaiting_payment");
-  ["ordersButton", "pastOrdersButton", "trackOrdersButton"].forEach((id) => { if ($(id)) $(id).hidden = !any; });
+  const any = allReceipts().some((o) => o.status !== "awaiting_payment");
+  ["pastOrdersButton", "trackOrdersButton"].forEach((id) => { if ($(id)) $(id).hidden = !any; });
+  if ($("ordersButton")) $("ordersButton").hidden = false; /* always there, so people know where past orders live */
 }
 /* What the customer's card was charged in the end. */
 const sentBack = (o) => (o.refund && o.refund.status !== "failed" ? o.refund.amountCents : 0);
@@ -74,7 +80,7 @@ function orderDay(iso) {
 }
 function orderEnd(o) {
   if (o.status === "delivered") return o.fulfilment === "pickup" ? "Picked up" : "Delivered";
-  return { cancelled: "Cancelled", rejected: "Not accepted by the restaurant", noshow: "Not picked up", expired: "Never paid" }[o.status] || "";
+  return { cancelled: "Cancelled", rejected: "Not accepted by the restaurant", noshow: "Not picked up", expired: "Never paid" }[o.status] || "Ordered";
 }
 function openLine(o) {
   return { awaiting_payment: "Waiting for payment", new: "Sent to the kitchen", scheduled: "Scheduled", preparing: "Being prepared",
@@ -83,13 +89,13 @@ function openLine(o) {
 const dishes = (o) => o.items.map((i) => `${i.qty} ${i.name}`).join(", ");
 
 function drawOrders() {
-  const list = allReceipts(), live = list.filter((o) => OPEN_STATUS.includes(o.status)), past = list.filter((o) => !OPEN_STATUS.includes(o.status));
+  const list = allReceipts(), live = list.filter(isOpen), past = list.filter((o) => !isOpen(o) && o.status !== "awaiting_payment");
   const html = live.map((o) => `<div class="live-order"><h2>${esc(openLine(o))}</h2><p class="muted">${esc(o.id)}, ${esc(orderDay(o.placedAt).toLowerCase())}</p>
       <p>${esc(dishes(o))}</p><button type="button" class="btn btn-primary btn-block" data-track-order="${esc(o.id)}">${o.status === "awaiting_payment" ? "Finish paying" : "Track it"}</button></div>`).join("") +
     (past.length ? `${live.length ? "<h2>Past orders</h2>" : ""}<ul class="past-orders">${past.map((o) => { const back = sentBack(o), net = paidInEnd(o);
       return `<li><button type="button" data-receipt="${esc(o.id)}"><span><b>${esc(orderDay(o.placedAt))}</b><span>${esc(dishes(o))}</span>
         <span>${esc(orderEnd(o))}${back ? (net ? ", part refunded" : ", refunded") : ""}</span></span><b>${money(net)}</b><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button></li>`; }).join("")}</ul>`
-      : live.length ? "" : `<p class="muted">No orders on this phone yet.</p>`);
+      : live.length ? "" : `<p class="muted">No orders yet. Orders you place on this phone are kept here, with receipts.</p>`);
   const sig = html + "|" + receiptId;
   if (state.view === "orders" && $("ordersList").dataset.sig !== sig) { $("ordersList").innerHTML = html; $("ordersList").dataset.sig = sig; }
   if (state.view === "receipt") drawReceipt();
@@ -140,7 +146,7 @@ async function trackOrder(id) {
 function openOrders() { showView("orders"); drawOrders(); askReceipts(); }
 
 document.addEventListener("click", (e) => {
-  const b = e.target.closest("#ordersButton, #pastOrdersButton, #trackOrdersButton, [data-track-order], [data-receipt]"); if (!b) return;
+  const b = e.target.closest("#ordersButton, #placeOrdersButton, #pastOrdersButton, #trackOrdersButton, [data-track-order], [data-receipt]"); if (!b) return;
   if (b.dataset.trackOrder) trackOrder(b.dataset.trackOrder);
   else if (b.dataset.receipt) { receiptId = b.dataset.receipt; receiptsSig = ""; showView("receipt"); drawReceipt(); }
   else openOrders();
