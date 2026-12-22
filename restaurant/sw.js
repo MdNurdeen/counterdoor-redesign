@@ -2,7 +2,7 @@
    Caches are shared by every site on this address, so this worker only ever
    removes its own old caches. */
 const PREFIX = "counterdoor-kitchen-";
-const CACHE = PREFIX + "3.4.0";
+const CACHE = PREFIX + "3.4.1";
 const SHELL = ["./", "index.html", "app.css", "app.js", "look.js", "counterdoor-engine.js", "delivery.js", "change.js", "board.js",
   "maplibre/maplibre-gl.css", "maplibre/maplibre-gl-csp.js", "maplibre/maplibre-gl-csp-worker.js",
   "../fonts/geist-latin.woff2", "manifest.webmanifest",

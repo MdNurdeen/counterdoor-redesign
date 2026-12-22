@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.4.0";
+const VERSION="v3.4.1";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -548,7 +548,7 @@ function viewApp(){
   const nav=NAV.filter(([id])=>id!=="money"||S.role!=="staff").map(([id,label])=>
     `<button class="nav-btn ${at===id?"on":""}" data-nav="${id}" type="button" ${at===id?'aria-current="page"':""}>
       ${icon(id)}<span>${label}</span>${id==="orders"&&n?`<b class="nav-badge" aria-label="${n} waiting">${n}</b>`:""}</button>`).join("");
-  return `<div class="app"><nav class="nav" aria-label="Main">${nav}<button class="nav-btn nav-lock" id="lockBtn" type="button">${icon("lock")}<span>Lock</span></button></nav>
+  return `<div class="app"><nav class="nav" aria-label="Main">${nav}</nav>
   <main class="work at-${at}">${at==="orders"?"":pageNotes()}${body}</main></div>`;
 }
 function icon(name,cls){return `<svg class="i ${cls||""}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;}
@@ -843,8 +843,9 @@ function viewSettings(){
   const inner=S.nav==="menu"?"menu":S.nav==="yourpage"?"yourpage":pages.some(([id])=>id===S.setPage)?S.setPage:"";
   const shown=inner||"menu";
   const row=(id,t,d)=>`<button class="set-row" ${id==="menu"?'id="menuPageBtn"':id==="yourpage"?'id="yourPageBtn"':`data-set-page="${id}"`} ${id===shown?'data-shown="1"':""} type="button"><span><b>${esc(t)}</b><span>${esc(d)}</span></span>${icon("chev")}</button>`;
-  return `<div class="settings ${inner?"has-page":""}"><div class="set-list" data-keep="more"><h1>More</h1>
-    <p class="s">${esc(r.name||"Restaurant")}, ${ROLE_LABEL[S.role]||""} access</p>
+  return `<div class="settings ${inner?"has-page":""}"><div class="set-list" data-keep="more"><div class="set-head"><div><h1>More</h1>
+    <p class="s">${esc(r.name||"Restaurant")}, ${ROLE_LABEL[S.role]||""} access</p></div>
+    <button class="btn btn-s set-lock" id="lockBtn" type="button">${icon("lock")}Lock</button></div>
     ${row("menu","Menu","Dishes, prices, sold out")}
     ${owner?row("yourpage","Your ordering page","Link, logo, colour, sections"):""}
     ${pages.map(([id,t,d])=>row(id,t,d)).join("")}

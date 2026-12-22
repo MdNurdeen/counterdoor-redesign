@@ -56,7 +56,10 @@
     if (/paused/i.test(m)) return "The restaurant is temporarily not taking orders right now. Schedule for later, or check back soon.";
     if (/minimum/i.test(m)) return "The order is under the delivery minimum. Add a little more, or switch to pickup.";
     if (/closed|outside.*hours|not open/i.test(m)) return "The restaurant is closed for that time. Pick a scheduled time when it is open.";
-    if (/zone|delivery area|too far|distance/i.test(m)) return "The restaurant system did not accept that address or delivery distance. Check both and try again.";
+    if (/^Not saved\. The server said: /.test(m)) return m;
+    /* Say the real reason: the old sentence hid what to fix (Noor, Dec 22). */
+    if (/zone|delivery area|too far|distance/i.test(m)) return m.length <= 200 && !/https?:|sql|postgres|supabase/i.test(m)
+      ? "Not saved. The server said: " + m : "The restaurant system did not accept that address or delivery distance. Check both and try again.";
     if (/too many|rate limit/i.test(m)) return "Too many tries. Wait a bit, then try again.";
     if (/invalid login|invalid.*credentials/i.test(m)) return "Email or password is wrong. Check both and try again.";
     if (/provider is not enabled|unsupported provider/i.test(m)) return "Google sign-in is not set up yet. Use email and password for now.";
