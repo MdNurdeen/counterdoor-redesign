@@ -443,10 +443,12 @@ function refreshOpenState() {
     : "You can schedule an order now.";
   const open = isOpenNow();
   const ocNow = openCloseHours();
-  const status = open ? (ocNow && ocNow.always ? "Open 24 hours" : `Open now \u00b7 until ${ocNow ? ocNow.closeLabel : ""}`) : closedStatusText();
+  /* Before the restaurant's real data arrives, say nothing about hours (Muse, Dec 22:
+     the empty placeholder read as "Closed"). */
+  const status = !contentLoaded ? "Loading" : open ? (ocNow && ocNow.always ? "Open 24 hours" : `Open now \u00b7 until ${ocNow ? ocNow.closeLabel : ""}`) : closedStatusText();
   const set = (id, text) => { const el = $(id); if (el) el.textContent = text; };
   set("statusText", status);
-  const dot = $("statusDot"); if (dot) dot.classList.toggle("closed", !open);
+  const dot = $("statusDot"); if (dot) dot.classList.toggle("closed", contentLoaded && !open);
   const badge = $("openBadge"); if (badge) badge.classList.toggle("is-closed", !open);
   const cartNote = $("cartClosedNote");
   if (cartNote) {
@@ -2040,7 +2042,9 @@ function syncTrackingFromEngine() {
       ? "Your order is cancelled, but the refund could not be sent to your card. Please call the restaurant so they can fix it."
       : o.syncError
         ? "Sync problem: " + o.syncError
-        : (labels[o.status] || o.status);
+        : (o.status === "awaiting_payment" && paidHere(o.id)
+          ? "Payment received. Waiting for the restaurant system to confirm; this page updates by itself. Do not pay again."
+          : (labels[o.status] || o.status));
   /* Noor's rule: any order can be cancelled online until the restaurant
      accepts it; a scheduled one also not inside the owner's cutoff (the
      server checks the same). After that, the customer messages the restaurant. */
@@ -2052,7 +2056,8 @@ function syncTrackingFromEngine() {
     (!o.scheduledFor || new Date(o.scheduledFor).getTime() - Date.now() > cutHours * 3600 * 1000);
   $("cancelOrderButton").hidden = !cancellable || !$("cancelConfirm").hidden;
   if (!cancellable) $("cancelConfirm").hidden = true;
-  $("trackingHeadline").textContent = { awaiting_payment: "Waiting for payment", scheduled: "Scheduled",
+  const confirming = o.status === "awaiting_payment" && paidHere(o.id);
+  $("trackingHeadline").textContent = confirming ? "Confirming payment" : { awaiting_payment: "Waiting for payment", scheduled: "Scheduled",
     new: "Sent to the kitchen", preparing: "Being prepared", ready: o.fulfilment === "pickup" ? "Ready to collect" : "Ready for the driver",
     delivery: "On the way", delivered: o.fulfilment === "pickup" ? "Picked up" : "Delivered", rejected: "Not accepted",
     cancelled: "Cancelled", expired: "Payment link expired" }[o.status] || "Your order";
@@ -2062,7 +2067,7 @@ function syncTrackingFromEngine() {
     `Order ${o.id} · ${o.fulfilment === "delivery" ? "Delivery" : "Pickup"} · ${money(o.totalCents)}`;
   const payPanel = $("trackingPaymentPanel");
   if (payPanel) {
-    const awaiting = o.status === "awaiting_payment";
+    const awaiting = o.status === "awaiting_payment" && !paidHere(o.id);
     payPanel.hidden = !awaiting;
     if (awaiting) {
       pendingPaymentOrderId = o.id;
@@ -2707,7 +2712,19 @@ async function confirmWithElements(surface, orderId, useExpress) {
     throw new Error(result.error.message || "Payment did not go through. Check the card and try again — nothing was charged.");
   await finishPaidOrder(orderId);
 }
+/* Orders paid in this browser in the last 30 minutes. Stripe has taken the money, but the
+   restaurant system can take a few seconds to record it; until then the order still reads
+   "awaiting_payment". Without this the Pay button came back and a customer could pay twice. */
+const PAID_HERE_KEY = "cd-paid-here";
+function paidHereMap() { try { return JSON.parse(sessionStorage.getItem(PAID_HERE_KEY) || "{}") || {}; } catch (e) { return {}; } }
+function markPaidHere(id) {
+  try { const m = paidHereMap(); m[id] = Date.now();
+    Object.keys(m).forEach((k) => { if (Date.now() - m[k] > 30 * 60000) delete m[k]; });
+    sessionStorage.setItem(PAID_HERE_KEY, JSON.stringify(m)); } catch (e) { /* private mode: best effort */ }
+}
+function paidHere(id) { const t = paidHereMap()[id]; return !!t && Date.now() - t < 30 * 60000; }
 async function finishPaidOrder(orderId) {
+  markPaidHere(orderId);
   currentOrderId = orderId;
   writeStored(LS.currentOrder, orderId);
   state.orderPlaced = true;
@@ -2793,6 +2810,7 @@ async function handlePaymentLink() {
     showView("tracking", { replace: true });
     syncTrackingFromEngine();
   } else if (paidId && CD) {
+    markPaidHere(paidId);
     currentOrderId = paidId;
     try { await CD.syncNow(); } catch (e) { /* tracking shows the problem */ }
     showView("tracking", { replace: true });
@@ -2909,11 +2927,11 @@ function fillRestaurantInfo() {
   const set = (id, text) => { const el = $(id); if (el) el.textContent = text; };
   set("infoAddress", RESTAURANT.address);
   const oc = openCloseHours();
-  set("infoHours", oc ? (oc.always ? "Open 24 hours today" : `Open today ${oc.openLabel} – ${oc.closeLabel}`) : "Closed today");
+  set("infoHours", !contentLoaded ? "" : oc ? (oc.always ? "Open 24 hours today" : `Open today ${oc.openLabel} – ${oc.closeLabel}`) : "Closed today");
   set("infoArea", RESTAURANT.deliveryZone.label
     ? `Delivery: ${RESTAURANT.deliveryZone.label}${RESTAURANT.minimumDeliveryCents ? ` \u00b7 ${money(RESTAURANT.minimumDeliveryCents)} minimum` : ""}. Area is checked before payment.` : "");
-  $("restaurantName").textContent = RESTAURANT.name;
-  $("restaurantTitle").textContent = RESTAURANT.name;
+  $("restaurantName").textContent = contentLoaded ? RESTAURANT.name : "";
+  $("restaurantTitle").textContent = contentLoaded ? RESTAURANT.name : "";
   $("restaurantMeta").textContent = [RESTAURANT.cuisine, RESTAURANT.city].filter(Boolean).join(", ");
   document.title = "Order — " + RESTAURANT.name;
   /* The delivery price is the first thing people look for. */

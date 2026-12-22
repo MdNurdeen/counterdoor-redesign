@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.2.23";
+const VERSION="v3.2.24";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -86,6 +86,9 @@ function route(){
   const st=status();
   if(S.screen==="recovery")return render();
   if(!st.signedIn){S.screen="auth";S.role=null;}
+  /* Signed in but the restaurant has not loaded yet: wait. Showing the new-restaurant setup here
+     flashed the wizard on every reload and could create a second restaurant (Muse, Dec 22). */
+  else if(!st.memberRole&&!st.lastSyncAt){S.screen="boot";}
   else if(!st.memberRole){S.screen="setup";S.step=2;}
   else if(st.memberRole!=="owner"&&!pinsReady()){S.screen="waiting";}
   else if(!setupComplete()||S.editingSetup||(S.screen==="setup"&&S.step>=6)){
@@ -148,7 +151,8 @@ function restoreForm(c){
 function render(){
   const cap=captureForm();
   const r=$("root");
-  if(S.screen==="boot")r.innerHTML=`<div class="wrap">${brand()}<p class="sub">Loading…</p></div>`;
+  if(S.screen==="boot"){const le=status().lastError;
+    r.innerHTML=`<div class="wrap">${brand()}<p class="sub">${le?"Can't load your restaurant yet. Check the internet; it keeps trying.":"Loading…"}</p></div>`;}
   else if(S.screen==="auth")r.innerHTML=viewAuth();
   else if(S.screen==="recovery")r.innerHTML=viewRecovery();
   else if(S.screen==="waiting")r.innerHTML=viewWaiting();
