@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.2.20";
+const VERSION="v3.2.21";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -961,20 +961,12 @@ const saveSet=(k,set)=>{try{localStorage.setItem(k,JSON.stringify([...set].slice
 const seenOrders=loadSet(seenKey),startAlerted=loadSet(startKey);
 function armAudio(){try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
   if(audioCtx.state==="suspended")audioCtx.resume();}catch(e){}}
-["pointerdown","keydown"].forEach(ev=>document.addEventListener(ev,()=>{armAudio();setTimeout(soundGate,60);},{passive:true}));
+["pointerdown","touchend","keydown"].forEach(ev=>document.addEventListener(ev,armAudio,{passive:true}));
 /* Phones only allow sound after a tap, and mute it again when the app goes to the
    background. Without a tap, a new order would arrive silently, so a clear bar asks
    for one whenever sound is blocked and staff are on the orders screen. */
-function soundGate(){
-  let bar=document.getElementById("soundGate");
-  const blocked=S.role&&S.screen==="app"&&!soundPrefs().muted&&(!audioCtx||audioCtx.state!=="running");
-  if(!blocked){if(bar)bar.remove();return;}
-  if(bar||!gateReady)return;
-  bar=document.createElement("button");bar.id="soundGate";bar.type="button";bar.className="sound-gate";
-  bar.innerHTML=icon("bell")+"<span>Tap here to turn on the new-order sound</span>";
-  bar.onclick=()=>{armAudio();setTimeout(()=>{soundGate();if(audioCtx&&audioCtx.state==="running")toast("Order sound is on.");},120);};
-  document.body.appendChild(bar);
-}
+/* No sound bar: the first tap anywhere turns the order sound on (like Roadmate). */
+function soundGate(){const b=document.getElementById("soundGate");if(b)b.remove();}
 /* Try sound at once (installed app, or a browser that knows this site); otherwise the first tap anywhere turns it on and the bar waits a few seconds. */
 var gateReady=false;try{armAudio();}catch(e){}setTimeout(()=>{gateReady=true;soundGate();},6000);
 setInterval(soundGate,2000);
