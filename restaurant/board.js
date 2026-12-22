@@ -259,7 +259,7 @@ function loadMapKit(){
   mapKit=new Promise((yes,no)=>{
     const css=document.createElement("link");css.rel="stylesheet";css.href="maplibre/maplibre-gl.css";document.head.appendChild(css);
     const js=document.createElement("script");js.src="maplibre/maplibre-gl-csp.js";
-    js.onload=()=>{maplibregl.setWorkerUrl(new URL("maplibre/maplibre-gl-csp-worker.js",location.href).href);yes();};
+    js.onload=()=>{if(!window.maplibregl)return js.onerror(); /* arrived broken: say so and try again */maplibregl.setWorkerUrl(new URL("maplibre/maplibre-gl-csp-worker.js",location.href).href);yes();};
     js.onerror=()=>{mapKit=null;js.remove();css.remove();no(new Error("map"));};document.head.appendChild(js);});
   return mapKit;
 }

@@ -2463,7 +2463,7 @@ function pickSuggestion(i) {
   syncFloatLabels();
   /* Unit is optional: jump to the next field actually needed. */
   const next = !$("postalInput").value.trim() ? $("postalInput")
-    : document.querySelector("#panelDelivery .card-continue") || $("placeOrderButton");
+    : [...document.querySelectorAll("#panelDelivery .card-continue, #stickyPlaceButton")].find((b) => b.getClientRects().length) || $("placeOrderButton");
   next.focus();
 }
 async function fetchSuggestions(q) {

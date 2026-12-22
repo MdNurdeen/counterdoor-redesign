@@ -329,7 +329,13 @@ input[type="radio"], input[type="checkbox"] { width: 24px; height: 24px; margin:
 .place-order-block > .btn { min-height: 52px; font-size: 1rem; }
 .checkout-sticky-bar { display: none; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 18px; }
 [data-checkout-step] .checkout-sticky-bar:not(.is-yielded) { display: grid; }
-body.keyboard-open .checkout-sticky-bar { display: none; }
+/* One Next button at a time: the one in the bar. While typing on a phone the bar steps aside, so the
+   step's own button shows instead. */
+.card-continue { display: none; }
+@media (pointer: coarse) {
+  body.keyboard-open .checkout-sticky-bar { display: none; }
+  body.keyboard-open .card-continue { display: inline-flex; }
+}
 .checkout-sticky-total { display: grid; font-variant-numeric: tabular-nums; }
 .checkout-sticky-total > strong { font-size: 1.0625rem; font-weight: 600; }
 
