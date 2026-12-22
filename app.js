@@ -2420,6 +2420,7 @@ function pickSuggestion(i) {
   $("addressInput").value = [civic && !street.startsWith(civic) ? civic : "", street]
     .filter(Boolean).join(" ") || suggestionLabel(p);
   if (p.postcode) $("postalInput").value = p.postcode;
+  state.pickedPostal = p.postcode ? $("postalInput").value.trim() : "";
   $("addressInput").removeAttribute("aria-invalid");
   setFieldError($("addressInput"), $("addressError"), "");
   $("addressStatus").textContent = p.city ? `${p.city}${p.postcode ? " · " + p.postcode : ""}` : "";
@@ -2472,11 +2473,25 @@ $("addressInput").addEventListener("input", (e) => {
      exactly the address that was picked (Muse: the same address retyped cost $15, not $18). */
   const pt = state.deliveryPoint || state.lastPickedPoint;
   if (pt && pt.text && e.target.value.trim().toLowerCase() === pt.text.toLowerCase()) {
-    state.deliveryPoint = pt; restorePickedDistance(); closeSuggestions(); return;
+    state.deliveryPoint = pt;
+    if (pt.postal && !$("postalInput").value.trim()) { $("postalInput").value = pt.postal; state.pickedPostal = pt.postal; syncFloatLabels(); }
+    restorePickedDistance(); closeSuggestions(); return;
   }
   if (state.deliveryPoint) state.lastPickedPoint = state.deliveryPoint;
   state.deliveryPoint = null;
   if (state.deliveryDistanceKm != null && !state.deliveryDistanceEstimated) setDeliveryDistance(null, false);
+  /* The postal code a pick filled in belongs to that address: a new address drops it, and the
+     fee it gave, until a new pick or a typed postal code (Muse: old B3H quote stayed). */
+  const oldFsa = (state.lastPickedPoint && state.lastPickedPoint.fsa) || "";
+  const postalNow = $("postalInput").value.trim();
+  if (postalNow && (postalNow === state.pickedPostal ||
+      (oldFsa && postalNow.toUpperCase().replace(/[^A-Z0-9]/g, "").startsWith(oldFsa)))) {
+    if (state.lastPickedPoint) state.lastPickedPoint.postal = postalNow;
+    $("postalInput").value = ""; state.pickedPostal = "";
+    $("addressStatus").textContent = "";
+    if (state.deliveryDistanceEstimated) setDeliveryDistance(null, false);
+    setFieldError($("postalInput"), $("postalError"), ""); syncFloatLabels();
+  }
   const q = e.target.value.trim();
   clearTimeout(addressTimer);
   if (q.length < 3) { closeSuggestions(); return; }
@@ -3143,6 +3158,8 @@ function init() {
     if (d && d.point && d.point.text && d.point.text === ($("addressInput").value || "").trim()) {
       state.deliveryPoint = { lat: Number(d.point.lat), lng: Number(d.point.lng), text: d.point.text, fsa: d.point.fsa || "" };
       state.lastPickedPoint = state.deliveryPoint;
+      if (d.point.fsa && $("postalInput").value.toUpperCase().replace(/[^A-Z0-9]/g, "").startsWith(d.point.fsa))
+        state.pickedPostal = $("postalInput").value.trim();
     }
     if (d && (d.fulfilment === "delivery" || d.fulfilment === "pickup")) state.fulfilment = d.fulfilment;
     savedWhen = d && d.when === "scheduled" ? { when: "scheduled", schedule: d.schedule || "" } : null;
