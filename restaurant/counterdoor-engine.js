@@ -47,6 +47,7 @@
   /* Server messages -> plain words a customer/staff member understands. */
   function plainError(msg) {
     const m = String(msg || "").trim();
+    if (/^Order change: /.test(m) && m.length < 240) return m.slice(14); /* our own sentences */
     if (/refund is recorded, but it could not be sent/i.test(m)) return m;
     /* Our own field-validation sentences pass verbatim. */
     if (/cannot be set to 0|cannot be below 0|must start with https|GST\/HST number looks|must be between 1 and 180|looks too high|must be a number|Give every option|Option group|Option prices|Nothing was added|already on this item|Pick opening|Pick at least|Opening and closing|Type a valid|Type the item|Type a price|Create the .* PIN|must all be different|valid owner recovery/.test(m)
@@ -281,7 +282,7 @@
       customer: r.customer, phone: r.phone, address: r.address || "",
       notes: r.notes || "", allergy: r.allergy || "",
       items: (r.items || []).map((i) => ({
-        itemId: i.client_key || "", name: i.name, qty: i.qty,
+        lineId: i.id || "", itemId: i.client_key || "", name: i.name, qty: i.qty,
         priceCents: i.price_cents, opt: i.opt || "" })),
       foodCents: r.food_cents, discountCents: r.discount_cents,
       feeCents: r.fee_cents, tipCents: r.tip_cents, taxCents: r.tax_cents,
@@ -289,7 +290,11 @@
       payment: { mode: "card", status: status === "awaiting_payment" ? "awaiting_payment" : "paid" },
       scheduledFor: r.scheduled_for || null,
       acceptedAt: r.accepted_at || null, promisedReadyAt: r.promised_ready_at || null,
-      prepMinutes: r.prep_minutes || null, substituteRequest: r.substitute_request || null, forwarded: false, driver: "",
+      prepMinutes: r.prep_minutes || null, substituteRequest: r.substitute_request || null,
+      /* A changed order: totalCents stays what was first paid; now is what the order comes to today. */
+      change: (r.order_change || {}).req || null, now: (r.order_change || {}).now || null,
+      changeLog: (r.order_change || {}).log || [], extraCents: (r.order_change || {}).extra || 0,
+      extraFoodCents: (r.order_change || {}).extra_food || 0, forwarded: false, driver: "",
       messages: (r.messages || []).map((m) => ({ from: m.from, text: m.text, at: m.at })),
       events: r.events || [],
       refund: refundSummary(r),
@@ -436,12 +441,13 @@
       notes: (r.delivery_address || {}).notes || "",
       allergy: r.allergy_note || "", scheduled_for: r.scheduled_for,
       prep_minutes: r.prep_minutes, accepted_at: r.accepted_at,
-      promised_ready_at: r.promised_ready_at, substitute_request: r.substitute_request, food_cents: r.food_cents,
+      promised_ready_at: r.promised_ready_at, substitute_request: r.substitute_request, order_change: r.order_change, food_cents: r.food_cents,
       discount_cents: r.discount_cents, fee_cents: r.delivery_fee_cents,
       tip_cents: r.tip_cents, tax_cents: r.tax_cents, total_cents: r.total_cents,
       rating: r.rating, rating_comment: r.rating_comment,
       placed_at: r.placed_at, updated_at: r.updated_at,
       items: items.filter((i) => i.order_id === r.id).map((i) => ({
+        id: i.id,
         client_key: menuKeys[i.item_id] || "", name: i.name_snapshot,
         qty: i.qty, price_cents: i.price_cents,
         opt: (i.options || {}).detail || "" })),
@@ -982,6 +988,39 @@
         } else throw new Error("Tracking link needed to answer");
       })(), id);
       return out;
+    },
+    /* ---- changing an order (delivery-platform/counterdoor-side/13-order-changes.sql) ----
+       Nothing is shown as changed until the server says so: this is money. */
+    async changeCall(id, name, args, sendRefund) {
+      const s = load(), rid = resolveId(s, id);
+      const raw = await rpc(name, args(s, rid));
+      const ro = mapRemoteOrder(raw);
+      mutate((st) => mergeRemoteOrders(st, [ro]));
+      let refundSent = true;
+      if (sendRefund && ro.refund && ro.refund.status === "pending") {
+        /* If this fails the server sends it by itself within a couple of minutes. */
+        try { refundSent = (await executePendingRefunds(raw.uuid, sendRefund === "token" ? s.tokens[rid] : null)).failed === 0; }
+        catch (e) { refundSent = false; }
+        try { await refresh(); } catch (e) {}
+      }
+      return { order: ro, refundSent };
+    },
+    changeOrder(id, ops, mode, totalCents) {
+      return this.changeCall(id, "member_change_order", (s, rid) => ({ p_order_id: s.uuids[rid], p_ops: ops, p_mode: mode, p_total: totalCents }), mode !== "ask");
+    },
+    withdrawChange(id) { return this.changeCall(id, "member_change_withdraw", (s, rid) => ({ p_order_id: s.uuids[rid] })); },
+    answerChange(id, changeId, answer) {
+      return this.changeCall(id, "change_answer_by_token", (s, rid) => ({ p_token: s.tokens[rid], p_change: changeId, p_answer: answer }), "token");
+    },
+    async payChange(id) {
+      const s = load(), rid = resolveId(s, id);
+      return (await edge("order-change", { action: "pay", order_id: s.uuids[rid], tracking_token: s.tokens[rid] })).client_secret;
+    },
+    async settleChange(id) {
+      const s = load(), rid = resolveId(s, id);
+      const out = await edge("order-change", { action: "settle", order_id: s.uuids[rid], tracking_token: s.tokens[rid] });
+      try { await refresh(); } catch (e) {}
+      return out.state;
     },
     addMessage(id, from, text) {
       const out = mutate((s) => {

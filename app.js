@@ -760,7 +760,8 @@ function renderMenu() {
 /* ---------- cart ---------- */
 function deliveryFeeForKm(km) {
   if (km == null || !isFinite(km)) return null;
-  const extraKm = Math.max(0, Math.ceil(km - RESTAURANT.deliveryIncludedKm));
+  /* Rounded first: 4.1 - 1.1 is not exactly 3 in floating point, and that would add a kilometre. */
+  const extraKm = Math.max(0, Math.ceil(Math.round((km - RESTAURANT.deliveryIncludedKm) * 100) / 100));
   return RESTAURANT.deliveryBaseFeeCents + extraKm * RESTAURANT.deliveryPerKmCents;
 }
 function distanceKm(lat1, lon1, lat2, lon2) {
@@ -769,8 +770,14 @@ function distanceKm(lat1, lon1, lat2, lon2) {
     Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lon2-lon1)/2)**2;
   return 2 * R * Math.asin(Math.sqrt(a));
 }
+/* One distance for everyone (Noor, Dec 22: QFC282 paid $17 for delivery, the delivery company charged
+   $20). Road estimate = straight line x 1.25, rounded the way the delivery side and the server round it. */
+function roadKm(lat1, lon1, lat2, lon2) {
+  const straight = Math.round(distanceKm(lat1, lon1, lat2, lon2) * 100); /* hundredths of a km */
+  return Math.round(straight * 125 / 100) / 100;
+}
 function setDeliveryDistance(km, estimated) {
-  state.deliveryDistanceKm = km == null ? null : Math.round(km * 10) / 10;
+  state.deliveryDistanceKm = km == null ? null : Math.round(km * 100) / 100;
   state.deliveryDistanceEstimated = !!estimated;
   if (km != null) state.deliveryOutsideArea = false;
   const note = $("areaNote");
@@ -2060,9 +2067,9 @@ function renderTrackingRecap(o) {
     (o.items || []).map((l) =>
       `<div class="total-row"><span>${l.qty} &times; ${esc(l.name)}${l.opt ? " (" + esc(l.opt) + ")" : ""}</span><span>${money(l.priceCents * l.qty)}</span></div>`).join("") +
     (o.feeCents ? `<div class="total-row"><span>Delivery fee</span><span>${money(o.feeCents)}</span></div>` : "") +
-    (o.taxCents ? `<div class="total-row"><span>Tax</span><span>${money(o.taxCents)}</span></div>` : "") +
+    ((o.now || {}).tax || o.taxCents ? `<div class="total-row"><span>Tax</span><span>${money(o.now ? o.now.tax : o.taxCents)}</span></div>` : "") +
     (o.tipCents ? `<div class="total-row"><span>Tip</span><span>${money(o.tipCents)}</span></div>` : "") +
-    `<div class="total-row total-grand"><span>Total</span><span>${money(o.totalCents)}</span></div>`;
+    `<div class="total-row total-grand"><span>Total</span><span>${money(o.now ? o.now.total : o.totalCents)}</span></div>` + changedMoneyRows(o);
 }
 const UNREAD_NOTICE = "New message from the restaurant. Tap Message restaurant to read it.";
 function syncTrackingFromEngine() {
@@ -2112,8 +2119,10 @@ function syncTrackingFromEngine() {
   const cancellable = !o.acceptedAt &&
     ["awaiting_payment", "new", "scheduled"].includes(o.status) &&
     (!o.scheduledFor || new Date(o.scheduledFor).getTime() - Date.now() > cutHours * 3600 * 1000);
-  $("cancelOrderButton").hidden = !cancellable || !$("cancelConfirm").hidden;
-  if (!cancellable) $("cancelConfirm").hidden = true;
+  /* An open question has its own Cancel button. */
+  const asked = !!o.change && ["pending", "paying"].includes(o.change.state);
+  $("cancelOrderButton").hidden = !cancellable || asked || !$("cancelConfirm").hidden;
+  if (!cancellable || asked) $("cancelConfirm").hidden = true;
   const confirming = o.status === "awaiting_payment" && paidHere(o.id);
   $("trackingHeadline").textContent = confirming ? "Confirming payment" : { awaiting_payment: "Waiting for payment", scheduled: "Scheduled",
     new: "Sent to the kitchen", preparing: "Being prepared", ready: o.fulfilment === "pickup" ? "Ready to collect" : "Ready for the driver",
@@ -2122,7 +2131,7 @@ function syncTrackingFromEngine() {
   /* Never say the same thing twice ("Delivered" / "Delivered."). */
   $("trackingStatus").hidden = $("trackingStatus").textContent.replace(/\.$/, "") === $("trackingHeadline").textContent;
   $("trackingMeta").textContent =
-    `Order ${o.id} · ${o.fulfilment === "delivery" ? "Delivery" : "Pickup"} · ${money(o.totalCents)}`;
+    `Order ${o.id} · ${o.fulfilment === "delivery" ? "Delivery" : "Pickup"} · ${money(o.now ? o.now.total : o.totalCents)}`;
   const payPanel = $("trackingPaymentPanel");
   if (payPanel) {
     const awaiting = o.status === "awaiting_payment" && !paidHere(o.id);
@@ -2159,7 +2168,8 @@ function syncTrackingFromEngine() {
   renderChat(o);
   /* Substitute request: approve / decline. */
   const subPanel = $("substitutePanel");
-  if (subPanel) {
+  if (subPanel && o.change) renderOrderChange(o, subPanel);
+  else if (subPanel) {
     const sub = o.substituteRequest;
     if (sub && sub.state === "pending") {
       subPanel.hidden = false;
@@ -2208,7 +2218,7 @@ $("cancelOrderButton").addEventListener("click", () => {
   const o = CD && CD.getOrder(currentOrderId); if (!o) return;
   $("cancelConfirmText").textContent = o.status === "awaiting_payment"
     ? "Cancel this order? Nothing has been charged."
-    : `Cancel this order? You get a full refund of ${money(o.totalCents)} to your card.`;
+    : `Cancel this order? You get a full refund of ${money(o.now ? o.now.total : o.totalCents)} to your card.`;
   $("cancelOrderButton").hidden = true; $("cancelConfirm").hidden = false;
   $("keepOrderButton").focus();
 });
@@ -2429,7 +2439,7 @@ function pickSuggestion(i) {
   if (coords && coords.length === 2)
     { state.deliveryPoint = { lat: coords[1], lng: coords[0], text: $("addressInput").value.trim(),
         fsa: String(p.postcode || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 3) };
-      setDeliveryDistance(distanceKm(RESTAURANT.lat, RESTAURANT.lon, coords[1], coords[0]), false); }
+      setDeliveryDistance(roadKm(RESTAURANT.lat, RESTAURANT.lon, coords[1], coords[0]), false); }
   else estimateFromPostal();
   /* Picking a suggestion revalidates immediately: a stale
      outside-area error never survives a valid pick (audit B5). */
@@ -2638,7 +2648,7 @@ window.fetch = async (input, init) => {
       if (b && b.p && b.p.slug) {
         const t = cartTotals();
         if (b.p.fulfilment === "delivery" && state.deliveryPoint && !state.deliveryDistanceEstimated) {
-          b.p.lat = state.deliveryPoint.lat; b.p.lng = state.deliveryPoint.lng;
+          b.p.lat = state.deliveryPoint.lat; b.p.lng = state.deliveryPoint.lng; b.p.road = true;
         }
         b.p.quoted_total_cents = t.subtotal + t.deliveryFee + t.tax + (Number(b.p.tip_cents) || 0);
         init = Object.assign({}, init, { body: JSON.stringify(b) });
@@ -3270,7 +3280,7 @@ function detailsSnapshot() {
 function restorePickedDistance() {
   const pt = state.deliveryPoint;
   if (!pt || RESTAURANT.lat == null || RESTAURANT.lon == null) return;
-  setDeliveryDistance(distanceKm(RESTAURANT.lat, RESTAURANT.lon, pt.lat, pt.lng), false);
+  setDeliveryDistance(roadKm(RESTAURANT.lat, RESTAURANT.lon, pt.lat, pt.lng), false);
 }
 ["scheduleInput", "scheduleDay"].forEach((id) => { const el = $(id); if (el) el.addEventListener("change", saveDraft); });
 document.querySelectorAll("[data-when], [name='fulfilment']").forEach((el) => el.addEventListener("click", saveDraft));

@@ -381,6 +381,8 @@ body.keyboard-open .checkout-sticky-bar { display: none; }
 .driver-notice { display: grid; gap: 2px; width: 100%; margin-top: 16px; padding: 12px 14px; border-radius: var(--round); background: var(--ink); color: var(--ground); text-align: left; overflow-wrap: anywhere; } .driver-notice[hidden] { display: none; }
 @media (min-width: 700px) { .chat { inset: 0; width: 440px; height: min(640px, 88dvh); margin: auto; border-radius: 16px; overflow: hidden; } }
 
+.change-ask { margin: 10px 0; } .change-ask > li { padding: 10px 0; border-top: 1px solid var(--line); } .change-ask s { display: block; color: var(--ink-2); } .change-ask b { display: block; font-size: 1.0625rem; }
+.change-money { font-weight: 600; } .track-block > .btn + .btn { margin-top: 10px; } #changeCard { margin: 14px 0; }
 .substitute-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
 .stars { display: flex; gap: 4px; }
 .star-btn { display: grid; place-items: center; width: 52px; height: 52px; color: var(--edge); }

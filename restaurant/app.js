@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.2.39";
+const VERSION="v3.3.0";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -740,6 +740,7 @@ const STATUS_LABEL={awaiting_payment:"Awaiting payment",new:"New order",schedule
   rejected:"Rejected",cancelled:"Cancelled",noshow:"No-show",expired:"Expired"};
 function orderAction(o){
   if(fullyRefunded(o)||["cancelled","rejected","expired","noshow","delivered","awaiting_payment"].includes(o.status))return"";
+  if(asking(o)&&!o.acceptedAt)return`<button class="btn btn-s" data-act="asked" data-id="${esc(o.id)}" type="button">See the question</button>`;
   if(o.status==="new"||(o.status==="scheduled"&&!o.acceptedAt))
     return`<button class="btn btn-p" data-act="accept" data-id="${esc(o.id)}" type="button">See and accept</button>`;
   if(o.status==="scheduled"){
@@ -780,7 +781,7 @@ function orderCard(o,full,oneLine){
     ${full?(oneLine?`<p class="ticket-brief">${items.map(i=>i.qty+" "+esc(i.name)).join(", ")}</p>`
       :`<ul class="ticket-food">${items.map(i=>`<li><b>${i.qty}</b><span>${esc(i.name)}${i.opt?`<small>${esc(i.opt)}</small>`:""}</span></li>`).join("")}</ul>`):""}
     ${full&&o.notes&&!oneLine?`<p class="ticket-note">Note: ${esc(o.notes)}</p>`:""}
-    ${refundBadge(o)||sub?`<p class="ticket-flags">${refundBadge(o)}${sub?`<span class="badge ${sub.state==="pending"?"amber":""}">Substitute ${sub.state==="pending"?"waiting for the customer":esc(sub.state)}</span>`:""}</p>`:""}
+    ${refundBadge(o)||sub||asking(o)?`<p class="ticket-flags">${asking(o)?`<span class="badge amber">Waiting for ${esc(firstName(o))}${o.acceptedAt?"":". Do not cook yet"}</span>`:""}${refundBadge(o)}${sub?`<span class="badge ${sub.state==="pending"?"amber":""}">Substitute ${sub.state==="pending"?"waiting for the customer":esc(sub.state)}</span>`:""}</p>`:""}
     ${act||msgs||drv?`<div class="act">${act}${drv?`<button class="btn btn-s msg-btn is-driver" data-drv-chat="${esc(o.id)}" type="button" aria-label="Read ${drv} new from the driver">${icon("car")}<span class="msg-badge">${drv}</span></button>`:""}${msgs?`<button class="btn btn-s msg-btn" data-chat="${esc(o.id)}" type="button" aria-label="Read ${msgs} new from the customer">${icon("chat")}<span class="msg-badge">${msgs}</span></button>`:""}</div>`:""}
   </article>`;
 }
@@ -882,10 +883,11 @@ function viewMoney(){
   const from=moneyRangeStart();
   const list=moneyOrders();
   const inRange=orders().filter(o=>o.placedAt&&new Date(o.placedAt).getTime()>=from);
-  const food=list.reduce((s,o)=>s+(o.foodCents||0)-(o.discountCents||0),0);
-  const tax=list.reduce((s,o)=>s+(o.taxCents||0),0);
+  /* What was first paid, plus anything paid later for a changed dish. Money sent back is in refunds. */
+  const food=list.reduce((s,o)=>s+(o.foodCents||0)-(o.discountCents||0)+(o.extraFoodCents||0),0);
+  const tax=list.reduce((s,o)=>s+(o.taxCents||0)+(o.extraCents||0)-(o.extraFoodCents||0),0);
   const fees=list.reduce((s,o)=>s+(o.feeCents||0)+(o.tipCents||0),0);
-  const paidTotal=list.reduce((s,o)=>s+(o.totalCents||0),0);
+  const paidTotal=list.reduce((s,o)=>s+(o.totalCents||0)+(o.extraCents||0),0);
   /* Refunds count from every order in range, not only delivered. */
   const refunds=inRange.reduce((s,o)=>s+(o.refund?o.refund.amountCents:0),0);
   const net=Math.max(0,food+tax-refunds);
@@ -1045,19 +1047,20 @@ function queueAlert(o,type){
 function checkAlerts(surfaceAll){
   if(!S.role||S.screen!=="app")return;
   for(const o of orders()){
-    if(unaccepted(o)&&(surfaceAll||!seenOrders.has(o.id))){
-      seenOrders.add(o.id);saveSet(seenKey,seenOrders);queueAlert(o,"new");
+    if(unaccepted(o)&&!asking(o)&&(surfaceAll||!seenOrders.has(alertKey(o)))){
+      seenOrders.add(alertKey(o));saveSet(seenKey,seenOrders);queueAlert(o,"new");
     }
     if(o.status==="scheduled"&&o.acceptedAt&&startCookAt(o)<=Date.now()&&!startAlerted.has(o.id)){
       startAlerted.add(o.id);saveSet(startKey,startAlerted);queueAlert(o,"start");
     }
   }
+  checkAnswers();
   if(alertQueue.length)showAlerts();
 }
 function stopBeeping(){clearInterval(alertBeepTimer);alertBeepTimer=null;hushRing();}
 function closeAlert(){stopBeeping();alertCurrent=null;alertHeld="";alertBusy=false;$("alertRoot").innerHTML="";}
 function alertWaiting(a){const o=CD.getOrder(a.id);
-  return !!o&&(a.type==="start"?o.status==="scheduled":unaccepted(o));}
+  return !!o&&(a.type==="start"?o.status==="scheduled":unaccepted(o)&&!asking(o));}
 /* Draws whatever should be on screen now. Safe to call at any time. */
 function showAlerts(){
   if(alertBusy)return;
@@ -1097,7 +1100,7 @@ function renderAlertList(){
         <span>${esc(o.id)}, ${o.fulfilment==="delivery"?"delivery":"pickup"}, ${count(n,"item","items")}</span>
         ${when?`<span class="lit-when">${esc(when+(a.type==="new"&&notYet(o)?". Do not prepare yet.":""))}</span>`:""}
         ${o.allergy?`<span class="lit-allergy">${icon("warn")}Allergy: ${esc(o.allergy)}</span>`:""}</span>
-      <span class="lit-price">${money(o.totalCents)}</span>${icon("chev")}</button>`;}).join("");
+      <span class="lit-price">${money(nowOf(o).total)}</span>${icon("chev")}</button>`;}).join("");
   const html=`<h1>${title}</h1><p>${line}</p><div class="lit-list">${rows}</div>`;
   const now=document.querySelector(".takeover.is-lit");
   if(now&&now.dataset.html===html)return;
@@ -1107,29 +1110,34 @@ function renderAlertList(){
   document.querySelectorAll("[data-alert]").forEach(b=>b.onclick=()=>{
     const a=alertQueue.find(x=>x.id===b.dataset.alert&&x.type===b.dataset.alertType);if(a)openAlert(a);else showAlerts();});
 }
+/* +19025550102 reads better as (902) 555-0102. Anything else is shown as it came. */
+function niceNumber(p){const m=String(p||"").match(/^\+?1?(\d{3})(\d{3})(\d{4})$/);return m?`(${m[1]}) ${m[2]}-${m[3]}`:String(p||"");}
 function renderAlert(o,type){
   const sched=isSched(o),start=type==="start";
-  const entry=alertCurrent;
+  const entry=alertCurrent,editing=!start&&canChange(o),drafted=editing&&draftSum(o).n>0;
   const schedLine=()=>`It is for ${fmtTime(new Date(o.scheduledFor).getTime())}. Start cooking at ${fmtTime(new Date(o.scheduledFor).getTime()-alertPrep*60000)}. We will alert you again then.`;
   const [title,line]=start
     ?["Start cooking now",`Scheduled for ${fmtTime(new Date(o.scheduledFor).getTime())}, ${prepOf(o)} min prep.`]
     :sched
     ?["Scheduled order. Do not prepare yet.",schedLine()]
-    :["New order","Paid online and waiting for you to accept."];
+    :o.change&&["yes","off"].includes(o.change.state)
+    ?["New order",o.change.state==="yes"?firstName(o)+" agreed to the change. Accept it to start.":firstName(o)+" asked to take it off. Accept it to start."]
+    :["New order",""];
   $("alertRoot").innerHTML=`<div class="takeover ${sched&&!start?"is-sched":""}" role="alertdialog" aria-modal="true" aria-label="${esc(title)}">
     <div class="take-head"><div class="take-top"><button class="take-back" id="alertBack" type="button">${icon("left")}Back</button><span id="alertMore" hidden></span></div>
-      <h1>${title}</h1><p id="alertLine">${line}</p></div>
+      <p class="take-state">${title}</p><h1>${esc(o.customer||"Customer")}</h1>
+      <p class="take-sub">${o.fulfilment==="delivery"?"Delivery":"Pickup"} · ${esc(o.id)}${o.phone?` · <span class="nowrap">${esc(niceNumber(o.phone))}</span>`:""}</p>
+      ${o.address?`<p class="take-sub">${esc(o.address)}</p>`:""}
+      <p class="take-line" id="alertLine" ${line?"":"hidden"}>${line}</p></div>
     <div class="take-order">
-      <p class="take-who"><b>${esc(o.customer||"Customer")}</b><span>${esc(o.id)}, ${o.fulfilment==="delivery"?"delivery":"pickup"}${o.phone?", "+esc(o.phone):""}</span>
-        ${o.address?`<span>${esc(o.address)}</span>`:""}</p>
       ${o.allergy?`<p class="allergy">${icon("warn")}<span>Allergy: ${esc(o.allergy)}</span></p>`:""}
-      <ul class="lines">${(o.items||[]).map(i=>`<li><b>${i.qty}</b><span>${esc(i.name)}${i.opt?`<small>${esc(i.opt)}</small>`:""}</span><span>${money(i.priceCents*i.qty)}</span></li>`).join("")}</ul>
+      ${changeLines(o,editing)}
       ${o.notes?`<p class="ticket-note">Note: ${esc(o.notes)}</p>`:""}
-      <div class="kv kv-total"><span>Total paid</span><span>${money(o.totalCents)}</span></div></div>
+      <div class="kv kv-total"><span>${o.now?"Total now":"Total paid"}</span><span>${money(nowOf(o).total)}</span></div></div>
     <div class="take-act">
     ${start?`<div id="alertError"></div><button class="btn btn-p btn-block" id="alertStart" type="button">Start cooking</button>`
-      :`<div class="take-prep"><div><h2>Prep time</h2>
-        <p class="hint">${sched?"Sets when to start cooking.":"The customer sees this."}</p></div>
+      :drafted?changeFoot(o,true)
+      :`<div class="take-prep"><div><h2>Prep time</h2>${sched?`<p class="hint">Sets when to start cooking.</p>`:""}</div>
         ${prepStepper(alertPrep)}</div>
         <div id="alertError"></div>
         <div class="take-btns"><button class="btn btn-danger" id="alertReject" type="button">Reject</button>
@@ -1137,8 +1145,18 @@ function renderAlert(o,type){
     </div></div>`;
   alertMore($("alertMore"));
   $("alertBack").onclick=()=>{alertCurrent=null;showAlerts();};
-  if(!start)wirePrep(()=>alertPrep,m=>{alertPrep=m;
+  if(!start&&!drafted)wirePrep(()=>alertPrep,m=>{alertPrep=m;
     if(sched)$("alertLine").textContent=schedLine();else $("alertAccept").textContent=`Accept, ${m} min`;});
+  /* Change a dish before accepting: the prep time and Accept make way for what the change does. */
+  if(!start&&editing){
+    document.querySelectorAll(".takeover [data-change-line]").forEach(b=>b.onclick=()=>{
+      const box=document.querySelector(".takeover");box.innerHTML=`<div class="take-order" id="editRoot"></div>`;box.scrollTop=0;
+      changeEditor(o,b.dataset.changeLine,$("editRoot"),()=>renderAlert(CD.getOrder(o.id)||o,type));});
+    wireChangeFoot(o,()=>renderAlert(o,type),async(mode,r)=>{
+      const fresh=CD.getOrder(o.id)||o;
+      if(mode==="ask"){doneAlert(entry);render();toast(firstName(o)+" has been asked. Do not cook it yet."+r.note);return;}
+      renderAlert(fresh,type);if(r.note)toast(r.note.trim());$("alertAccept").click();},true);
+  }
   const lock=on=>{alertBusy=on;document.querySelectorAll(".takeover button").forEach(b=>{b.disabled=on;});
     if(!on&&$("prepLess")){$("prepLess").disabled=alertPrep<=PREP_MIN;$("prepMore").disabled=alertPrep>=PREP_MAX;}};
   const fail=e=>{lock(false);const el=$("alertError");if(el)el.innerHTML=`<div class="note note-err">${esc(plain(e))}</div>`;};
@@ -1233,24 +1251,6 @@ function chatSheet(o){
   document.querySelectorAll("[data-quick]").forEach(b=>b.onclick=()=>{
     const inp=$("chatInput");inp.value=b.dataset.quick;inp.focus();});
   render();
-}
-function substituteSheet(o){
-  openSheet(`<h2>Ask for a substitute — ${esc(o.id)}</h2>
-  <p class="sub">The customer approves or declines on their tracking page. No reply in 5 minutes: call ${esc(o.phone||"the customer")} and record what they say. If they decline and the item comes off, record a partial refund for that item.</p>
-  <div class="field"><label for="subItem">Item that is not available</label>
-    <select id="subItem">${(o.items||[]).map(i=>`<option>${esc(i.name)}</option>`).join("")}</select></div>
-  <div class="field"><label for="subProposal">What do you propose?</label>
-    <input id="subProposal" type="text" placeholder="e.g. Replace with Chicken Biryani, same price — or remove it and refund that item"></div>
-  <div id="subError"></div>
-  <button class="btn btn-p btn-block" id="subSend" type="button">Send substitute request</button>
-  <button class="quiet btn-block" id="sheetClose" type="button">Go back</button>`);
-  $("sheetClose").onclick=closeSheet;
-  $("subSend").onclick=async()=>{
-    const proposal=$("subProposal").value.trim();
-    if(!proposal){$("subError").innerHTML=`<div class="note note-err">Write what you propose first.</div>`;return;}
-    try{CD.requestSubstitute(o.id,$("subItem").value,proposal);await CD.whenSynced(o.id);
-      closeSheet();toast("Substitute request sent — customer can approve or decline. Call them if no reply in 5 minutes.");render();}
-    catch(e){$("subError").innerHTML=`<div class="note note-err">${esc(plain(e))}</div>`;}};
 }
 function cancelSheet(o){
   const beforeAccept=!o.acceptedAt;
@@ -1613,11 +1613,7 @@ function printReceipt(o){
   ${(o.items||[]).map(i=>`<div class="kv"><span>${i.qty} × ${esc(i.name)}${i.opt?" ("+esc(i.opt)+")":""}</span><span>${money(i.priceCents*i.qty)}</span></div>`).join("")}
   ${o.allergy?`<p><b>Allergy: ${esc(o.allergy)}</b></p>`:""}
   ${o.notes?`<p>Note: ${esc(o.notes)}</p>`:""}
-  <div class="kv"><span>Food</span><span>${money((o.foodCents||0)-(o.discountCents||0))}</span></div>
-  ${o.feeCents?`<div class="kv"><span>Delivery fee</span><span>${money(o.feeCents)}</span></div>`:""}
-  ${o.tipCents?`<div class="kv"><span>Tip</span><span>${money(o.tipCents)}</span></div>`:""}
-  <div class="kv"><span>Tax</span><span>${money(o.taxCents)}</span></div>
-  <div class="kv"><span><b>Total paid</b></span><span><b>${money(o.totalCents)}</b></span></div>
+  ${moneyRows(o)}
   ${o.refund?`<div class="kv"><span>Refunded</span><span>${money(o.refund.amountCents)}</span></div>`:""}`;
   window.print();
 }
@@ -1627,23 +1623,20 @@ function orderSheet(o){
   const remaining=Math.max(0,(o.totalCents||0)-already);
   const refundable=canRefund&&remaining>0&&
     ["new","scheduled","preparing","ready","delivery","delivered","cancelled","rejected"].includes(o.status);
-  const actions=orderAction(o);
+  const actions=asking(o)&&!o.acceptedAt?"":orderAction(o);
   const f=timeFace(o);
   openSheet(`<h2>${esc(o.customer||"Customer")}</h2>
   <p class="sub">${esc(o.id)}, ${o.fulfilment==="delivery"?"delivery":"pickup"}. ${STATUS_LABEL[o.status]||esc(o.status)}.${f.line&&!notYet(o)?" "+esc(f.line)+(/[.]$/.test(f.line)?"":"."):""}</p>
   ${holdNote(o,"Do not prepare yet. Start cooking "+fmtTime(startCookAt(o))+".")}
-  ${o.phone?`<a class="btn btn-s btn-block" href="tel:${esc(o.phone.replace(/[^+0-9]/g,""))}">Call ${esc(o.phone)}</a>`:""}
+  ${o.phone?`<a class="btn btn-s btn-block" href="tel:${esc(o.phone.replace(/[^+0-9]/g,""))}">Call ${esc(niceNumber(o.phone))}</a>`:""}
   ${o.address?`<p>${esc(o.address)}</p>`:""}
   ${o.fulfilment==="delivery"&&o.uuid?`<div id="dlvBox" data-order="${esc(o.uuid)}"></div>`:""}
   ${o.allergy?`<p class="allergy">${icon("warn")}<span>Allergy: ${esc(o.allergy)}</span></p>`:""}
+  ${askedBox(o)}
   ${actions?`<div class="act">${actions}</div>`:""}
-  <ul class="lines">${(o.items||[]).map(i=>`<li><b>${i.qty}</b><span>${esc(i.name)}${i.opt?`<small>${esc(i.opt)}</small>`:""}</span><span>${money(i.priceCents*i.qty)}</span></li>`).join("")}</ul>
+  ${changeLines(o)}
   ${o.notes?`<p class="ticket-note">Note: ${esc(o.notes)}</p>`:""}
-  <div class="kv"><span>Food</span><span>${money((o.foodCents||0)-(o.discountCents||0))}</span></div>
-  ${o.feeCents?`<div class="kv"><span>Delivery fee</span><span>${money(o.feeCents)}</span></div>`:""}
-  ${o.tipCents?`<div class="kv"><span>Tip</span><span>${money(o.tipCents)}</span></div>`:""}
-  <div class="kv"><span>Tax</span><span>${money(o.taxCents)}</span></div>
-  <div class="kv kv-total"><span>Total</span><span>${money(o.totalCents)}</span></div>
+  ${moneyRows(o)}
   ${o.refund?`<div class="kv"><span>${refundState(o)==="pending"?"Refund recorded, not sent yet":refundState(o)==="failed"?"Refund failed, not sent":"Refunded"}</span><span>${money(o.refund.amountCents)}</span></div>`:""}
   ${o.refund&&refundState(o)==="pending"?`<div class="note note-amber">This refund is recorded but has not reached the customer's card yet.${canRefund?` <button class="btn btn-s btn-block" id="retryRefundBtn" type="button">Retry refund</button>`:" A manager or owner can retry it from this order."}</div>`:""}
   ${o.refund&&refundState(o)==="failed"?`<div class="note note-err">The refund could not be sent to the customer's card.${canRefund&&remaining>0?" Send the refund below, or contact CounterDoor support.":" Contact CounterDoor support."}</div>`:""}
@@ -1654,7 +1647,7 @@ function orderSheet(o){
   <button class="btn btn-s" id="chatBtn" type="button">Message customer${unreadCount(o)?" ("+unreadCount(o)+" new)":""}</button>
   <button class="btn btn-driver" id="drvChatBtn" type="button" hidden>Message driver</button>
   <button class="btn btn-s" id="printBtn" type="button">Print receipt</button>
-  ${["new","scheduled","preparing"].includes(o.status)&&!fullyRefunded(o)?`<button class="btn btn-s" id="subBtn" type="button">Ask for a substitute</button>`:""}
+  ${canChange(o)?`<button class="btn btn-s" id="subBtn" type="button">Change the order</button>`:""}
   ${canRefund&&["new","scheduled","preparing","ready"].includes(o.status)&&!fullyRefunded(o)?`<button class="btn btn-danger" id="cancelBtn" type="button">Cancel order</button>`:""}</div>
   ${!canRefund?`<p class="hint">Cancelling and refunds need manager or owner access.</p>`
     :o.status==="delivery"?`<p class="hint">This order is on its way, so it cannot be cancelled here. Call the customer or driver if something is wrong.</p>`:""}
@@ -1680,7 +1673,8 @@ function orderSheet(o){
     if(act==="accept"||act==="reject"){closeSheet();orderAct(act,o.id);return;}
     await orderAct(act,o.id);
     const fresh=CD.getOrder(o.id);if(fresh)orderSheet(fresh);});
-  const sb=$("subBtn");if(sb)sb.onclick=()=>substituteSheet(o);
+  const sb=$("subBtn");if(sb)sb.onclick=()=>changeSheet(o);
+  wireAsked(o);
   const cb=$("cancelBtn");if(cb)cb.onclick=()=>cancelSheet(o);
   if(refundable)$("refundBtn").onclick=async()=>{
     const amt=strictMoneyCents($("refundAmt").value);
@@ -2364,6 +2358,7 @@ function bind(){
 async function orderAct(act,id){
   const o=CD.getOrder(id);if(!o)return;
   if(act==="reject"){rejectSheet(o);return;}
+  if(act==="asked"){orderSheet(o);return;}
   if(act==="accept"){armAudio();
     if(!alertQueue.some(a=>a.id===id&&a.type==="new"))alertQueue.push({id,type:"new"});
     openAlert(alertQueue.find(a=>a.id===id&&a.type==="new"));showAlerts();return;}
