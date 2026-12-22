@@ -425,7 +425,8 @@ function updateWhenUI() {
     ? (open ? `${problem} Scheduled orders are paid now.`
       : `${closedStatusText().replace(/\.$/, "")}. Schedule for later — paid now.`)
     : (state.when === "scheduled" ? "Scheduled orders are paid now."
-      : `Order by ${lastOrderLabel()} for ${state.fulfilment} tonight.`);
+      : ((openCloseHours(restaurantNow()) || {}).always ? `Open 24 hours. Order ${state.fulfilment} any time.`
+        : `Order by ${lastOrderLabel()} for ${state.fulfilment} tonight.`));
   buildScheduleOptions();
   const hint = $("scheduleHint");
   const firstSlot = availableScheduleSlots()[0];
@@ -2699,7 +2700,7 @@ async function confirmWithElements(surface, orderId, useExpress) {
   const result = await stripeClient.confirmPayment({
     elements: useExpress ? paySurfaces[surface].expressElements : paySurfaces[surface].elements,
     clientSecret,
-    confirmParams: { return_url: location.href.split("?")[0] + "?paid=" + encodeURIComponent(orderId) },
+    confirmParams: { return_url: location.href.split("?")[0] + "?" + (CD && CD.config && CD.config.slug ? "restaurant=" + encodeURIComponent(CD.config.slug) + "&" : "") + "paid=" + encodeURIComponent(orderId) },
     redirect: "if_required",
   });
   if (result && result.error)
@@ -2908,7 +2909,7 @@ function fillRestaurantInfo() {
   const set = (id, text) => { const el = $(id); if (el) el.textContent = text; };
   set("infoAddress", RESTAURANT.address);
   const oc = openCloseHours();
-  set("infoHours", oc ? `Open today ${oc.openLabel} – ${oc.closeLabel}` : "Closed today");
+  set("infoHours", oc ? (oc.always ? "Open 24 hours today" : `Open today ${oc.openLabel} – ${oc.closeLabel}`) : "Closed today");
   set("infoArea", RESTAURANT.deliveryZone.label
     ? `Delivery: ${RESTAURANT.deliveryZone.label}${RESTAURANT.minimumDeliveryCents ? ` \u00b7 ${money(RESTAURANT.minimumDeliveryCents)} minimum` : ""}. Area is checked before payment.` : "");
   $("restaurantName").textContent = RESTAURANT.name;
@@ -2968,7 +2969,20 @@ function fillRestaurantInfo() {
 }
 
 /* ---------- init ---------- */
+/* A link must name its restaurant (?restaurant=slug). Without it the engine would quietly open
+   its built-in default restaurant, so customers land on the wrong menu. Payment links are left alone. */
+function linkNamesRestaurant() {
+  const q = new URLSearchParams(location.search);
+  return !!(q.get("restaurant") || q.get("pay") || q.get("paid"));
+}
+function showMissingRestaurant() {
+  const main = document.querySelector("main") || document.body;
+  main.innerHTML = '<section class="missing-link" role="alert"><h1>This link is missing the restaurant</h1>' +
+    '<p>Ask the restaurant for its ordering link. It ends with ?restaurant= and the restaurant\'s name.</p></section>';
+  document.title = "Ordering link incomplete";
+}
 function init() {
+  if (!linkNamesRestaurant()) { showMissingRestaurant(); return; }
   applyEngineShelf();
   lastShelfSignature = shelfSignature();
   fillRestaurantInfo();

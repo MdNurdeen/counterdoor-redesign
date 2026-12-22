@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.2.22";
+const VERSION="v3.2.23";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -72,7 +72,7 @@ function setupComplete(){
 function customerLink(){
   const r=rest();const slug=r?r.slug:"";
   const base=new URL("../",location.href).href;
-  return slug&&slug!=="punjabi-kitchen"?base+"?restaurant="+encodeURIComponent(slug):base;
+  return slug?base+"?restaurant="+encodeURIComponent(slug):base;
 }
 function plain(e){return CD?CD.plainError(e&&e.message||e):String(e&&e.message||e);}
 
@@ -272,7 +272,7 @@ function setupIdentity(){
 }
 function hoursPrefill(){
   const h=cfg().hours||{};
-  const first=DAYS.map(([d])=>h[d]).find(x=>x&&x.open&&x.close)||{open:"11:00",close:"22:00"};
+  const first=DAYS.map(([d])=>h[d]).find(x=>x&&x.open&&x.close)||{open:"",close:""};
   const openDays=DAYS.filter(([d])=>h[d]&&h[d].open&&!h[d].closed).map(([d])=>d);
   return{open:first.open,close:first.close,days:openDays.length?openDays:DAYS.map(([d])=>d)};
 }
@@ -283,6 +283,7 @@ function hoursFields(p){
   const overnight=hp.close<=hp.open;
   return `<div class="card">
     ${switchRow(p+"alwaysOpen","Always open (24 hours)","Every day, around the clock. Pause orders still overrides.",alwaysDays.length===7)}
+    <div id="${p}hoursDetail" ${alwaysDays.length===7?"hidden":""}>
     <div class="field"><label>Or 24 hours on these days only</label>
       <div class="days">${DAYS.map(([d,label])=>
         `<button class="day ${alwaysDays.includes(d)?"on":""}" data-${p}always-day="${d}" type="button" aria-pressed="${alwaysDays.includes(d)}">${label} 24h</button>`).join("")}</div></div>
@@ -296,6 +297,7 @@ function hoursFields(p){
         `<button class="day ${hp.days.includes(d)?"on":""}" data-${p}day="${d}" type="button" aria-pressed="${hp.days.includes(d)}">${label}</button>`).join("")}</div>
       ${fieldErr(p+"openDays")}</div>
     <p class="hint">One set of hours for every open day. For a holiday, pause orders that day from the Orders screen.</p>
+    </div>
   </div>`;
 }
 function readHours(p){
@@ -307,7 +309,8 @@ function readHours(p){
   if(!alwaysAll&&open===close)fieldFail(p+"closeTime","Opening and closing times are the same. Pick different times, or turn on Always open.");
   const days=[...document.querySelectorAll(`[data-${p}day].on`)].map(b=>b.getAttribute("data-"+p+"day"));
   if(!alwaysAll&&!days.length&&!alwaysDays.length)fieldFail(p+"openDays","Pick at least one open day.");
-  const hours={};DAYS.forEach(([d])=>{hours[d]=(alwaysAll||alwaysDays.includes(d))?{always:true}
+  const hours={};DAYS.forEach(([d])=>{hours[d]=(alwaysAll||alwaysDays.includes(d))
+    ?(open&&close&&open!==close?{always:true,open,close}:{always:true})
     :days.includes(d)?{open,close}:{closed:true};});
   return{hours,overnight:!alwaysAll&&close<open};
 }
@@ -2039,7 +2042,8 @@ function bind(){
       el.setAttribute("aria-checked",el.classList.contains("on"));
       document.querySelectorAll(`[data-${p}always-day]`)
         .forEach(b=>{b.classList.toggle("on",el.classList.contains("on"));
-          b.setAttribute("aria-pressed",el.classList.contains("on"));});});
+          b.setAttribute("aria-pressed",el.classList.contains("on"));});
+      const det=$(p+"hoursDetail");if(det)det.hidden=el.classList.contains("on");});
     const oc=$(p+"closeTime"),oo=$(p+"openTime");
     const hint=()=>{const h=$(p+"overnightHint");if(!h||!oc||!oo)return;
       h.textContent=oc.value&&oo.value&&oc.value<oo.value
