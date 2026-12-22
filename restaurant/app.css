@@ -328,3 +328,10 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, te
 body:has(#sheet > *) .toast { top: calc(12px + var(--top)); bottom: auto; }
 body:has(#order.is-on):not(:has(#sheet > *)) .toast { bottom: calc(168px + var(--foot)); }
 .toast { padding: 12px 18px; min-height: 46px; }
+
+/* the turns ahead of the driver */
+.turns { border-bottom: 1px solid var(--line); } .turns > summary { display: block; padding: 12px 0; cursor: pointer; list-style: none; } .turns > summary::-webkit-details-marker { display: none; }
+.turn-next, .turns li { display: flex; align-items: center; gap: 12px; } .turn-next { font-weight: 600; } .turns .i { flex: none; width: 22px; height: 22px; } .turns .grow { flex: 1; min-width: 0; }
+.turn-far { flex: none; color: var(--ink-2); font-weight: 400; font-variant-numeric: tabular-nums; }
+.turn-more { display: flex; align-items: center; gap: 4px; min-height: 24px; padding-left: 34px; color: var(--ink-2); font-size: .875rem; } .turn-more > .i { width: 16px; height: 16px; transition: transform .15s; } .turns[open] .turn-more > .i { transform: rotate(90deg); }
+.turns ol { margin: 0; padding: 0 0 8px; list-style: none; } .turns li { min-height: 44px; border-top: 1px solid var(--line); font-size: .9375rem; }

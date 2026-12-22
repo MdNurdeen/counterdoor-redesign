@@ -212,7 +212,7 @@ function dlvMoney(d){
 }
 function drawDelivery(o,err){
   const el=dlv.el,d=dlvNow[o.uuid];if(!el||dlv.uuid!==o.uuid)return;
-  if(!el.firstChild)el.innerHTML=`<div id="dlvInfo"></div><div class="map" id="dlvMap" hidden><div class="map-in"></div><button class="map-big" id="mapBig" type="button">Bigger</button><p class="map-off" hidden>The map did not load. The driver's place comes back when the internet does.</p></div><div id="dlvFoot"></div>`;
+  if(!el.firstChild)el.innerHTML=`<div id="dlvInfo"></div><div class="map" id="dlvMap" hidden><div class="map-in"></div><button class="map-big" id="mapBig" type="button">Bigger</button><p class="map-off" hidden>The map did not load. The driver's place comes back when the internet does.</p></div><div id="dlvTurns"></div><div id="dlvFoot"></div>`;
   const info=el.querySelector("#dlvInfo"),foot=el.querySelector("#dlvFoot"),box=el.querySelector("#dlvMap");
   const put=(n,h)=>{if(n.dataset.html!==h){n.innerHTML=h;n.dataset.html=h;}};
   if(err&&!d){put(info,`<p class="hint">${esc(err)}</p>`);return;}
@@ -236,6 +236,8 @@ function drawDelivery(o,err){
     try{await DL.send(o.uuid);toast("Sending to your delivery company.");loadDelivery(o.uuid);}
     catch(e){b.disabled=false;foot.querySelector("#dlvErr").innerHTML=`<div class="note note-err" role="alert">${esc(e.message)}</div>`;}};
   const was=box.hidden;box.hidden=!map;if(map)showDriver(box,d,o,was);
+  if(!map||st==="at_restaurant"){dlv.road=null;}
+  if(map)followRoad(d,o);else drawTurns(o);
 }
 async function loadDelivery(uuid){
   if(!DL||!uuid)return;let err="";
@@ -277,8 +279,8 @@ function showDriver(box,d,o,first){
       me.map=new maplibregl.Map({container:box.querySelector(".map-in"),style:"https://tiles.openfreemap.org/styles/positron",center:[+d.driver_location.lng,+d.driver_location.lat],zoom:13,attributionControl:{compact:false},dragRotate:false,pitchWithRotate:false});
       me.map.touchZoomRotate.disableRotation();
       /* No map pictures: say so, drop this try, and the next check of the driver tries again. */
-      let up=false;const m=me.map;m.on("style.load",()=>{up=true;off.hidden=true;});
-      m.on("error",()=>{if(up||me.map!==m)return;off.hidden=false;me.map=null;me.marks={};setTimeout(()=>{try{m.remove();}catch(e){}},0);});
+      let up=false;const m=me.map;m.on("style.load",()=>{up=me.up=true;off.hidden=true;drawRoad();});
+      m.on("error",()=>{if(up||me.map!==m)return;off.hidden=false;me.map=null;me.up=false;me.marks={};setTimeout(()=>{try{m.remove();}catch(e){}},0);});
       ["dragstart","wheel","touchstart"].forEach(ev=>me.map.on(ev,()=>{me.hands=true;}));
     }
     placeMarks(d);
@@ -297,7 +299,7 @@ function placeMarks(d){
   /* Glides to the new place instead of jumping. */
   if(m.at[0]!==at[0]||m.at[1]!==at[1]){const from=m.at,t0=performance.now(),me=dlv;m.at=at;cancelAnimationFrame(m.raf);
     const go=t=>{if(dlv!==me)return;const k=Math.min(1,(t-t0)/1500),e=k*(2-k);m.pin.setLngLat([from[0]+(at[0]-from[0])*e,from[1]+(at[1]-from[1])*e]);if(k<1)m.raf=requestAnimationFrame(go);};m.raf=requestAnimationFrame(go);}
-  dlv.points=[at,d.status==="picked_up"?to:home].filter(Boolean);
+  dlv.points=[at,d.status==="picked_up"?to:home].filter(Boolean).concat(dlv.road?dlv.road.left:[]);
   fitMap(dlv.fit!==d.status);dlv.fit=d.status;
 }
 /* Keeps the driver and where they are going in view, unless somebody moved the map by hand. */
@@ -305,6 +307,80 @@ function fitMap(now){
   const p=dlv.points;if(!p||!p.length||!dlv.map||(dlv.hands&&!now))return;
   const b=p.reduce((x,y)=>x.extend(y),new maplibregl.LngLatBounds(p[0],p[0]));
   dlv.map.fitBounds(b,{padding:{top:64,bottom:48,left:56,right:56},maxZoom:15,duration:now?0:900});
+}
+/* ---------- the road ahead and its turns (OSRM, the same directions the driver app uses) ---------- */
+const metres=(a,b)=>{const k=111320,x=(b[0]-a[0])*k*Math.cos(a[1]*Math.PI/180),y=(b[1]-a[1])*k;return Math.hypot(x,y);};
+const farText=m=>m>=1000?(m/1000).toFixed(m>=10000?0:1)+" km":(m>=100?Math.round(m/50)*50:Math.max(10,Math.round(m/10)*10))+" m";
+/* The nearest place on the route: how far off it is, which piece of the line, and the point itself. */
+function onRoad(at,line){
+  let best={off:Infinity,i:0,p:line[0]};const c=Math.cos(at[1]*Math.PI/180);
+  for(let i=0;i<line.length-1;i++){
+    const a=line[i],b=line[i+1],vx=(b[0]-a[0])*c,vy=b[1]-a[1],n=vx*vx+vy*vy,t=n?Math.max(0,Math.min(1,((at[0]-a[0])*c*vx+(at[1]-a[1])*vy)/n)):0;
+    const p=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t],off=metres(at,p);if(off<best.off)best={off,i,p};}
+  return best;
+}
+function turnText(s,place){
+  const m=s.maneuver||{},mod=m.modifier||"",on=s.name?" onto "+s.name:"";
+  switch(m.type){
+    case"arrive":return"Arrive at "+place;
+    case"depart":return"Head "+["north","northeast","east","southeast","south","southwest","west","northwest"][Math.round((m.bearing_after||0)/45)%8]+(s.name?" on "+s.name:"");
+    case"roundabout":case"rotary":return"At the roundabout, take exit "+(m.exit||1)+on;
+    case"merge":return"Merge"+on;
+    case"on ramp":return"Take the ramp"+on;
+    case"off ramp":return"Take the exit"+on;
+    case"fork":return"Keep "+(mod.includes("left")?"left":"right")+" at the fork"+on;
+    case"continue":case"new name":return(mod&&mod!=="straight"&&mod!=="uturn"?"Keep "+mod.replace("slight ",""):mod==="uturn"?"Make a U-turn":"Continue straight")+on;
+    default:return(mod==="uturn"?"Make a U-turn":!mod||mod==="straight"?"Continue straight":"Turn "+mod)+on;}
+}
+const TURN={left:"M20 18v-5a4 4 0 0 0-4-4H5M9 5 5 9l4 4",right:"M4 18v-5a4 4 0 0 1 4-4h11M15 5l4 4-4 4",straight:"M12 20V5M6 11l6-6 6 6",uturn:"M8 20V9a4 4 0 0 1 8 0v7M12 13l4 4 4-4",arrive:"M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"};
+function turnIcon(s){const m=s.maneuver||{},d=m.modifier||"",k=m.type==="arrive"?"arrive":m.type==="depart"?"straight":d.includes("uturn")?"uturn":d.includes("left")?"left":d.includes("right")?"right":"straight";
+  return`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${TURN[k]}"/></svg>`;}
+async function followRoad(d,o){
+  const me=dlv,sh=cfg().shelf||{},home=sh.location&&sh.location.lat!=null?[+sh.location.lng,+sh.location.lat]:null,drop=d.dropoff&&d.dropoff.lat!=null?[+d.dropoff.lng,+d.dropoff.lat]:null;
+  const to=d.status==="picked_up"?drop:d.status==="assigned"?home:null,at=[+d.driver_location.lng,+d.driver_location.lat];
+  if(!to){me.road=null;drawRoad();drawTurns(o);return;}
+  const key=o.uuid+d.status;if(me.road&&me.road.key!==key)me.road=null;
+  let hit=me.road&&onRoad(at,me.road.line);
+  if((!hit||hit.off>90)&&!me.asking&&Date.now()-(me.asked||0)>(me.missed?30000:9000)){
+    me.asking=true;me.asked=Date.now();
+    try{
+      const res=await fetch(`https://router.project-osrm.org/route/v1/driving/${at.join(",")};${to.join(",")}?overview=full&geometries=geojson&steps=true`,{signal:AbortSignal.timeout(8000)});
+      const r=(await res.json()).routes[0],line=r.geometry.coordinates,steps=(r.legs[0]||{}).steps||[];let from=0;
+      /* Where along the line each turn is. */
+      const turns=steps.map(s=>{let i=from,b=Infinity;for(let k=from;k<line.length;k++){const m=metres(line[k],s.maneuver.location);if(m<b){b=m;i=k;}if(m<1)break;}from=i;return{s,i};});
+      me.road={key,line,turns,left:line};me.missed=false;
+    }catch(e){me.missed=true;if(hit)me.road=null;}
+    me.asking=false;if(dlv!==me)return;
+    const now=dlvNow[o.uuid];if(!now||o.uuid+now.status!==key){me.road=null;drawRoad();drawTurns(o);return;}
+    if(now.driver_location){at[0]=+now.driver_location.lng;at[1]=+now.driver_location.lat;}
+    hit=me.road&&onRoad(at,me.road.line);
+    if(me.road){const now2=me.road;now2.first=true;}
+  }
+  const q=me.road;
+  if(q&&hit){q.left=[hit.p].concat(q.line.slice(hit.i+1));q.i=hit.i;
+    let m=0,prev=hit.p;q.far=[];for(let k=hit.i+1;k<q.line.length;k++){m+=metres(prev,q.line[k]);prev=q.line[k];q.far[k]=m;}q.total=m;}
+  drawRoad();drawTurns(o);
+  if(q&&q.first&&me.map){q.first=false;me.points=(me.points||[]).slice(0,2).concat(q.left);fitMap(false);}
+}
+function drawRoad(){
+  const m=dlv.map;if(!m||!dlv.up)return;
+  const data={type:"Feature",properties:{},geometry:{type:"LineString",coordinates:dlv.road?dlv.road.left:[]}},src=m.getSource("road");
+  if(src){src.setData(data);return;}
+  const label=(m.getStyle().layers.find(l=>l.type==="symbol")||{}).id,look={"line-cap":"round","line-join":"round"};
+  m.addSource("road",{type:"geojson",data});
+  m.addLayer({id:"road-edge",type:"line",source:"road",layout:look,paint:{"line-color":"#ffffff","line-width":9}},label);
+  m.addLayer({id:"road",type:"line",source:"road",layout:look,paint:{"line-color":"#2f6fde","line-width":5}},label);
+}
+function drawTurns(o){
+  const box=dlv.el&&dlv.el.querySelector("#dlvTurns"),q=dlv.road,d=dlvNow[o.uuid];if(!box)return;
+  let html="";
+  if(q&&q.far&&d){
+    const place=d.status==="picked_up"?firstName(o)+"'s address":"the restaurant",rest=q.turns.filter(t=>t.i>q.i&&(t.s.maneuver||{}).type!=="depart");
+    const row=t=>`${turnIcon(t.s)}<span class="grow">${esc(turnText(t.s,place))}</span><span class="turn-far">${esc(farText(q.far[t.i]||0))}</span>`;
+    if(rest.length)html=`<details class="turns" ${dlv.turnsOpen?"open":""}><summary><span class="turn-next">${row(rest[0])}</span><span class="turn-more">${rest.length>1?`All ${rest.length} turns`:"Last turn"}, ${esc(farText(q.total))} to go${icon("chev")}</span></summary><ol>${rest.slice(1).map(t=>`<li>${row(t)}</li>`).join("")}</ol></details>`;
+  }
+  if(box.dataset.html===html)return;box.dataset.html=html;box.innerHTML=html;
+  const t=box.querySelector("details");if(t){const me=dlv;t.ontoggle=()=>{me.turnsOpen=t.open;};}
 }
 /* ---------- history ---------- */
 function pastRow(o){
