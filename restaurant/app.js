@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.2.29";
+const VERSION="v3.2.30";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -1409,8 +1409,10 @@ function bindAddressPicker(){
         box.hidden=false;
         box.querySelectorAll("[data-addr-pick]").forEach(btn=>btn.onclick=()=>{
           const f=feats[+btn.dataset.addrPick],p=f.properties||{};
+          /* A postal code the owner typed wins over the map's guess (Muse #8: B4C 0A9 became B4C 2A6). */
+          const typedPostal=(input.value.match(/\b([A-Za-z]\d[A-Za-z]) ?(\d[A-Za-z]\d)\b/)||[]).slice(1).join(" ").toUpperCase();
           const label=[p.housenumber&&p.street?p.housenumber+" "+p.street:p.name,
-            p.city||p.town||p.village,p.state,p.postcode].filter(Boolean).join(", ");
+            p.city||p.town||p.village,p.state,typedPostal||p.postcode].filter(Boolean).join(", ");
           input.value=label;
           pickedAddress={text:label,lng:f.geometry.coordinates[0],lat:f.geometry.coordinates[1],city:(f.properties&&(f.properties.city||f.properties.town||f.properties.locality))||""};
           box.hidden=true;box.innerHTML="";

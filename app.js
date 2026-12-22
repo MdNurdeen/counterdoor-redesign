@@ -149,6 +149,7 @@ function applyEngineShelf() {
 
 /* ---------- state ---------- */
 let scheduleTouched = false;
+let savedWhen = null; /* checkout schedule kept across a reload */
 const state = {
   fulfilment: "delivery",
   cart: [], // {key, itemId, name, unitCents, qty, detail}
@@ -453,7 +454,7 @@ function updateWhenUI() {
   const hint = $("scheduleHint");
   const firstSlot = availableScheduleSlots()[0];
   if (hint && firstSlot) hint.textContent =
-    `Only available times \u00b7 earliest ${dayLabel(firstSlot)} ${timeLabel(firstSlot)} \u00b7 up to ${RESTAURANT.scheduleMaxDays} days ahead`;
+    `Only available times \u00b7 earliest ${dayLabel(firstSlot)} ${timeLabel(firstSlot)} \u00b7 today and the next ${RESTAURANT.scheduleMaxDays} days`;
   updateLunchWarning();
 }
 function refreshOpenState() {
@@ -1246,10 +1247,7 @@ async function pollWhatsAppVerification() {
       stopWhatsAppPolling();
       state.phoneVerified = true;
       state.verifiedPhoneDigits = phoneDigits();
-      writeStored(LS.details, {
-        name: $("nameInput").value.trim(), phone: $("phoneInput").value.trim(),
-        address: $("addressInput").value.trim(), unit: $("unitInput").value.trim(),
-        postal: $("postalInput").value.trim() });
+      writeStored(LS.details, detailsSnapshot());
       setVerifiedUI();
       updatePlaceOrderButton();
       announce("Phone verified on WhatsApp.");
@@ -1381,7 +1379,8 @@ function renderTracking(currentStep, terminalLabel) {
     $("trackingTimeline").innerHTML = steps.map((label, i) =>
       `<li class="${i < currentStep || finished ? "done" : i === currentStep ? "current" : ""}">${label}</li>`).join("");
   }
-  announce(terminalLabel || steps[currentStep] || "");
+  /* Only on the tracking screen: at load it said "Order placed" in the middle of checkout (Muse). */
+  if (state.view === "tracking") announce(terminalLabel || steps[currentStep] || "");
   $("ratingPanel").hidden = terminalLabel ? true : currentStep < steps.length - 1;
   const back = $("backToMenuButton");
   back.classList.toggle("btn-primary", $("ratingPanel").hidden);
@@ -1712,6 +1711,8 @@ $("checkoutButton").addEventListener("click", () => {
     return;
   }
   showView("checkout"); renderCart();
+  /* Always the first step (Muse #4: it opened on whichever step was used last, sometimes collapsed). */
+  if (window.__checkoutOpenPanel) window.__checkoutOpenPanel(0, {});
 });
 $("backToMenu").addEventListener("click", goBack);
 document.querySelectorAll('input[name="fulfilment"]').forEach((r) =>
@@ -1756,7 +1757,7 @@ function scheduleProblem() {
   if (when < new Date(now.getTime() + 30 * 60000))
     return "Give us at least 30 minutes — pick a time a little later, or choose As soon as possible.";
   if (when > new Date(now.getTime() + RESTAURANT.scheduleMaxDays * 864e5))
-    return `We take scheduled orders up to ${RESTAURANT.scheduleMaxDays} days ahead — pick a sooner time.`;
+    return `We take scheduled orders for today and the next ${RESTAURANT.scheduleMaxDays} days — pick a sooner time.`;
   if (!isOpenNow(when)) {
     const oc = openCloseHours(when);
     return `We are closed at that time${oc ? ` (open ${oc.openLabel} – ${oc.closeLabel})` : ""} — pick a time while we are open.`;
@@ -2177,6 +2178,8 @@ if (CD) CD.subscribe(() => {
   if (sig !== lastShelfSignature) {
     lastShelfSignature = sig;
     renderCategories(); renderMenu(); fillRestaurantInfo(); renderCart();
+    /* Hours changed: the times offered and the Open/Closed line move together (Muse #6). */
+    scheduleOptionsSig = ""; refreshOpenState();
   }
   syncTrackingFromEngine(); updateOnlineBanner();
   updateWhatsAppSenderNote(CD.getConfig().whatsapp && CD.getConfig().whatsapp.senderScope);
@@ -2404,7 +2407,7 @@ function pickSuggestion(i) {
   $("addressStatus").textContent = p.city ? `${p.city}${p.postcode ? " · " + p.postcode : ""}` : "";
   const coords = f.geometry && f.geometry.coordinates;
   if (coords && coords.length === 2)
-    { state.deliveryPoint = { lat: coords[1], lng: coords[0] };
+    { state.deliveryPoint = { lat: coords[1], lng: coords[0], text: $("addressInput").value.trim() };
       setDeliveryDistance(distanceKm(RESTAURANT.lat, RESTAURANT.lon, coords[1], coords[0]), false); }
   else estimateFromPostal();
   /* Picking a suggestion revalidates immediately: a stale
@@ -2446,7 +2449,14 @@ async function fetchSuggestions(q) {
   }
 }
 $("addressInput").addEventListener("input", (e) => {
-  state.deliveryPoint = null; // typing changes the address: the picked point no longer applies
+  /* Typing changes the address, so the picked point no longer applies, unless the text is back to
+     exactly the address that was picked (Muse: the same address retyped cost $15, not $18). */
+  const pt = state.deliveryPoint || state.lastPickedPoint;
+  if (pt && pt.text && e.target.value.trim().toLowerCase() === pt.text.toLowerCase()) {
+    state.deliveryPoint = pt; restorePickedDistance(); closeSuggestions(); return;
+  }
+  if (state.deliveryPoint) state.lastPickedPoint = state.deliveryPoint;
+  state.deliveryPoint = null;
   if (state.deliveryDistanceKm != null && !state.deliveryDistanceEstimated) setDeliveryDistance(null, false);
   const q = e.target.value.trim();
   clearTimeout(addressTimer);
@@ -3109,7 +3119,14 @@ function init() {
     const d = readStored(LS.details, "counterdoor-details", 90 * DAY_MS);
     if (d && (d.name || d.phone)) { $("savedDetailsNote").hidden = false; $("nameInput").value = d.name || ""; $("phoneInput").value = d.phone || "";
       $("addressInput").value = d.address || ""; $("unitInput").value = d.unit || "";
-      $("postalInput").value = d.postal || ""; }
+      $("postalInput").value = d.postal || "";
+      if (d.phone && phoneProblem()) $("phoneInput").value = ""; /* an old saved bad number is not brought back */ }
+    if (d && d.point && d.point.text && d.point.text === ($("addressInput").value || "").trim()) {
+      state.deliveryPoint = { lat: Number(d.point.lat), lng: Number(d.point.lng), text: d.point.text };
+      state.lastPickedPoint = state.deliveryPoint;
+    }
+    if (d && (d.fulfilment === "delivery" || d.fulfilment === "pickup")) state.fulfilment = d.fulfilment;
+    savedWhen = d && d.when === "scheduled" ? { when: "scheduled", schedule: d.schedule || "" } : null;
   } catch (e) { /* saved details are optional */ }
   /* Prune stale message markers (M25). */
   try {
@@ -3136,6 +3153,17 @@ function init() {
     }, { threshold: 0.35 }).observe(placeBlock);
   }
   setFulfilment(state.fulfilment || "delivery");
+  restorePickedDistance();
+  /* Saved address without a picked point: the postal estimate, so step 1 already shows delivery in the total (Muse #3). */
+  if (!state.deliveryPoint && $("addressInput").value.trim() && $("postalInput").value.trim()) estimateFromPostal();
+  if (savedWhen) {
+    setWhen("scheduled");
+    if (savedWhen.schedule) {
+      buildScheduleOptions();
+      const g = scheduleGroups.findIndex(([, ds]) => ds.some((x) => fmtLocalInput(x) === savedWhen.schedule));
+      if (g >= 0) { $("scheduleDay").value = String(g); fillScheduleTimes(g, savedWhen.schedule); scheduleTouched = true; }
+    }
+  }
   refreshOpenState();
   setInterval(refreshOpenState, 60000);
   updateOnlineBanner();
@@ -3183,13 +3211,29 @@ let draftTimer = null;
 function saveDraft() {
   clearTimeout(draftTimer);
   draftTimer = setTimeout(() => {
-    writeStored(LS.details, {
-      name: $("nameInput").value.trim(), phone: $("phoneInput").value.trim(),
-      address: $("addressInput").value.trim(), unit: $("unitInput").value.trim(),
-      postal: $("postalInput").value.trim(),
-    });
+    writeStored(LS.details, detailsSnapshot());
   }, 400);
 }
+/* Everything a reload needs to put checkout back as it was (Muse: a refresh lost the schedule, the
+   delivery fee and so the total). A phone is kept only once it is valid. Payment details never. */
+function detailsSnapshot() {
+  const pt = state.deliveryPoint || state.lastPickedPoint;
+  return {
+    name: $("nameInput").value.trim(), phone: phoneProblem() ? "" : $("phoneInput").value.trim(),
+    address: $("addressInput").value.trim(), unit: $("unitInput").value.trim(),
+    postal: $("postalInput").value.trim(),
+    point: pt && pt.text ? { lat: pt.lat, lng: pt.lng, text: pt.text } : null,
+    fulfilment: state.fulfilment, when: state.when,
+    schedule: state.when === "scheduled" ? ($("scheduleInput").value || "") : "",
+  };
+}
+function restorePickedDistance() {
+  const pt = state.deliveryPoint;
+  if (!pt || RESTAURANT.lat == null || RESTAURANT.lon == null) return;
+  setDeliveryDistance(distanceKm(RESTAURANT.lat, RESTAURANT.lon, pt.lat, pt.lng), false);
+}
+["scheduleInput", "scheduleDay"].forEach((id) => { const el = $(id); if (el) el.addEventListener("change", saveDraft); });
+document.querySelectorAll("[data-when], [name='fulfilment']").forEach((el) => el.addEventListener("click", saveDraft));
 ["nameInput", "phoneInput", "addressInput", "unitInput", "postalInput"]
   .forEach((id) => { const el = $(id); if (el) el.addEventListener("input", saveDraft); });
 
@@ -3313,7 +3357,7 @@ $("backToMenuButton").addEventListener("click", () => { menuScrollY = 0; showVie
       if(p._edit) p._edit.hidden=!(j!==current && (done || j<current));
       if(p._summary)
         p._summary.textContent=j===current?"":done?p._summaryFn()
-          :(j>current?`Finish ${names[firstIncomplete()]} first`:"");
+          :(j>current?(firstIncomplete()<j?`Finish ${names[firstIncomplete()]} first`:`After ${names[current]}`):"");
     });
     document.body.dataset.checkoutStep=String(current);
     if(typeof syncStickyButton==="function") syncStickyButton();
