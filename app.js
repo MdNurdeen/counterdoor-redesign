@@ -855,6 +855,16 @@ function refreshMoneyConfig() {
   lastConfigRefreshAt = now;
   return CD.syncNow().catch(() => {});
 }
+/* A dish with its choices at today's prices; null when a choice is gone or a needed one is missing. */
+function priceToday(item, detail) {
+  const labels = String(detail || "").split(", ").filter(Boolean); let cents = item.priceCents;
+  for (const group of item.options || []) {
+    const hit = group.choices.filter((c) => labels.includes(c.label));
+    if (group.required && !hit.length) return null;
+    hit.forEach((c) => { cents += c.priceCents; labels.splice(labels.indexOf(c.label), 1); });
+  }
+  return labels.length ? null : cents;
+}
 function addLine(item, qty, detail, unitCents) {
   const key = item.id + "|" + detail;
   const existing = state.cart.find((l) => l.key === key);
@@ -1144,6 +1154,8 @@ function showView(name, opts) {
   $("cartView").hidden = name !== "cart";
   $("checkoutView").hidden = name !== "checkout";
   $("trackingView").hidden = name !== "tracking";
+  $("ordersView").hidden = name !== "orders";
+  $("receiptView").hidden = name !== "receipt";
   document.body.classList.toggle("has-bottom-bar",
     (name === "menu" && cartTotals().count > 0) ||
     (name === "cart" && cartTotals().count > 0) || name === "checkout");
@@ -1441,8 +1453,9 @@ function renderOrderAgain() {
       saved.lines.forEach((l) => {
         const item = findItem(l.itemId);
         if (item && !itemUnavailable(item)) {
-          const extra = Math.min(2000, Math.max(0, (Number(l.unitCents) || item.priceCents) - item.priceCents));
-          addLine(item, l.qty, String(l.detail || "").slice(0, 160), item.priceCents + extra);
+          const price = priceToday(item, l.detail);
+          if (price == null) { skipped.push(item.name); return; }
+          addLine(item, l.qty, String(l.detail || "").slice(0, 160), price);
           added += 1;
         } else if (item) skipped.push(item.name);
       });
@@ -2999,7 +3012,7 @@ function restoreCart() {
         const extra = Math.min(2000, Math.max(0, (Number(l.unitCents) || item.priceCents) - item.priceCents));
         const detail = String(l.detail || "").slice(0, 160);
         return { key: item.id + "|" + detail, itemId: item.id, name: item.name,
-          unitCents: item.priceCents + extra,
+          unitCents: priceToday(item, detail) ?? item.priceCents + extra,
           qty: Math.min(MAX_QTY, Math.max(1, Math.floor(l.qty) || 1)),
           detail }; });
     if (saved.fulfilment === "delivery" || saved.fulfilment === "pickup") state.fulfilment = saved.fulfilment;

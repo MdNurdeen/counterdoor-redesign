@@ -1175,6 +1175,12 @@
     adoptTrackingToken(orderId, token) {
       mutate((s) => { s.tokens[orderId] = token; });
     },
+    /* Your orders (customer page): receipts for the links this device holds. */
+    trackingToken(orderId) { return load().tokens[orderId] || null; },
+    async receipts(tokens) {
+      return (await rpc("receipts_by_tokens", { p_tokens: tokens }) || [])
+        .map((r) => ({ ...mapRemoteOrder(r), endedAt: r.ended_at || null }));
+    },
     paymentLinkUrl(orderId, baseUrl) {
       const ref = orderRef(orderId);
       const base = baseUrl || (global.location ? global.location.href.split("?")[0] : "");

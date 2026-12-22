@@ -394,6 +394,18 @@ body.keyboard-open .checkout-sticky-bar { display: none; }
 .added-toast { position: fixed; z-index: 70; left: 50%; bottom: calc(90px + var(--foot)); transform: translateX(-50%); display: flex; align-items: center; gap: 16px; width: max-content; max-width: calc(100vw - 32px); padding: 4px 18px; min-height: 52px; border-radius: var(--round); background: var(--ink); color: var(--ground); }
 .added-toast > button { min-height: 44px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 
+/* ---------- your orders and receipts ---------- */
+.orders-button > span { display: none; } .orders-button { min-width: 44px; justify-content: center; margin-right: -8px; }
+#trackOrdersButton { margin-top: 10px; } .print-only { display: none; }
+.live-order { margin-bottom: 14px; padding: 16px; border-radius: var(--round-photo); background: var(--wash); } .live-order > .btn { margin-top: 12px; }
+#ordersList > h2 { margin: 22px 0 2px; } .orders-note { margin-top: 16px; }
+.past-orders button { display: grid; grid-template-columns: minmax(0, 1fr) auto 18px; align-items: center; gap: 10px; width: 100%; padding: 12px 0; text-align: left; border-bottom: 1px solid var(--line); }
+.past-orders button > span { display: grid; color: var(--ink-2); font-size: .875rem; } .past-orders button > span > b { color: var(--ink); font-size: .9375rem; } .past-orders b { font-weight: 600; font-variant-numeric: tabular-nums; } .past-orders .i { width: 18px; color: var(--ink-2); }
+.orders-view .muted, .receipt-view .muted { color: var(--ink-2); font-size: .875rem; }
+.receipt-view > h1 { margin-bottom: 2px; } #receiptBody { margin-top: 12px; } #receiptBody > .total-row { padding: 5px 0; } #receiptBody > .total-grand { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--ink); font-size: 1rem; }
+.receipt-food { margin-bottom: 8px; } .receipt-food > li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; padding: 9px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; } .receipt-food b { font-weight: 600; } .receipt-food small { display: block; font-size: .875rem; color: var(--ink-2); }
+.receipt-actions { display: grid; gap: 10px; margin-top: 20px; }
+
 /* ---------- very narrow phones ---------- */
 @media (max-width: 350px) { .choice { padding: 0 10px; gap: 8px; } }
 
@@ -407,6 +419,7 @@ body.keyboard-open .checkout-sticky-bar { display: none; }
   .order-again { grid-template-columns: 1fr auto; align-items: center; }
   .order-again-actions > .btn { flex: 0 1 auto; }
   .header-nav { display: flex; }
+  .orders-button > span { display: inline; } .orders-button { margin-right: 0; }
   .grid-row, .grid-small { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; }
   .grid-row > .menu-item:nth-child(2), .grid-small > .menu-item:nth-child(2) { border-top: 0; }
   .is-deal { flex-basis: 200px; }
@@ -447,6 +460,9 @@ body.keyboard-open .checkout-sticky-bar { display: none; }
 @media print {
   body * { visibility: hidden; }
   #trackingView, #trackingMeta, #trackingRecap, #trackingRecap * { visibility: visible; color: #000; }
+  #receiptView > :is(h1, p, div:not(.receipt-actions)), #receiptBody * { visibility: visible; color: #000; }
+  .print-only { display: block; margin: 12px 0; }
+  #receiptView > .back-link, .receipt-actions { display: none; }
   .track-head { background: none; }
 }
 
