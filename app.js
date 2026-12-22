@@ -3064,6 +3064,9 @@ function fillRestaurantInfo() {
      cart/checkout, where the customer needs them before paying. */
   const set = (id, text) => { const el = $(id); if (el) el.textContent = text; };
   set("infoAddress", RESTAURANT.address);
+  /* The icon added to the home screen is named after the restaurant, not "Restaurant". */
+  const appTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+  if (appTitle && RESTAURANT.name) appTitle.content = String(RESTAURANT.name).slice(0, 30);
   const oc = openCloseHours();
   set("infoHours", !contentLoaded ? "" : oc ? (oc.always ? "Open 24 hours today" : `Open today ${oc.openLabel} – ${oc.closeLabel}`) : "Closed today");
   set("infoArea", RESTAURANT.deliveryZone.label
