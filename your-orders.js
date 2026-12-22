@@ -5,6 +5,10 @@
 const RECEIPTS_KEY = "counterdoor-customer-receipts-v1:" + ((CD && CD.config && CD.config.slug) || "");
 const YEAR_MS = 365 * DAY_MS;
 const OPEN_STATUS = ["awaiting_payment", "new", "scheduled", "preparing", "ready", "delivery"];
+/* Shown only once the server has answered receipts at least once; without it statuses here would go stale. */
+const READY_KEY = "counterdoor-receipts-ready";
+let ready = false, readyAsked = false;
+try { ready = localStorage.getItem(READY_KEY) === "1"; } catch (e) { /* storage optional */ }
 let receiptId = null, receiptsAsked = 0, receiptsSig = "";
 
 function loadReceipts() {
@@ -40,6 +44,7 @@ function keepReceipts() {
   });
   if (changed) saveReceipts(d);
   showOrdersEntry();
+  if (!ready && !readyAsked && Object.keys(d.tokens).length) { readyAsked = true; askReceipts(); }
 }
 async function askReceipts() {
   const d = loadReceipts(), tokens = Object.values(d.tokens);
@@ -48,12 +53,14 @@ async function askReceipts() {
   try {
     const list = await CD.receipts(tokens), fresh = loadReceipts();
     list.forEach((o) => { if (fresh.tokens[o.id]) fresh.orders[o.id] = { ...toReceipt(o), final: !OPEN_STATUS.includes(o.status) }; });
-    saveReceipts(fresh); drawOrders();
+    saveReceipts(fresh);
+    if (!ready) { ready = true; try { localStorage.setItem(READY_KEY, "1"); } catch (e) { /* storage optional */ } showOrdersEntry(); }
+    drawOrders();
   } catch (e) { /* offline: the copies on this device still show */ }
 }
 const allReceipts = () => Object.values(loadReceipts().orders).sort((a, b) => String(b.placedAt).localeCompare(String(a.placedAt)));
 function showOrdersEntry() {
-  const any = allReceipts().some((o) => o.status !== "awaiting_payment");
+  const any = ready && allReceipts().some((o) => o.status !== "awaiting_payment");
   ["ordersButton", "pastOrdersButton", "trackOrdersButton"].forEach((id) => { if ($(id)) $(id).hidden = !any; });
 }
 /* What the customer's card was charged in the end. */
