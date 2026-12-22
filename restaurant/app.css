@@ -241,3 +241,17 @@ input[type="range"] { width: 100%; height: 44px; accent-color: var(--go); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 #printRoot { display: none; }
 @media print { body > :not(#printRoot) { display: none !important; } #printRoot { display: block; color: #000; font-size: 12pt; } body { background: #fff; } }
+
+/* Delivery companies */
+.dlv-list { display: grid; gap: 0; margin: 8px 0 0; padding: 0; list-style: none; }
+.dlv-list li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.dlv-list .grow { flex: 1; min-width: 0; display: grid; gap: 4px; justify-items: start; }
+.dlv-list .d { color: var(--ink-2); font-size: .9375rem; }
+.dlv-move { display: flex; gap: 6px; } .dlv-move .btn { min-width: 44px; padding: 8px; }
+.dlv-move .btn:disabled, .dlv-list .btn:disabled { opacity: .4; }
+.dlv-box { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.dlv-box h3 { font-size: 1rem; margin-bottom: 4px; }
+.dlv-line { font-weight: 600; } .dlv-line.is-bad { color: var(--stop-text); } .dlv-line.is-done { color: var(--ready-text); }
+.dlv-code { font-size: 1.25rem; letter-spacing: .12em; }
+.dlv-box .btn { margin-top: 12px; }
+.dlv-box small { color: var(--ink-2); font-size: .875rem; }

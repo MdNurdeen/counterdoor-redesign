@@ -2,8 +2,8 @@
    Caches are shared by every site on this address, so this worker only ever
    removes its own old caches. */
 const PREFIX = "counterdoor-kitchen-";
-const CACHE = PREFIX + "3.2.15";
-const SHELL = ["./", "index.html", "app.css", "app.js", "look.js", "counterdoor-engine.js",
+const CACHE = PREFIX + "3.2.16";
+const SHELL = ["./", "index.html", "app.css", "app.js", "look.js", "counterdoor-engine.js", "delivery.js",
   "../fonts/geist-latin.woff2", "manifest.webmanifest",
   "icon.svg", "icon-192.png", "favicon-32.png"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE)

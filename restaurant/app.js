@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.2.15";
+const VERSION="v3.2.16";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -660,7 +660,7 @@ function settingsPages(){
     ...(owner?[["hours","Opening hours","When customers can order"],
       ["ordering","Ordering, tax and fees","Pickup, delivery, minimum, distance"]]:[]),
     ...(owner||manager?[["pins",owner?"PINs":"Staff PIN","Who can open what"]]:[]),
-    ...(owner?[["payments","Payments","Bank and payouts"],["connections","Connections","WhatsApp and delivery company"]]:[]),
+    ...(owner?[["payments","Payments","Bank and payouts"],["delivery","Delivery companies","Who delivers your orders, in what order"],["connections","Connections","WhatsApp updates"]]:[]),
     ["account","Account",owner?"Signed-in email, sign out":"Who is signed in"]];
 }
 function settingsBody(page){
@@ -681,8 +681,8 @@ function settingsBody(page){
   if(page==="connections")return `<h2>Connections</h2>
     <div class="kv"><span>WhatsApp updates</span><span class="badge amber">Not connected</span></div>
     <p>Customers still see every update on their tracking page.</p>
-    <div class="kv"><span>Delivery company</span><span class="badge amber">Not connected</span></div>
-    <p>Delivery orders still arrive here. Hand them to your driver as you do today.</p>`;
+`;
+  if(page==="delivery")return deliveryPage();
   if(page==="account")return `<h2>Account</h2>
     <div class="kv"><span>Signed in as</span><span>${esc(status().email||"")}</span></div>
     <div class="kv"><span>Access on this device</span><span>${ROLE_LABEL[S.role]||""}</span></div>
@@ -1598,6 +1598,7 @@ function orderSheet(o){
   ${holdNote(o,"Do not prepare yet. Start cooking "+fmtTime(startCookAt(o))+".")}
   ${o.phone?`<a class="btn btn-s btn-block" href="tel:${esc(o.phone.replace(/[^+0-9]/g,""))}">Call ${esc(o.phone)}</a>`:""}
   ${o.address?`<p>${esc(o.address)}</p>`:""}
+  ${o.fulfilment==="delivery"&&o.uuid?`<div id="dlvBox" data-order="${esc(o.uuid)}"></div>`:""}
   ${o.allergy?`<p class="allergy">${icon("warn")}<span>Allergy: ${esc(o.allergy)}</span></p>`:""}
   ${actions?`<div class="act">${actions}</div>`:""}
   <ul class="lines">${(o.items||[]).map(i=>`<li><b>${i.qty}</b><span>${esc(i.name)}${i.opt?`<small>${esc(i.opt)}</small>`:""}</span><span>${money(i.priceCents*i.qty)}</span></li>`).join("")}</ul>
@@ -1633,6 +1634,7 @@ function orderSheet(o){
   <div id="sheetError"></div>
   <button class="btn btn-s btn-block" id="sheetClose" type="button">Close</button>`,"side");
   $("sheetClose").onclick=closeSheet;
+  deliveryBox(o);
   $("chatBtn").onclick=()=>chatSheet(o);
   $("printBtn").onclick=()=>printReceipt(CD.getOrder(o.id)||o);
   document.querySelectorAll("#sheet [data-act]").forEach(b=>b.onclick=async()=>{
@@ -1661,6 +1663,137 @@ function orderSheet(o){
       toast(out&&out.recorded_cash?"Refund recorded — return the cash to the customer.":"Refund sent to the customer's card.");
       closeSheet();render();}
     catch(e){$("sheetError").innerHTML=`<div class="note note-err">${esc(plain(e))}</div>`;}};
+}
+/* ---------- Delivery companies (delivery.js talks to the server) ----------
+   Settings: switch delivery companies on, automatic or manual sending, and
+   the restaurant's ranked companies. Orders: the live delivery status. */
+const DL=window.CounterDoorDelivery||null;
+const DLV_STATUS={new:"Finding a driver",offering:"Offered to a driver",assigned:"Driver is coming to you",
+  at_restaurant:"Driver is here",picked_up:"On the way to the customer",delivered:"Delivered",
+  cancelled:"Delivery cancelled",cannot_cover:"No delivery company could take it",not_routed:"No delivery company took it",
+  sending:"Sending to the delivery company",not_sent:"Not sent to a delivery company yet"};
+const LINK_STATUS={requested:["Waiting for their reply","amber"],connected:["Connected","green"],declined:["Declined","red"],revoked:["Removed",""]};
+S.dlv={links:null,nearby:null,busy:"",error:"",loading:false};
+function priceLine(c){return money(c.base_cents)+" for "+esc(c.base_km)+" km, then "+money(c.per_km_cents)+" a km";}
+function dlvLoad(force){
+  if(!DL||S.dlv.loading||(S.dlv.links&&!force))return;
+  const m=membership();if(!m||!m.slug)return;
+  S.dlv.loading=true;
+  DL.links(m.slug).then(l=>{S.dlv.links=l||[];S.dlv.error="";})
+    .catch(e=>{S.dlv.error=e.message;if(!S.dlv.links)S.dlv.links=[];})
+    .finally(()=>{S.dlv.loading=false;if(S.setPage==="delivery")render();});
+}
+function deliveryPage(){
+  const c=cfg(),on=!!c.delivery_connection_on,auto=c.auto_send!==false,d=S.dlv;
+  dlvLoad(false);
+  const active=(d.links||[]).filter(l=>l.status!=="revoked");
+  const linked=new Set(active.filter(l=>l.status!=="declined").map(l=>l.company_id));
+  const busy=k=>d.busy===k?"disabled":"";
+  return `<h2>Delivery companies</h2>
+  <p class="sub">Delivery companies pick up your delivery orders. You choose who goes first.</p>
+  ${!DL?`<div class="note note-err">This screen did not load. Refresh the page.</div>`:""}
+  <div class="card">
+    ${switchRow("dlvOn","Send orders to delivery companies",on?"Delivery orders go to your companies below.":"Off: delivery orders stay with you, as today.",on)}
+    <div class="field"><span class="label">When you accept a delivery order</span><div class="tabs">
+      <button class="tab ${auto?"on":""}" data-dlv-auto="1" type="button" aria-pressed="${auto}">Send it right away</button>
+      <button class="tab ${auto?"":"on"}" data-dlv-auto="0" type="button" aria-pressed="${!auto}">I tap Send</button></div>
+      <p class="hint">${auto?"The order goes to your first company as soon as you accept it.":"Each delivery order shows a Send to delivery button. Tap it when you want a driver."}</p></div>
+  </div>
+  <div class="card"><h2>Your companies</h2>
+    ${d.links===null?`<p class="hint">Loading…</p>`:active.length?`<ol class="dlv-list">${active.map((l,i)=>{const st=LINK_STATUS[l.status]||[l.status,""];
+      return `<li><span class="grow"><b>${i+1}. ${esc(l.company)}</b><span class="badge ${st[1]}">${esc(st[0])}</span>
+        <span class="d">${priceLine(l)}${l.decline_reason?". They said: "+esc(l.decline_reason):""}${l.company_active===false?". Not taking orders right now":""}</span></span>
+        <span class="dlv-move">
+        <button class="btn btn-s" data-dlv-up="${esc(l.company_id)}" type="button" aria-label="Move ${esc(l.company)} up" ${i===0||d.busy?"disabled":""}>${icon("up")}</button>
+        <button class="btn btn-s" data-dlv-down="${esc(l.company_id)}" type="button" aria-label="Move ${esc(l.company)} down" ${i===active.length-1||d.busy?"disabled":""}>${icon("down")}</button>
+        <button class="btn btn-s" data-dlv-remove="${esc(l.company_id)}" type="button" aria-label="Remove ${esc(l.company)}" ${d.busy?"disabled":""}>${icon("x")}</button></span></li>`;}).join("")}</ol>
+      <p class="hint">Orders go to number 1 first. If they cannot cover it, number 2 gets it, and so on.</p>`
+      :`<p>No delivery companies yet. Find one below.</p>`}
+  </div>
+  <div class="card"><h2>Find companies near you</h2>
+    ${d.nearby?(d.nearby.companies||[]).length?`<ul class="dlv-list">${d.nearby.companies.map(co=>`<li><span class="grow"><b>${esc(co.name)}</b>
+        <span class="d">${priceLine(co)}</span></span>
+        ${linked.has(co.id)?`<span class="badge">Added</span>`:`<button class="btn btn-s" data-dlv-connect="${esc(co.id)}" type="button" ${busy("c"+co.id)}>Ask to connect</button>`}</li>`).join("")}</ul>`
+      :`<p>No delivery company covers ${esc(d.nearby.area||"your area")} yet.</p>`:""}
+    <button class="btn btn-s btn-block" id="dlvFind" type="button" ${busy("find")}>${d.nearby?"Search again":"Find companies for your area"}</button>
+  </div>
+  ${d.error?`<div class="note note-err" role="alert">${esc(d.error)}</div>`:""}`;
+}
+async function dlvDo(key,fn){
+  if(S.dlv.busy)return;
+  S.dlv.busy=key;S.dlv.error="";render();
+  try{await fn();}catch(e){S.dlv.error=e.message||plain(e);}
+  finally{S.dlv.busy="";render();}
+}
+function bindDelivery(){
+  if(S.setPage!=="delivery"||!DL)return;
+  const m=membership(),slug=m&&m.slug,rid=m&&m.restaurantId;
+  const sw=$("dlvOn");
+  if(sw)sw.onclick=()=>dlvDo("on",async()=>{
+    const to=!cfg().delivery_connection_on;
+    await DL.saveSwitches(rid,{delivery_connection_on:to});await CD.syncNow();
+    toast(to?"Delivery orders now go to your delivery companies.":"Delivery companies switched off.");});
+  document.querySelectorAll("[data-dlv-auto]").forEach(b=>b.onclick=()=>dlvDo("auto",async()=>{
+    const to=b.dataset.dlvAuto==="1";if(to===(cfg().auto_send!==false))return;
+    await DL.saveSwitches(rid,{auto_send:to});await CD.syncNow();
+    toast(to?"Delivery orders will send when you accept them.":"You will tap Send for each delivery order.");}));
+  const f=$("dlvFind");if(f)f.onclick=()=>dlvDo("find",async()=>{S.dlv.nearby=await DL.findNearby(slug);});
+  document.querySelectorAll("[data-dlv-connect]").forEach(b=>b.onclick=()=>dlvDo("c"+b.dataset.dlvConnect,async()=>{
+    S.dlv.links=await DL.connect(slug,b.dataset.dlvConnect);toast("Request sent. They will see it in their dispatch app.");}));
+  const order=()=>(S.dlv.links||[]).filter(l=>l.status!=="revoked").map(l=>l.company_id);
+  const move=(id,by)=>dlvDo("rank",async()=>{const ids=order(),i=ids.indexOf(id),j=i+by;
+    if(i<0||j<0||j>=ids.length)return;[ids[i],ids[j]]=[ids[j],ids[i]];S.dlv.links=await DL.setRanks(slug,ids);});
+  document.querySelectorAll("[data-dlv-up]").forEach(b=>b.onclick=()=>move(b.dataset.dlvUp,-1));
+  document.querySelectorAll("[data-dlv-down]").forEach(b=>b.onclick=()=>move(b.dataset.dlvDown,1));
+  document.querySelectorAll("[data-dlv-remove]").forEach(b=>b.onclick=()=>{
+    const l=(S.dlv.links||[]).find(x=>x.company_id===b.dataset.dlvRemove);
+    const name=l?l.company:"this company";
+    openSheet(`<h2>Remove ${esc(name)}?</h2><p>They stop getting your delivery orders. You can ask to connect again later.</p>
+      <div class="btn-row"><button class="btn btn-s" id="sheetClose" type="button">Keep</button>
+      <button class="btn btn-danger" id="dlvRmYes" type="button">Remove</button></div>`);
+    $("sheetClose").onclick=closeSheet;
+    $("dlvRmYes").onclick=()=>{closeSheet();dlvDo("rm",async()=>{S.dlv.links=await DL.disconnect(slug,b.dataset.dlvRemove);toast("Removed.");});};});
+}
+/* The delivery box inside a delivery order. Refreshes every 10 seconds while open. */
+let dlvTimer=null;
+function deliveryBoxHtml(o,d,err){
+  if(err)return `<div class="note note-err">${esc(err)}</div>`;
+  if(!d)return `<p class="hint">Checking delivery…</p>`;
+  const st=d.status||"not_sent",label=DLV_STATUS[st]||st;
+  const who=d.driver?esc(d.driver):"The driver";
+  const line=st==="assigned"?who+" is coming to pick it up"+(d.eta_pickup_at?", about "+clock(new Date(d.eta_pickup_at).getTime()):"")
+    :st==="at_restaurant"?who+" is here for it"
+    :st==="picked_up"?who+" is on the way to the customer"+(d.eta_dropoff_at?", arriving about "+clock(new Date(d.eta_dropoff_at).getTime()):"")
+    :st==="delivered"?"Delivered"+(d.delivered_at?" at "+clock(new Date(d.delivered_at).getTime()):"")
+    :esc(label);
+  const bad=["cancelled","cannot_cover","not_routed"].includes(st);
+  const seen=d.driver_location&&d.driver_location.at?Math.max(0,Math.round((Date.now()-new Date(d.driver_location.at).getTime())/60000)):null;
+  const p=d.proof||null;
+  return `<section class="dlv-box"><h3>Delivery${d.company?" by "+esc(d.company):""}</h3>
+    <p class="dlv-line ${bad?"is-bad":st==="delivered"?"is-done":""}">${line}.</p>
+    ${d.handoff_code&&["new","offering","assigned","at_restaurant"].includes(st)?`<div class="kv"><span>The driver will say</span><b class="dlv-code">${esc(d.handoff_code)}</b></div>`:""}
+    ${d.driver_location&&["assigned","at_restaurant","picked_up"].includes(st)?`<div class="kv"><span>Driver last seen</span><span>${seen<1?"just now":seen+" min ago"}</span></div>
+      <a class="btn btn-s btn-block" href="https://www.openstreetmap.org/?mlat=${encodeURIComponent(d.driver_location.lat)}&mlon=${encodeURIComponent(d.driver_location.lng)}#map=16/${encodeURIComponent(d.driver_location.lat)}/${encodeURIComponent(d.driver_location.lng)}" target="_blank" rel="noopener">See the driver on a map</a>`:""}
+    ${d.no_driver?`<div class="note note-amber">No driver has taken it yet.</div>${d.company_phone?`<a class="btn btn-s btn-block" href="tel:${esc(String(d.company_phone).replace(/[^+0-9]/g,""))}">Call ${esc(d.company)}</a>`:""}`:""}
+    ${bad&&d.problem?`<p class="hint">${esc(String(d.problem).charAt(0).toUpperCase()+String(d.problem).slice(1))}.</p>`:""}
+    ${p?`<div class="kv"><span>Proof</span><span>${p.kind==="door"?"Left at the door":"Handed to the customer"}</span></div>${p.note?`<p class="ticket-note">“${esc(p.note)}”</p>`:""}${p.photo_url&&/^https:\/\//.test(p.photo_url)?`<a class="btn btn-s btn-block" href="${esc(p.photo_url)}" target="_blank" rel="noopener">See the proof photo</a>`:""}`:""}
+    ${d.price_cents&&!bad?`<div class="kv"><span>You owe the company</span><span>${money((d.price_cents||0)+(d.tip_cents||0))}${d.tip_cents?` <small>includes ${money(d.tip_cents)} tip</small>`:""}</span></div>`:""}
+    ${d.can_send?`<button class="btn btn-p btn-block" id="dlvSend" type="button">${bad?"Send to delivery again":"Send to delivery"}</button>`
+      :st==="not_sent"&&d.why_not&&!/pickup/i.test(d.why_not)?`<p class="hint">${esc(d.why_not)}</p>`:""}
+    <div id="dlvErr"></div></section>`;
+}
+function deliveryBox(o){
+  clearInterval(dlvTimer);dlvTimer=null;
+  const box=$("dlvBox");if(!box||!DL||!o.uuid)return;
+  const load=()=>{const el=$("dlvBox");if(!el||el.dataset.order!==o.uuid){clearInterval(dlvTimer);dlvTimer=null;return;}
+    DL.status(o.uuid).then(d=>{if(!$("dlvBox"))return;
+        if(!d||(d.status==="not_sent"&&!d.can_send&&!cfg().delivery_connection_on)){el.innerHTML="";return;}
+        el.innerHTML=deliveryBoxHtml(o,d);wireSend();})
+      .catch(e=>{if($("dlvBox"))el.innerHTML=deliveryBoxHtml(o,null,e.message);});};
+  const wireSend=()=>{const b=$("dlvSend");if(!b)return;b.onclick=async()=>{b.disabled=true;
+    try{await DL.send(o.uuid);toast("Sending to your delivery company.");load();}
+    catch(e){b.disabled=false;const er=$("dlvErr");if(er)er.innerHTML=`<div class="note note-err">${esc(e.message)}</div>`;}};};
+  load();dlvTimer=setInterval(load,10000);
 }
 function rejectSheet(o){
   const reasons=["Kitchen is closed","Too busy right now","Item unavailable","Outside delivery area","Other"];
@@ -1974,7 +2107,9 @@ function bind(){
   on("forgotPinBtn",forgotPinSheet);
   on("lockBtn",lockApp);
   on("serviceBtn",serviceSheet);on("prepBtn",prepSheet);
-  document.querySelectorAll("[data-set-page]").forEach(b=>b.onclick=()=>{S.setPage=b.dataset.setPage;S.error="";S.notice="";render();window.scrollTo(0,0);});
+  document.querySelectorAll("[data-set-page]").forEach(b=>b.onclick=()=>{S.setPage=b.dataset.setPage;S.error="";S.notice="";
+    if(S.setPage==="delivery"){S.dlv.error="";dlvLoad(true);}render();window.scrollTo(0,0);});
+  bindDelivery();
   document.querySelectorAll("[data-look]").forEach(b=>b.onclick=()=>{
     try{localStorage.setItem("cd-v2-look",b.dataset.look);}catch(e){}
     window.dispatchEvent(new Event("cd-look"));render();});
