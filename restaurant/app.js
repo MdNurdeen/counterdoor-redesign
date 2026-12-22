@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.2.33";
+const VERSION="v3.2.34";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -1807,7 +1807,7 @@ function deliveryBoxHtml(o,d,err){
   const p=d.proof||null;
   return `<section class="dlv-box"><h3>Delivery${d.company?" by "+esc(d.company):""}</h3>
     <p class="dlv-line ${bad?"is-bad":st==="delivered"?"is-done":""}">${line}.</p>
-    ${d.handoff_code&&["new","offering","assigned","at_restaurant"].includes(st)?`<div class="kv"><span>The driver will say</span><b class="dlv-code">${esc(d.handoff_code)}</b></div>`:""}
+    ${["new","offering","assigned","at_restaurant"].includes(st)?`<div class="kv"><span>The driver will show order</span><b class="dlv-code">${esc(o.id)}</b></div>`:""}
     ${d.driver_location&&["assigned","at_restaurant","picked_up"].includes(st)?`<div class="kv"><span>Driver last seen</span><span>${seen<1?"just now":seen+" min ago"}</span></div>
       <a class="btn btn-s btn-block" href="https://www.openstreetmap.org/?mlat=${encodeURIComponent(d.driver_location.lat)}&mlon=${encodeURIComponent(d.driver_location.lng)}#map=16/${encodeURIComponent(d.driver_location.lat)}/${encodeURIComponent(d.driver_location.lng)}" target="_blank" rel="noopener">See the driver on a map</a>`:""}
     ${d.no_driver?`<div class="note note-amber">No driver has taken it yet.</div>${d.company_phone?`<a class="btn btn-s btn-block" href="tel:${esc(String(d.company_phone).replace(/[^+0-9]/g,""))}">Call ${esc(d.company)}</a>`:""}`:""}
