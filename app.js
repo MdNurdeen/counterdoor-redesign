@@ -642,6 +642,10 @@ function renderMenu() {
      made the buttons jump around the screen and could bury the row
      under Recommended/Mains (Noor, Dec 18). Filtering only changes
      the sections below it, so the controls stay exactly in place. */
+  if (!contentLoaded && unknownRestaurant) {
+    showMissingRestaurant("We can't find this restaurant", "Check the link with the restaurant. It may have changed its ordering link.");
+    return;
+  }
   if (!contentLoaded) {
     $("menuSections").innerHTML = `<div class="empty-state empty-panel"><p><strong>The menu is not loading right now.</strong></p><p>We could not load this restaurant from the ordering system. Check your connection and try again.</p></div>`;
     $("menuSections").removeAttribute("aria-busy");
@@ -1320,7 +1324,10 @@ function updatePlaceOrderButton() {
     t.subtotal < RESTAURANT.minimumDeliveryCents;
   btn.disabled = false; /* never a dead button: click explains what is missing */
   const moneyReady = moneyConfigReady();
-  btn.classList.toggle("is-blocked", t.count === 0 || belowMin || (!moneyReady && !pendingPaymentOrderId));
+  /* Looks unavailable until the details are in (Muse, Dec 22); a tap still says what is missing. */
+  const detailsMissing = !pendingPaymentOrderId && (!$("nameInput").value.trim() ||
+    (state.fulfilment === "delivery" && (!$("addressInput").value.trim() || !$("postalInput").value.trim())));
+  btn.classList.toggle("is-blocked", t.count === 0 || belowMin || detailsMissing || (!moneyReady && !pendingPaymentOrderId));
   btn.textContent = pendingPaymentOrderId ? `Pay ${money(pendingPaymentTotalCents || t.total)}`
     : !moneyReady && t.count > 0 ? (moneyConfigStuck() ? "Prices not loading \u2014 try again" : "Updating prices\u2026")
     : belowMin ? `Add ${money(RESTAURANT.minimumDeliveryCents - t.subtotal)} more for delivery`
@@ -2340,6 +2347,12 @@ function suggestionLabel(p) {
   return civic && !p.housenumber && !label.startsWith(civic) ? `${civic} ${label}` : label;
 }
 function showSuggestions(features) {
+  /* One row per distinct address (Muse, Dec 22: five identical rows). */
+  const seen = new Set();
+  features = features.filter((f) => {
+    const k = suggestionLabel(f.properties || {}).toLowerCase().replace(/\s+/g, " ").trim();
+    if (seen.has(k)) return false; seen.add(k); return true;
+  });
   addressResults = features;
   const list = $("addressSuggestions");
   if (!features.length) { closeSuggestions(); return; }
@@ -2522,12 +2535,23 @@ function updatePaymentLabels() {
    server's own reason for the last order attempt, so the customer is told
    what to fix. Only order placing is read; nothing is changed. */
 let lastOrderRefusal = "";
+let unknownRestaurant = false;
 const pageFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const res = await pageFetch(input, init);
   try {
     /* Read the reason before handing the response back, so the first error shown is the real
        one (Muse, Dec 22: the first Pay said "can't reach", the second showed the first's reason). */
+    /* A link to a restaurant that does not exist: the shelf call says so; the engine only says
+       "something went wrong", which the page showed as a connection problem (Muse, Dec 22). */
+    if (!res.ok && /\/rpc\/get_public_shelf(\?|$)/.test(String(input && input.url || input)))
+      await res.clone().json().then((d) => {
+        if (/not available|not found/i.test(String((d && d.message) || ""))) {
+          unknownRestaurant = true;
+          if (!contentLoaded) setTimeout(() => { if (!contentLoaded)
+            showMissingRestaurant("We can't find this restaurant", "Check the link with the restaurant. It may have changed its ordering link."); }, 0);
+        }
+      }).catch(() => {});
     if (!res.ok && /\/rpc\/place_order(\?|$)/.test(String(input && input.url || input)))
       await res.clone().json().then((d) => { lastOrderRefusal = String((d && (d.message || d.hint)) || ""); }).catch(() => {});
   } catch (e) { /* reading the reason is optional */ }
@@ -2873,6 +2897,9 @@ function updateOnlineBanner() {
   if (!navigator.onLine) {
     banner.hidden = false;
     $("offlineBannerText").textContent = "You are offline. Your cart is saved on this device — ordering needs a connection.";
+  } else if (unknownRestaurant && !contentLoaded) {
+    /* A link to a restaurant that does not exist is not a connection problem (Muse, Dec 22). */
+    showMissingRestaurant("We can't find this restaurant", "Check the link with the restaurant. It may have changed its ordering link.");
   } else if (serverError) {
     banner.hidden = false;
     $("offlineBannerText").textContent = "Can't reach the restaurant system: " + serverError;
@@ -2997,11 +3024,13 @@ function linkNamesRestaurant() {
   const q = new URLSearchParams(location.search);
   return !!(q.get("restaurant") || q.get("pay") || q.get("paid"));
 }
-function showMissingRestaurant() {
+function showMissingRestaurant(title, text) {
   const main = document.querySelector("main") || document.body;
-  main.innerHTML = '<section class="missing-link" role="alert"><h1>This link is missing the restaurant</h1>' +
-    '<p>Ask the restaurant for its ordering link. It ends with ?restaurant= and the restaurant\'s name.</p></section>';
-  document.title = "Ordering link incomplete";
+  const h = title || "This link is missing the restaurant";
+  main.innerHTML = '<section class="missing-link" role="alert"><h1>' + esc(h) + '</h1>' +
+    '<p>' + esc(text || "Ask the restaurant for its ordering link. It ends with ?restaurant= and the restaurant's name.") + '</p></section>';
+  document.title = title ? "Restaurant not found" : "Ordering link incomplete";
+  ["cartBar", "offlineBanner"].forEach((id) => { const el = $(id); if (el) el.hidden = true; });
 }
 function init() {
   if (!linkNamesRestaurant()) { showMissingRestaurant(); return; }
@@ -3302,3 +3331,4 @@ $("backToMenuButton").addEventListener("click", () => { menuScrollY = 0; showVie
   if(state.view==="checkout" && savedStep>0) openGuarded(savedStep);
   else open(0,{});
 })();
+["nameInput", "addressInput", "postalInput"].forEach((id) => { const el = $(id); if (el) el.addEventListener("input", updatePlaceOrderButton); });
