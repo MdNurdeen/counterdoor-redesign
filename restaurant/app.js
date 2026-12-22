@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.2.38";
+const VERSION="v3.2.39";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -1939,7 +1939,9 @@ async function guard(fn){
   const cap=captureForm();
   S.busy=true;S.error="";S.notice="";S.fieldError=null;
   try{render();restoreForm(cap);await fn();}
-  catch(e){S.error=plain(e);S.notice="";
+  catch(e){/* Our own field messages are already plain. plain() took the word "distance" in one for a
+       customer outside the delivery area (Noor, Dec 22: changing the restaurant address). */
+    S.error=e&&e.field?e.message:plain(e);S.notice="";
     if(e&&e.field){S.fieldError={id:e.field,msg:S.error};S.focusField=e.field;}}
   finally{S.busy=false;try{route();}catch(e){render();}}
 }
@@ -2007,17 +2009,33 @@ function postalKmFrom(lat,lng,oldTable){
     out[k]=Math.max(1,Math.round(kmBetween(lat,lng,c[0],c[1])*1.25));});  /* road distance, as the delivery side counts it */
   return out;}
 /* A typed address gets its map point too (Noor, Dec 22: "35 Pope Crescent" was saved as text only,
-   so fees kept coming from the old place). Returns {text, lat, lng, city} or null. */
-async function findAddress(q){
+   so fees kept coming from the old place). Returns {text, lat, lng, city, exact}, or null when the street is
+   not on the map. Throws when the map search itself did not answer. Never takes a different street or
+   house number: the search always returns its nearest guess, right or wrong. */
+async function findAddress(typed){
+  const UNIT=/(?:\b(?:suite|unit|apt|apartment|ste)\b\.?|#)\s*[\w-]+\s*,?\s*/gi;
+  const q=typed.replace(UNIT," ").replace(/\s+/g," ").trim(),hasUnit=q!==typed.replace(/\s+/g," ").trim();
+  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),10000);
+  let feats;
   try{
-    const url="https://photon.komoot.io/api/?q="+encodeURIComponent(q)+"&limit=1&lang=en&lat=44.65&lon=-63.6&bbox=-66.5,43.3,-59.6,47.1";
-    const res=await fetch(url);if(!res.ok)return null;
-    const f=((await res.json()).features||[])[0];if(!f||!f.geometry)return null;
-    const p=f.properties||{};
-    const typedPostal=(q.match(/\b([A-Za-z]\d[A-Za-z]) ?(\d[A-Za-z]\d)\b/)||[]).slice(1).join(" ").toUpperCase();
-    const text=[p.housenumber&&p.street?p.housenumber+" "+p.street:p.name,p.city||p.town||p.village,p.state,typedPostal||p.postcode].filter(Boolean).join(", ");
-    return {text,lat:f.geometry.coordinates[1],lng:f.geometry.coordinates[0],city:p.city||p.town||p.locality||""};
-  }catch(e){return null;}
+    const url="https://photon.komoot.io/api/?q="+encodeURIComponent(q)+"&limit=8&lang=en&lat=44.65&lon=-63.6&bbox=-66.5,43.3,-59.6,47.1";
+    const res=await fetch(url,{signal:ctl.signal});if(!res.ok)throw new Error("search");
+    feats=((await res.json()).features||[]).filter(f=>f.geometry&&f.geometry.coordinates);
+  }catch(e){throw new Error("map search");}finally{clearTimeout(timer);}
+  const words=x=>String(x||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f'.]/g,"").split(/[^a-z0-9]+/).filter(Boolean);
+  const KIND=/^(st|street|rd|road|dr|drive|ave|avenue|cres|crescent|ct|court|ln|lane|blvd|boulevard|hwy|highway|way|pl|place|terr|terrace|n|s|e|w|north|south|east|west)$/;
+  const num=(q.match(/^\s*(\d+[A-Za-z]?)\b/)||[])[1]||"",line=words(q.split(",")[0]),all=words(q);
+  const street=f=>f.properties.street||f.properties.name;
+  const town=f=>f.properties.city||f.properties.town||f.properties.village||f.properties.locality||"";
+  const same=f=>{const w=words(street(f)).filter(x=>!KIND.test(x));return w.length>0&&w.every(x=>line.includes(x));};
+  const inTown=f=>{const w=words(town(f));return w.length>0&&w.every(x=>all.includes(x));};
+  const hit=feats.filter(same).sort((a,b)=>inTown(b)-inTown(a));
+  const exact=num&&hit.find(f=>String(f.properties.housenumber||"").toLowerCase()===num.toLowerCase());
+  const f=exact||hit[0];if(!f)return null;
+  const p=f.properties||{},[lng,lat]=f.geometry.coordinates;
+  const typedPostal=(typed.match(/\b([A-Za-z]\d[A-Za-z]) ?(\d[A-Za-z]\d)\b/)||[]).slice(1).join(" ").toUpperCase();
+  const text=exact&&!hasUnit?[p.housenumber+" "+street(f),town(f),p.state,typedPostal||p.postcode].filter(Boolean).join(", "):typed;
+  return {text,lat,lng,city:town(f),exact:!!exact};
 }
 async function setupNext(){
   const step=S.step;
@@ -2036,8 +2054,9 @@ async function setupNext(){
     let addr=address,pt=pickedAddress&&pickedAddress.text===address?pickedAddress:null;
     const savedR=rest()||{},savedSh=(cfg().shelf)||{},hasPoint=!!(savedSh.location&&savedSh.location.lat!=null);
     if(!pt&&(addr!==(savedR.address||"")||!hasPoint)){
-      pt=await findAddress(addr);
-      if(!pt)fieldFail("rAddress","We could not find that address on the map. Pick it from the suggestions so delivery distances are right.");
+      try{pt=await findAddress(addr);}
+      catch(e){fieldFail("rAddress","The map search did not answer, so the address was not changed. Check the internet and try again.");}
+      if(!pt)fieldFail("rAddress","We could not find that street on the map. Check the spelling, or pick the address from the suggestions.");
       addr=pt.text;
     }
     if(!/\b[A-Za-z]\d[A-Za-z] ?\d[A-Za-z]\d\b/.test(addr))
@@ -2049,7 +2068,8 @@ async function setupNext(){
         ...(pt?{location:{lat:pt.lat,lng:pt.lng},lat:pt.lat,lon:pt.lng,...(pt.city?{city:pt.city}:{})}:{})}};
     if(pt){const z=cfg().delivery_zone||{};content.delivery_zone={...z,postal_km:postalKmFrom(pt.lat,pt.lng,z.postal_km)};}
     await CD.updateRestaurantContent(content);
-    if(addr!==address)toast("Address matched on the map: "+addr);
+    if(pt&&pt.exact===false)toast("Saved. The map knows the street but not the building number, so distances are measured from the street.");
+    else if(addr!==address)toast("Address matched on the map: "+addr);
     /* Delivery companies keep their own copy of the restaurant's address: send the change to them. */
     const mem=membership()||{};
     if(DL&&DL.sync&&mem.slug)
