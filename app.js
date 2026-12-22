@@ -77,6 +77,10 @@ function applyShelf(shelf) {
     deliveryBaseFeeCents: c.fee_base_cents || 0,
     deliveryIncludedKm: Number(c.fee_base_km) || 0,
     deliveryPerKmCents: c.fee_per_km_cents || 0,
+    /* Noor, Dec 22: the fee is the delivery company's price (the server sends it); the restaurant's own
+       offers lower only what the customer pays. */
+    deliveryOffers: c.delivery_offers && typeof c.delivery_offers === "object" ? c.delivery_offers : {},
+    deliveryCompany: c.fee_company || "",
     deliveryZone: { label: zone.label || "", maxKm: Number(zone.max_km) || 0,
                     postalKm: zone.postal_km || {} },
     timezone: r.timezone || "America/Halifax",
@@ -764,6 +768,21 @@ function deliveryFeeForKm(km) {
   const extraKm = Math.max(0, Math.ceil(Math.round((km - RESTAURANT.deliveryIncludedKm) * 100) / 100));
   return RESTAURANT.deliveryBaseFeeCents + extraKm * RESTAURANT.deliveryPerKmCents;
 }
+/* Same as the server's cd_delivery_offer_cents: the biggest offer that applies, never more than the fee. */
+function deliveryOfferCents(km, foodCents, feeCents) {
+  const o = RESTAURANT.deliveryOffers || {}, n = (v) => (v == null || v === "" || !isFinite(Number(v)) ? null : Number(v));
+  const within = n(o.free_within_km), over = n(o.free_over_cents), off = n(o.off_cents);
+  const best = Math.max(within > 0 && km != null && km <= within ? feeCents : 0,
+    over > 0 && foodCents >= over ? feeCents : 0, off > 0 ? off : 0);
+  return Math.min(Math.max(feeCents, 0), best);
+}
+function deliveryOfferText(km, foodCents) {
+  const o = RESTAURANT.deliveryOffers || {};
+  if (Number(o.free_within_km) > 0 && km != null && km <= Number(o.free_within_km)) return `Free delivery within ${Number(o.free_within_km)} km`;
+  if (Number(o.free_over_cents) > 0 && foodCents >= Number(o.free_over_cents)) return `Free delivery over ${money(Number(o.free_over_cents))}`;
+  if (Number(o.off_cents) > 0) return `${money(Number(o.off_cents))} off delivery`;
+  return "";
+}
 function distanceKm(lat1, lon1, lat2, lon2) {
   const R = 6371, rad = (d) => d * Math.PI / 180;
   const a = Math.sin(rad(lat2-lat1)/2)**2 +
@@ -812,12 +831,14 @@ function cartTotals() {
   const subtotal = state.cart.reduce((sum, l) => sum + l.unitCents * l.qty, 0);
   const feeKnown = state.fulfilment === "delivery" && state.deliveryDistanceKm != null &&
     state.deliveryDistanceKm <= RESTAURANT.deliveryZone.maxKm;
-  const deliveryFee = state.fulfilment === "delivery" && subtotal > 0 && feeKnown
+  const fullFee = state.fulfilment === "delivery" && subtotal > 0 && feeKnown
     ? deliveryFeeForKm(state.deliveryDistanceKm) : 0;
+  const deliveryOff = fullFee ? deliveryOfferCents(state.deliveryDistanceKm, subtotal, fullFee) : 0;
+  const deliveryFee = fullFee - deliveryOff;
   const tax = Math.round((subtotal + deliveryFee) * RESTAURANT.taxRate);
   const tipOn = state.fulfilment === "delivery" || (CD && CD.getConfig().pickupTipEnabled);
   const tip = tipOn && (state.fulfilment === "delivery" || state.tipChosen) ? Math.round(subtotal * state.tipPercent / 100) : 0;
-  return { subtotal, deliveryFee, deliveryFeeKnown: feeKnown, tax, tip, total: subtotal + deliveryFee + tax + tip,
+  return { subtotal, deliveryFee, deliveryFullFee: fullFee, deliveryOff, deliveryFeeKnown: feeKnown, tax, tip, total: subtotal + deliveryFee + tax + tip,
            count: state.cart.reduce((n, l) => n + l.qty, 0) };
 }
 /* Money config sanity (Noor, Dec 18: checkout showed Delivery $0.00 /
@@ -926,7 +947,11 @@ function renderCart() {
     ? `Delivery (${state.deliveryDistanceEstimated ? "about " : ""}${state.deliveryDistanceKm.toFixed(1)} km)`
     : "Delivery fee";
   $("deliveryFeeLabel").textContent = feeLabel;
-  $("deliveryFeeValue").textContent = t.deliveryFeeKnown ? money(t.deliveryFee) : state.deliveryOutsideArea ? "Outside delivery area" : "By distance at checkout";
+  /* An offer shows its reason and the full price it replaces, so the customer sees why it is lower. */
+  const offerTxt = t.deliveryOff ? deliveryOfferText(state.deliveryDistanceKm, t.subtotal) : "";
+  const feeShown = !t.deliveryFeeKnown ? "" : t.deliveryOff && !t.deliveryFee ? "Free" : money(t.deliveryFee);
+  if (offerTxt) $("deliveryFeeLabel").textContent = `${feeLabel}: ${offerTxt}, was ${money(t.deliveryFullFee)}`;
+  $("deliveryFeeValue").textContent = t.deliveryFeeKnown ? feeShown : state.deliveryOutsideArea ? "Outside delivery area" : "By distance at checkout";
   const feeNote = $("deliveryFeeNote");
   if (feeNote) feeNote.textContent = t.count === 0 ? ""
     : state.fulfilment === "delivery" && !t.deliveryFeeKnown
@@ -980,8 +1005,8 @@ function renderCart() {
   // Checkout summary mirrors the cart — full price early, no surprises.
   $("sumSubtotal").textContent = money(t.subtotal);
   $("sumDeliveryRow").hidden = state.fulfilment !== "delivery";
-  $("sumDeliveryLabel").textContent = feeLabel;
-  $("sumDelivery").textContent = t.deliveryFeeKnown ? money(t.deliveryFee) : state.deliveryOutsideArea ? "Outside area" : "Enter address";
+  $("sumDeliveryLabel").textContent = $("deliveryFeeLabel").textContent;
+  $("sumDelivery").textContent = t.deliveryFeeKnown ? feeShown : state.deliveryOutsideArea ? "Outside area" : "Enter address";
   /* Tax is calculated at the end, after the address (Noor): until the
      delivery fee is known (or pickup), show no tax/total figure that
      would jump later. */

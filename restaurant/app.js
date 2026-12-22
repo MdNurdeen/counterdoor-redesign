@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.4.7";
+const VERSION="v3.4.8";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -398,7 +398,20 @@ function orderingFields(p){
   <div class="card" id="${p}deliveryCard" ${delivery?"":"hidden"}><h2>Delivery area and fee</h2>
     <div class="field"><label for="${p}zoneLabel">Area you deliver to</label>
       <input id="${p}zoneLabel" type="text" placeholder="e.g. Halifax peninsula and nearby" value="${esc(zone.label||"")}"></div>
-    <div class="grid2">
+    ${companyFee()?companyFeeBox(p,zone):ownFeeFields(p,c,zone)}
+  </div>${p==="set-"&&delivery?offersCard():""}`;
+}
+/* Noor, Dec 22: customers pay the delivery company's price, so the fee can never differ from what the
+   company charges. The restaurant's own fee fields show only with no connected company. */
+function companyFee(){const r=cfg().fee_rule;return r&&r.company?r:null;}
+function feeRuleText(r){return `${money(r.base_cents)} for the first ${Number(r.base_km)} km, then ${money(r.per_km_cents)} per km`;}
+function companyFeeBox(p,zone){const r=companyFee();
+  return `<div class="field"><span class="label">Delivery fee</span>
+      <p class="hint">Customers pay the price of <b>${esc(r.company)}</b>, your first delivery company: ${esc(feeRuleText(r))}. ${p==="set-"?"To charge customers less, add a delivery offer below.":"You can add delivery offers later in Settings."}</p></div>
+    <div class="field"><label for="${p}zoneMax">Farthest delivery (km)</label>
+      <input id="${p}zoneMax" type="number" min="1" step="1" inputmode="numeric" value="${esc(zone.max_km||20)}">${fieldErr(p+"zoneMax")}</div>`;}
+function ownFeeFields(p,c,zone){
+  return `<div class="grid2">
       <div class="field"><label for="${p}feeBase">Base fee ($)</label>
         <input id="${p}feeBase" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(((c.fee_base_cents||500)/100).toFixed(2))}">${fieldErr(p+"feeBase")}</div>
       <div class="field"><label for="${p}feeKm">Covers up to (km)</label>
@@ -409,8 +422,24 @@ function orderingFields(p){
         <input id="${p}feePerKm" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(((c.fee_per_km_cents||100)/100).toFixed(2))}">${fieldErr(p+"feePerKm")}</div>
       <div class="field"><label for="${p}zoneMax">Farthest delivery (km)</label>
         <input id="${p}zoneMax" type="number" min="1" step="1" inputmode="numeric" value="${esc(zone.max_km||20)}">${fieldErr(p+"zoneMax")}</div>
-    </div>
-  </div>`;
+    </div>`;
+}
+function offersCard(){const o=cfg().delivery_offers||{},v=(x,div)=>x==null||x===""?"":esc(div?(Number(x)/div).toFixed(2):x);
+  return `<div class="card" id="offersCard"><h2>Delivery offers</h2>
+    <p class="hint">Lower what customers pay for delivery. The delivery company is still paid its full price, and you cover the difference. Leave a box empty for no offer.</p>
+    <div class="field"><label for="offWithin">Free delivery within (km)</label>
+      <input id="offWithin" type="number" min="0" max="50" step="0.5" inputmode="decimal" value="${v(o.free_within_km)}">${fieldErr("offWithin")}</div>
+    <div class="field"><label for="offOver">Free delivery on orders over ($)</label>
+      <input id="offOver" type="number" min="0" max="1000" step="0.01" inputmode="decimal" value="${v(o.free_over_cents,100)}">${fieldErr("offOver")}</div>
+    <div class="field"><label for="offCents">Money off every delivery ($)</label>
+      <input id="offCents" type="number" min="0" max="50" step="0.01" inputmode="decimal" value="${v(o.off_cents,100)}">${fieldErr("offCents")}</div>
+    <button class="btn btn-s btn-block" id="saveOffersBtn" type="button">Save delivery offers</button>
+  </div>`;}
+function readOffers(){
+  const n=(id,label,max)=>{const raw=$(id).value.trim();if(raw==="")return null;const v=Number(raw);
+    if(!isFinite(v)||v<0)fieldFail(id,label+" must be a number, 0 or more.");if(v>max)fieldFail(id,label+" can be at most "+max+".");return v;};
+  const w=n("offWithin","Free delivery distance",50),ov=n("offOver","Order amount",1000),c=n("offCents","Money off",50);
+  const o={};if(w)o.free_within_km=w;if(ov)o.free_over_cents=Math.round(ov*100);if(c)o.off_cents=Math.round(c*100);return o;
 }
 function readOrdering(p){
   p=p||"";
@@ -439,14 +468,16 @@ function readOrdering(p){
   if(tax!=null)patch.tax_rate_bp=Math.round(tax*100);
   const min=num("minimum","Minimum order",{});
   if(min!=null)patch.minimum_order_cents=Math.round(min*100);
-  if(delivery){
+  if(delivery&&$(p+"feeBase")){
     const fb=num("feeBase","Base fee",{noZero:true});
     if(fb!=null)patch.fee_base_cents=Math.round(fb*100);
     const fk=num("feeKm","Base distance",{noZero:true,max:100});
     if(fk!=null)patch.fee_base_km=fk;
     const fp=num("feePerKm","Extra per km",{noZero:true});
     if(fp!=null)patch.fee_per_km_cents=Math.round(fp*100);
-    const zm=num("zoneMax","Farthest delivery",{noZero:true,max:200});
+  }
+  if(delivery){
+    const zm=$(p+"zoneMax")?num("zoneMax","Farthest delivery",{noZero:true,max:200}):null;
     const oldZone=cfg().delivery_zone||{};
     const label=$(p+"zoneLabel").value.trim();
     patch.delivery_zone={...oldZone,
@@ -787,7 +818,12 @@ function viewMoney(){
   const paidTotal=list.reduce((s,o)=>s+(o.totalCents||0)+(o.extraCents||0),0);
   /* Refunds count from every order in range, not only delivered. */
   const refunds=inRange.reduce((s,o)=>s+(o.refund?o.refund.amountCents:0),0);
-  const net=Math.max(0,food+tax-refunds);
+  /* Delivery the restaurant paid on top of what customers paid (offers, or another company's price), from
+     the server; it comes off what comes to you. Kept delivery money adds to it. */
+  const cov=S.covered&&S.covered.key===S.moneyRange+":"+from?S.covered:null;
+  if(!cov)loadCovered(from);
+  const covered=cov?cov.covered_cents||0:0,kept=cov?cov.kept_cents||0:0;
+  const net=Math.max(0,food+tax-refunds-covered+kept);
   const counts={};list.forEach(o=>(o.items||[]).forEach(i=>counts[i.name]=(counts[i.name]||0)+i.qty));
   const top=Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,5);
   const line=(k,v,cls)=>`<div class="kv ${cls||""}"><span>${k}</span><span>${v}</span></div>`;
@@ -797,6 +833,7 @@ function viewMoney(){
   <section><p class="money-label">Comes to you, before bank fees</p><p class="money-big">${money(net)}</p>
     <p class="money-sub">${list.length?`${list.length} finished order${list.length===1?"":"s"}, ${money(Math.round(paidTotal/list.length))} each on average`:"No finished orders in this time."}</p>
     ${line("Food",money(food))}${line("Tax collected",money(tax))}${line("Sent back to customers",(refunds?"−":"")+money(refunds))}
+    ${covered?line("Delivery you covered","−"+money(covered)):""}${kept?line("Delivery fees you kept",money(kept)):""}
     ${line("Comes to you",money(net),"kv-total")}
     <h2>For the delivery side</h2>${line("Delivery fees and tips",money(fees))}
     <p class="hint">Orders count once they are delivered or picked up. Money sent back counts from every order.</p></section>
@@ -808,6 +845,13 @@ function viewMoney(){
     <p class="hint">Customers already pay by card. Payouts to your bank are not connected yet, so there is no payout date.</p></section>`
   :`<section><p class="hint">Payouts and bank details are for the owner only.</p></section>`}
   </div></div>`;
+}
+let coveredBusy=false;
+function loadCovered(from){
+  const m=membership();if(coveredBusy||!m||!DL||!DL.covered)return;
+  coveredBusy=true;const key=S.moneyRange+":"+from;
+  DL.covered(m.restaurantId,new Date(from).toISOString()).then(r=>{S.covered=Object.assign({key},r||{});coveredBusy=false;if(S.screen==="app")render();})
+    .catch(()=>{S.covered={key,covered_cents:0,kept_cents:0};coveredBusy=false;});
 }
 function viewHistory(){
   const q=S.historySearch.trim().toLowerCase();
@@ -2116,6 +2160,11 @@ function bind(){
     const {hours,overnight}=readHours("set-");
     await CD.updateRestaurantContent({hours});
     S.notice=overnight?"Hours saved — closing time is after midnight.":"Hours saved.";
+  }));
+  on("saveOffersBtn",()=>guard(async()=>{
+    const m=membership();if(!DL||!m)throw new Error("Sign in again to save offers.");
+    await DL.saveSwitches(m.restaurantId,{delivery_offers:readOffers()});await CD.syncNow();
+    S.notice="Delivery offers saved.";
   }));
   on("saveOrderingBtn",()=>guard(async()=>{
     await CD.updateRestaurantContent(readOrdering("set-"));

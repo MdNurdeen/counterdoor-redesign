@@ -64,6 +64,8 @@
     driverChats: (restaurantUuid) => rpc("member_driver_chats", { p_restaurant_id: restaurantUuid }),
     driverSay: (orderUuid, text, id) => rpc("member_driver_message", { p_order_id: orderUuid, p_body: text, p_id: id }),
     driverSeen: (orderUuid) => rpc("member_driver_seen", { p_order_id: orderUuid }),
+    /* finished deliveries since a time: what the restaurant paid above the customer's fee, or kept */
+    covered: (restaurantUuid, fromIso) => rpc("member_delivery_covered", { p_restaurant_id: restaurantUuid, p_from: fromIso }),
     links: (slug) => settings(slug, "links"),
     findNearby: (slug) => settings(slug, "area"),
     connect: (slug, companyId) => settings(slug, "connect", { company_id: companyId }),

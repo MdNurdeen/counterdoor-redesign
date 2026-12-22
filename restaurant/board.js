@@ -109,7 +109,7 @@ function orderHtml(o){
   const tool=(id,ic,label,n,cls)=>`<button class="tool" id="${id}" type="button">${icon(ic)}<span>${label}</span>${n?`<b class="cnt ${cls||""}">${n}</b>`:""}</button>`;
   const rows=`${moneyRows(o)}
     ${o.refund?`<div class="kv"><span>${rs==="pending"?"Refund recorded, not sent yet":rs==="failed"?"Refund failed, not sent":"Sent back to the customer"}</span><span>${money(o.refund.amountCents)}</span></div>`:""}
-    ${dlvMoney(d)}`;
+    ${dlvMoney(d,o)}`;
   return `<div class="tic-top"><button class="tic-back" id="orderBack" type="button" aria-label="Back to the list">${icon("left")}</button>
       <div class="grow"><h1>${esc(o.customer||"Customer")}</h1><p class="s">${howText(o)} · ${esc(o.id)} · ${esc(stateText(o))}</p></div>${minBox(o,true)}</div>
     <div class="tic-body">
@@ -205,10 +205,14 @@ function refundSheet(o){
     catch(e){b.disabled=false;$("sheetError").innerHTML=`<div class="note note-err" role="alert">${esc(plain(e))}</div>`;}};
 }
 /* ---------- the delivery part of an order ---------- */
-function dlvMoney(d){
+function dlvMoney(d,o){
   if(!d||!d.price_cents||["cancelled","cannot_cover","not_routed"].includes(d.status))return"";
+  /* Noor, Dec 22: the customer pays the first company's price, less any offer of yours. What the company
+     charges above that, you cover; what it charges less, you keep. Same figures as "You owe" below. */
+  const gap=o&&o.feeCents!=null?(d.price_cents||0)-(o.feeCents||0):0;
   return `<div class="kv"><span>You owe ${esc(d.company||"the delivery company")}</span><span>${money((d.price_cents||0)+(d.tip_cents||0))}</span></div>
-    <p class="hint">Their delivery price ${money(d.price_cents)}${d.tip_cents?` plus the customer's ${money(d.tip_cents)} tip`:""}. You pay them directly. Nothing is taken automatically.</p>`;
+    ${gap?`<div class="kv"><span>${gap>0?"Delivery you covered":"Delivery fee you keep"}</span><span>${money(Math.abs(gap))}</span></div>`:""}
+    <p class="hint">Their delivery price ${money(d.price_cents)}${d.tip_cents?` plus the customer's ${money(d.tip_cents)} tip`:""}${gap?`. The customer paid ${money(o.feeCents)} for delivery`:""}. You pay them directly. Nothing is taken automatically.</p>`;
 }
 function drawDelivery(o,err){
   const el=dlv.el,d=dlvNow[o.uuid];if(!el||dlv.uuid!==o.uuid)return;
