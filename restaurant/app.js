@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.2.28";
+const VERSION="v3.2.29";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -459,7 +459,10 @@ function setupPins(){
   const row=(role,set)=>`<div class="field"><label for="pin-${role}">${ROLE_LABEL[role]} PIN
     ${set?`<span class="badge green">already set</span>`:""}</label>
     <input id="pin-${role}" type="password" inputmode="numeric" autocomplete="new-password" maxlength="6"
-      placeholder="${set?"Leave blank to keep":"6 digits"}">${fieldErr("pin-"+role)}</div>`;
+      placeholder="${set?"Leave blank to keep":"6 digits"}">${fieldErr("pin-"+role)}</div>
+    <div class="field"><label for="pin-${role}-again">${ROLE_LABEL[role]} PIN again</label>
+    <input id="pin-${role}-again" type="password" inputmode="numeric" autocomplete="new-password" maxlength="6"
+      placeholder="Type the same 6 digits">${fieldErr("pin-"+role+"-again")}</div>`;
   return `<h1>Staff access</h1>
   <p class="sub">Three different 6-digit PINs for the shared tablet. Staff see orders and stock; managers can refund; the owner sees everything.</p>
   <div class="card">
@@ -486,7 +489,7 @@ function setupLink(){
       <li><span class="ic done">${icon("tick")}</span><span><b>${esc(r.name||"Restaurant")}</b> identity and hours saved</span></li>
       <li><span class="ic ${items?"done":"todo"}">${items?icon("tick"):icon("warn")}</span><span>${items} menu item${items===1?"":"s"} with prices</span></li>
       <li><span class="ic ${pinsReady()?"done":"todo"}">${pinsReady()?icon("tick"):icon("warn")}</span><span>Staff, Manager and Owner PINs</span></li>
-      <li><span class="ic todo">${icon("warn")}</span><span><b>Bank and payouts</b> — add it later in Settings, under Payments. Paid orders stay off until then.</span></li>
+      <li><span class="ic todo">${icon("warn")}</span><span><b>Bank and payouts</b> — add it later in Settings, under Payments. Customers already pay by card at checkout; payouts to your bank start once this is connected.</span></li>
     </ul>
   </div>
   ${setupNav("Finish setup and enter app")}`;
@@ -680,11 +683,13 @@ function settingsBody(page){
   if(page==="pins"){const roles=S.role==="owner"?["staff","manager","owner"]:["staff"];
     return `<h2>${S.role==="owner"?"PINs":"Staff PIN"}</h2><p class="sub">Leave a box blank to keep that PIN. PINs are never shown.</p>
     ${roles.map(role=>`<div class="field"><label for="set-pin-${role}">New ${ROLE_LABEL[role].toLowerCase()} PIN</label>
-      <input id="set-pin-${role}" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="6 digits">${fieldErr("set-pin-"+role)}</div>`).join("")}
+      <input id="set-pin-${role}" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="6 digits">${fieldErr("set-pin-"+role)}</div>
+      <div class="field"><label for="set-pin-${role}-again">${ROLE_LABEL[role]} PIN again</label>
+      <input id="set-pin-${role}-again" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="Type the same 6 digits">${fieldErr("set-pin-"+role+"-again")}</div>`).join("")}
     <div class="savebar"><button class="btn btn-p btn-block" id="savePinsBtn" type="button">Save PIN changes</button></div>`;}
   if(page==="payments")return `<h2>Payments</h2>
     <div class="kv"><span>Bank and payouts</span><span class="badge amber">Not connected</span></div>
-    <p>Bank setup happens with the payment provider, never by typing bank details into CounterDoor. Paid orders stay off until payouts are connected.</p>
+    <p>Customers pay by card at checkout. Payouts to your bank are not connected yet, so no payout date is set. Bank setup happens with the payment provider, never by typing bank details into CounterDoor.</p>
     <button class="btn btn-s btn-block" id="bankBtn" type="button">Connect bank and payouts</button>
     <div id="bankExplain" hidden><div class="note note-info">This connection is not switched on yet. When it opens, it will start here and finish with the payment provider.</div></div>`;
   if(page==="connections")return `<h2>Connections</h2>
@@ -891,7 +896,7 @@ function viewMoney(){
     `<button class="tab ${S.moneyRange===id?"on":""}" data-money-range="${id}" type="button" aria-pressed="${S.moneyRange===id}">${label}</button>`).join("")}</div>
   <div class="money">
   <section><p class="money-label">Food sold</p><p class="money-big">${money(food)}</p>
-    <p class="money-sub">${list.length?`${list.length} finished order${list.length===1?"":"s"}, ${money(paidTotal/list.length)} on average`:"No finished orders in this time."}</p>
+    <p class="money-sub">${list.length?`${list.length} finished order${list.length===1?"":"s"} · food ${money(Math.round(food/list.length))} per order · customers paid ${money(Math.round(paidTotal/list.length))} per order with delivery, tax and tip`:"No finished orders in this time."}</p>
     ${line("Food",money(food))}${line("Tax collected",money(tax))}${line("Refunds on all orders","−"+money(refunds))}
     ${line("Food and tax after refunds",money(net),"kv-total")}
     <p class="hint">Food and tax count orders that were delivered or collected.</p></section>
@@ -902,7 +907,7 @@ function viewMoney(){
     ${line("Bank and payouts",`<span class="badge amber">Not connected</span>`)}
     ${line("Delivery fees and tips, for the delivery side",money(fees))}
     ${line("Expected for you, before bank fees",money(net))}
-    <p class="hint">Paid orders stay off until payouts are connected in Settings, and no payout date is promised before that.</p></section>`
+    <p class="hint">Customers pay by card at checkout. Payouts to your bank are not connected yet (Settings, Payments), so no payout date is set.</p></section>`
   :`<section><p class="hint">Payouts and bank details are for the owner only.</p></section>`}
   </div></div>`;
 }
@@ -1386,7 +1391,13 @@ function bindAddressPicker(){
           +"&limit=6&lang=en&bbox=-141,42,-52,72";
         const res=await fetch(url);if(!res.ok)throw new Error("search");
         const data=await res.json();
-        const feats=(data.features||[]).filter(f=>f.geometry&&f.geometry.coordinates);
+        /* One row per address: Photon returns the building and the address separately (Muse #9). */
+        const seenLbl=new Set();
+        const feats=(data.features||[]).filter(f=>f.geometry&&f.geometry.coordinates).filter(f=>{
+          const p=f.properties||{};
+          const k=[p.housenumber&&p.street?p.housenumber+" "+p.street:p.name,p.city||p.town||p.village,p.state,p.postcode]
+            .filter(Boolean).join(", ").toLowerCase();
+          if(seenLbl.has(k))return false;seenLbl.add(k);return true;});
         if(!feats.length){box.hidden=true;return;}
         box.innerHTML=feats.map((f,i)=>{
           const p=f.properties||{};
@@ -1422,17 +1433,21 @@ const OPT_PRESETS={
     {name:"Mild",price_cents:0},{name:"Medium",price_cents:0},{name:"Hot",price_cents:0}]},
   size:{name:"Size",required:true,max_picks:1,choices:[
     {name:"Small",price_cents:0},{name:"Medium",price_cents:200},{name:"Large",price_cents:400}]},
+  /* Pop, juice, lassi: the customer picks the flavour (Muse #10). Edit the names to match the fridge. */
+  flavour:{name:"Flavour",required:true,max_picks:1,choices:[
+    {name:"Coke",price_cents:0},{name:"Diet Coke",price_cents:0},{name:"Sprite",price_cents:0},{name:"Ginger ale",price_cents:0}]},
   drink:{name:"Drink size",required:true,max_picks:1,choices:[
     {name:"Regular",price_cents:0},{name:"Large",price_cents:100}]},
   extras:{name:"Extras",required:false,max_picks:99,choices:[
     {name:"Extra cheese",price_cents:150},{name:"Extra sauce",price_cents:75}]}};
 function optEditorHtml(){
   return `<div class="opts"><h3>Choices for this dish</h3>
-  <p class="hint">Spice, sizes, extras. The customer picks on the ordering page.</p>
+  <p class="hint">Spice, sizes, flavours, extras. The customer picks on the ordering page.</p>
   <div class="chips">
     <button class="chip" data-preset="spice" type="button">Spice level</button>
     <button class="chip" data-preset="size" type="button">Sizes</button>
     <button class="chip" data-preset="drink" type="button">Drink sizes</button>
+    <button class="chip" data-preset="flavour" type="button">Flavours</button>
     <button class="chip" data-preset="extras" type="button">Extras</button>
     <button class="chip" id="optAddGroup" type="button">New group</button></div>
   <div id="optGroups">${optDraft.map((g,gi)=>`
@@ -1795,7 +1810,7 @@ function deliveryBoxHtml(o,d,err){
     ${d.no_driver?`<div class="note note-amber">No driver has taken it yet.</div>${d.company_phone?`<a class="btn btn-s btn-block" href="tel:${esc(String(d.company_phone).replace(/[^+0-9]/g,""))}">Call ${esc(d.company)}</a>`:""}`:""}
     ${bad&&d.problem?`<p class="hint">${esc(String(d.problem).charAt(0).toUpperCase()+String(d.problem).slice(1))}.</p>`:""}
     ${p?`<div class="kv"><span>Proof</span><span>${p.kind==="door"?"Left at the door":"Handed to the customer"}</span></div>${p.note?`<p class="ticket-note">“${esc(p.note)}”</p>`:""}${p.photo_url&&/^https:\/\//.test(p.photo_url)?`<a class="btn btn-s btn-block" href="${esc(p.photo_url)}" target="_blank" rel="noopener">See the proof photo</a>`:""}`:""}
-    ${d.price_cents&&!bad?`<div class="kv"><span>You owe the company</span><span>${money((d.price_cents||0)+(d.tip_cents||0))}${d.tip_cents?` <small>includes ${money(d.tip_cents)} tip</small>`:""}</span></div>`:""}
+    ${d.price_cents&&!bad?`<div class="kv"><span>Due to ${esc(d.company||"the delivery company")}</span><span>${money((d.price_cents||0)+(d.tip_cents||0))}</span></div><p class="hint">Their delivery price ${money(d.price_cents||0)}${d.tip_cents?` plus the customer's ${money(d.tip_cents)} tip`:""}. You pay them directly; nothing is taken automatically.</p>`:""}
     ${d.can_send?`<button class="btn btn-p btn-block" id="dlvSend" type="button">${bad?"Send to delivery again":"Send to delivery"}</button>`
       :st==="not_sent"&&d.why_not&&!/pickup/i.test(d.why_not)?`<p class="hint">${esc(d.why_not)}</p>`:""}
     <div id="dlvErr"></div></section>`;
@@ -1956,6 +1971,9 @@ async function setupNext(){
       if(!pins[role]&&!set[role])fieldFail("pin-"+role,"Create the "+ROLE_LABEL[role]+" PIN (6 digits).");
       if(pins[role]&&trivialPin(pins[role]))
         fieldFail("pin-"+role,ROLE_LABEL[role]+" PIN must be 6 digits, not repeated or a simple sequence.");
+      /* Typed twice, so a slip does not lock the owner out (Muse #18). */
+      if(pins[role]&&$("pin-"+role+"-again")&&$("pin-"+role+"-again").value.trim()!==pins[role])
+        fieldFail("pin-"+role+"-again","The two "+ROLE_LABEL[role]+" PINs do not match. Type it again.");
     }
     const entered=Object.entries(pins).filter(([,v])=>v);
     if(new Set(entered.map(([,v])=>v)).size!==entered.length)
@@ -2201,6 +2219,9 @@ function bind(){
       if(!entered.length)throw new Error("Type a new PIN first, or leave every box blank to keep the current PINs.");
       for(const [role,pin] of entered)
         if(trivialPin(pin))fieldFail("set-pin-"+role,ROLE_LABEL[role]+" PIN must be 6 digits, not repeated or a simple sequence.");
+      for(const [role,pin] of entered)
+        if(($("set-pin-"+role+"-again")||{}).value!==undefined&&$("set-pin-"+role+"-again").value.trim()!==pin)
+          fieldFail("set-pin-"+role+"-again","The two "+ROLE_LABEL[role]+" PINs do not match. Type it again.");
       if(new Set(entered.map(([,v])=>v)).size!==entered.length)
         fieldFail("set-pin-"+entered[entered.length-1][0],"Staff, Manager and Owner PINs must all be different.");
       for(const [role,pin] of entered)await CD.setPin(role,pin);

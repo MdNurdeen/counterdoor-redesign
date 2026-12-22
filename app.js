@@ -374,17 +374,37 @@ function buildScheduleOptions() {
     if (!groups.has(label)) groups.set(label, []);
     groups.get(label).push(slot);
   }
-  input.innerHTML = [...groups.entries()].map(([label, daySlots]) =>
-    `<optgroup label="${esc(label[0].toUpperCase() + label.slice(1))}">` +
-    daySlots.map((slot) =>
-      `<option value="${fmtLocalInput(slot)}">${esc(timeLabel(slot))}</option>`).join("") +
-    `</optgroup>`).join("");
+  /* Day and time are two fields (Muse #8): one long list showed only the time once picked. */
+  scheduleGroups = [...groups.entries()];
+  const dayEl = $("scheduleDay");
   const values = slots.map(fmtLocalInput);
-  if (scheduleTouched && values.includes(previous)) input.value = previous;
-  else input.value = values[0] || ""; /* preselect the earliest slot the hint names */
+  const keep = scheduleTouched && values.includes(previous) ? previous : (values[0] || "");
+  const dayIdx = Math.max(0, scheduleGroups.findIndex(([, ds]) => ds.some((x) => fmtLocalInput(x) === keep)));
+  if (dayEl) dayEl.innerHTML = scheduleGroups.map(([label], i) =>
+    `<option value="${i}">${esc(label[0].toUpperCase() + label.slice(1))}</option>`).join("");
+  if (dayEl) dayEl.value = String(dayIdx);
+  fillScheduleTimes(dayIdx, keep);
   /* A slot we picked for the customer is never shown as a mistake. */
   if (!scheduleTouched && input.value) setFieldError(input, $("scheduleError"), "");
 }
+let scheduleGroups = [];
+function fillScheduleTimes(dayIdx, want) {
+  const input = $("scheduleInput"), g = scheduleGroups[dayIdx];
+  if (!input) return;
+  const daySlots = g ? g[1] : [];
+  input.innerHTML = daySlots.map((slot) =>
+    `<option value="${fmtLocalInput(slot)}">${esc(timeLabel(slot))}</option>`).join("");
+  const vals = daySlots.map(fmtLocalInput);
+  input.value = vals.includes(want) ? want : (vals[0] || "");
+}
+$("scheduleDay") && $("scheduleDay").addEventListener("change", (e) => {
+  /* Same time on the new day when it is open then, else that day's first time. */
+  const cur = $("scheduleInput").value, hhmm = cur ? cur.slice(11, 16) : "";
+  const g = scheduleGroups[Number(e.target.value)];
+  const same = g && g[1].map(fmtLocalInput).find((v) => v.slice(11, 16) === hhmm);
+  fillScheduleTimes(Number(e.target.value), same || "");
+  $("scheduleInput").dispatchEvent(new Event("change", { bubbles: true }));
+});
 function scheduleDate() {
   const v = $("scheduleInput") && $("scheduleInput").value;
   const d = v ? new Date(v) : null;
@@ -1332,8 +1352,7 @@ function updatePlaceOrderButton() {
     : !moneyReady && t.count > 0 ? (moneyConfigStuck() ? "Prices not loading \u2014 try again" : "Updating prices\u2026")
     : belowMin ? `Add ${money(RESTAURANT.minimumDeliveryCents - t.subtotal)} more for delivery`
     : `Pay ${window.__totalDisplay || money(t.total)}`;
-  const sticky = $("stickyPlaceButton");
-  if (sticky) { sticky.textContent = btn.textContent; sticky.classList.toggle("is-blocked", btn.classList.contains("is-blocked")); }
+  syncStickyButton();
   if (!$("placeOrderNote").dataset.error)
     setPlaceNote(pendingPaymentOrderId
       ? "Your order is created and waiting for payment. Pay above to send it to the kitchen."
@@ -2502,7 +2521,19 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault(); first.focus();
   }
 });
-$("stickyPlaceButton").addEventListener("click", () => $("placeOrderButton").click());
+/* The total stays on screen in every checkout step (Muse #7). Before payment the bar's button moves
+   to the next step, the same as that step's own Next button. */
+function checkoutStepNow() { return Number(document.body.dataset.checkoutStep || 0); }
+function syncStickyButton() {
+  const s = $("stickyPlaceButton"), btn = $("placeOrderButton"); if (!s || !btn) return;
+  const step = checkoutStepNow(), next = step < 2 && document.querySelector(`.card-continue[data-panel="${step}"]`);
+  if (next) { s.textContent = next.textContent; s.classList.remove("is-blocked"); }
+  else { s.textContent = btn.textContent; s.classList.toggle("is-blocked", btn.classList.contains("is-blocked")); }
+}
+$("stickyPlaceButton").addEventListener("click", () => {
+  const step = checkoutStepNow(), next = step < 2 && document.querySelector(`.card-continue[data-panel="${step}"]`);
+  (next || $("placeOrderButton")).click();
+});
 if ($("editCartButton")) $("editCartButton").addEventListener("click", openCart);
 /* ---------- Stripe payment (Payment Element, deferred intent) ----------
    The Payment Element mounts visibly in Review-and-pay BEFORE the
@@ -3285,6 +3316,7 @@ $("backToMenuButton").addEventListener("click", () => { menuScrollY = 0; showVie
           :(j>current?`Finish ${names[firstIncomplete()]} first`:"");
     });
     document.body.dataset.checkoutStep=String(current);
+    if(typeof syncStickyButton==="function") syncStickyButton();
   }
   function open(i,opts){
     opts=opts||{};
