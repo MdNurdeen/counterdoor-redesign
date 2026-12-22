@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.2.16";
+const VERSION="v3.2.17";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -14,6 +14,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=c=>"$"+(Math.max(0,Math.round(c||0))/100).toFixed(2);
 const ICONS={
+  bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0"/>',
   orders:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>',
   menu:'<path d="M5 3v7a3 3 0 0 0 6 0V3M8 3v18M19 21V3c-3 1-4 4-4 8h4"/>',
   money:'<path d="M3 6h18v12H3zM3 10a4 4 0 0 0 4-4M21 14a4 4 0 0 0-4 4"/><circle cx="12" cy="12" r="2.5"/>',
@@ -960,7 +961,22 @@ const saveSet=(k,set)=>{try{localStorage.setItem(k,JSON.stringify([...set].slice
 const seenOrders=loadSet(seenKey),startAlerted=loadSet(startKey);
 function armAudio(){try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
   if(audioCtx.state==="suspended")audioCtx.resume();}catch(e){}}
-["pointerdown","keydown"].forEach(ev=>document.addEventListener(ev,armAudio,{passive:true}));
+["pointerdown","keydown"].forEach(ev=>document.addEventListener(ev,()=>{armAudio();setTimeout(soundGate,60);},{passive:true}));
+/* Phones only allow sound after a tap, and mute it again when the app goes to the
+   background. Without a tap, a new order would arrive silently, so a clear bar asks
+   for one whenever sound is blocked and staff are on the orders screen. */
+function soundGate(){
+  let bar=document.getElementById("soundGate");
+  const blocked=S.role&&S.screen==="app"&&!soundPrefs().muted&&(!audioCtx||audioCtx.state!=="running");
+  if(!blocked){if(bar)bar.remove();return;}
+  if(bar)return;
+  bar=document.createElement("button");bar.id="soundGate";bar.type="button";bar.className="sound-gate";
+  bar.innerHTML=icon("bell")+"<span>Tap here to turn on the new-order sound</span>";
+  bar.onclick=()=>{armAudio();setTimeout(()=>{soundGate();if(audioCtx&&audioCtx.state==="running")toast("Order sound is on.");},120);};
+  document.body.appendChild(bar);
+}
+setInterval(soundGate,2000);
+document.addEventListener("visibilitychange",()=>setTimeout(soundGate,300));
 function beep(force){const sp=soundPrefs();if(sp.muted&&!force)return;
   if(!audioCtx)return;try{const t=audioCtx.currentTime;
   [880,1174].forEach((f,i)=>{const o=audioCtx.createOscillator(),g=audioCtx.createGain();

@@ -38,7 +38,8 @@ function fmtHourLabel(hm) {
 }
 function hoursForDate(date) {
   const keys = ["sun","mon","tue","wed","thu","fri","sat"];
-  const iso = date.toISOString().slice(0,10);
+  /* The date as the restaurant sees it (not UTC: after 8 p.m. in Halifax, UTC is already tomorrow). */
+  const iso = date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
   const holiday = (RESTAURANT.holidayOverrides || []).find((h) => h && h.date === iso);
   if (holiday) return holiday.closed ? null : holiday;
   return RESTAURANT.hoursByDay[keys[date.getDay()]] || null;
@@ -279,6 +280,9 @@ function asapProblem(now) {
   const oc = openCloseHours(now); if (!oc) return closedStatusText(now);
   if (oc.always) return "";
   const close = new Date(now); close.setHours(Math.floor(oc.close), Math.round((oc.close % 1) * 60), 0, 0);
+  /* Closing at or after midnight (12 a.m., 1 a.m.) means tonight, not this morning. */
+  const h = now.getHours() + now.getMinutes() / 60;
+  if (oc.close <= oc.open && h >= oc.open) close.setDate(close.getDate() + 1);
   if (now.getTime() + promise * 60000 > close.getTime())
     return `Too late for as-soon-as-possible tonight \u2014 we close at ${oc.closeLabel} and ${state.fulfilment} takes about ${promise} minutes. Schedule for tomorrow instead.`;
   return "";
