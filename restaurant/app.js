@@ -511,6 +511,7 @@ function viewLock(){
     <p class="door-name">${esc(r?r.name:"")}</p></div>
   <main class="door-main"><div class="narrow">
   <h1>Who is working?</h1>
+  ${status().email?`<p class="hint">Signed in as ${esc(status().email)}</p>`:""}
   <div class="tabs">${tabs}</div>
   ${CD.roleAllowed("owner")?"":`<p class="hint">This device is signed in as ${esc(status().memberRole||"staff")}, so higher logins are locked here.</p>`}
   ${offlineBanner()}${errNote()}${okNote()}
