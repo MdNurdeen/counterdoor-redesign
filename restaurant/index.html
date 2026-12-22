@@ -3,27 +3,29 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#f3f3f0">
+<meta name="theme-color" content="#ffffff">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https://rdvoqnplljmwikmqquuw.supabase.co https://photon.komoot.io; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https://rdvoqnplljmwikmqquuw.supabase.co https://photon.komoot.io https://tiles.openfreemap.org; worker-src 'self' blob:; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>CounterDoor restaurant app</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="favicon.ico" sizes="32x32">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<script src="look.js?v=3.3.0"></script>
+<script src="look.js?v=3.4.0"></script>
 <link rel="preload" href="../fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="app.css?v=3.3.0">
+<link rel="stylesheet" href="app.css?v=3.4.0">
 </head>
 <body>
 <div id="root"></div>
+<div id="order" role="region" aria-label="Open order"></div>
 <div id="sheet"></div>
 <div id="alertRoot"></div>
 <div id="printRoot"></div>
 <div class="toast" id="toast" role="status"></div>
-<script src="counterdoor-engine.js?v=3.3.0"></script>
-<script src="delivery.js?v=3.3.0"></script>
-<script src="change.js?v=3.3.0"></script>
-<script src="app.js?v=3.3.0"></script>
+<script src="counterdoor-engine.js?v=3.4.0"></script>
+<script src="delivery.js?v=3.4.0"></script>
+<script src="change.js?v=3.4.0"></script>
+<script src="board.js?v=3.4.0"></script>
+<script src="app.js?v=3.4.0"></script>
 </body>
 </html>

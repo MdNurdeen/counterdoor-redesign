@@ -145,11 +145,11 @@ function askedBox(o){
 }
 function wireAsked(o){
   const run=(id,call,done)=>{const b=$(id);if(b)b.onclick=async()=>{
-    document.querySelectorAll("#sheet button").forEach(x=>x.disabled=true);
+    document.querySelectorAll("#order .asked button").forEach(x=>x.disabled=true);
     try{const r=await call();const f=r.order;seenOrders.add(alertKey(f));saveSet(seenKey,seenOrders);
       closeSheet();render();toast(done+(r.refundSent?"":" The refund is recorded and is sent by itself in a few minutes."));
       if(unaccepted(f))orderAct("accept",f.id);}
-    catch(e){document.querySelectorAll("#sheet button").forEach(x=>x.disabled=false);$("askedError").innerHTML=`<div class="note note-err" role="alert">${esc(plain(e))}</div>`;}};};
+    catch(e){document.querySelectorAll("#order .asked button").forEach(x=>x.disabled=false);$("askedError").innerHTML=`<div class="note note-err" role="alert">${esc(plain(e))}</div>`;}};};
   run("askedYes",()=>CD.changeOrder(o.id,null,"agreed",o.change.next.total),"The order is changed.");
   run("askedBack",()=>CD.withdrawChange(o.id),"The question was taken back.");
 }
