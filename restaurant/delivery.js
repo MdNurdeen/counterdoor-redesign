@@ -66,6 +66,6 @@
     setRanks: (slug, companyIds) => settings(slug, "rank", { company_ids: companyIds }),
     disconnect: (slug, companyId) => settings(slug, "disconnect", { company_id: companyId }),
     /* name, address or phone changed: send them (and the new map point) to every company */
-    sync: (slug) => settings(slug, "sync"),
+    sync: (slug, usePickedPoint) => settings(slug, "sync", { use_saved_point: !!usePickedPoint }),
   };
 })(window);

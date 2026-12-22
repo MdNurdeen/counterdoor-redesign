@@ -2375,7 +2375,8 @@ function pickSuggestion(i) {
   $("addressStatus").textContent = p.city ? `${p.city}${p.postcode ? " · " + p.postcode : ""}` : "";
   const coords = f.geometry && f.geometry.coordinates;
   if (coords && coords.length === 2)
-    setDeliveryDistance(distanceKm(RESTAURANT.lat, RESTAURANT.lon, coords[1], coords[0]), false);
+    { state.deliveryPoint = { lat: coords[1], lng: coords[0] };
+      setDeliveryDistance(distanceKm(RESTAURANT.lat, RESTAURANT.lon, coords[1], coords[0]), false); }
   else estimateFromPostal();
   /* Picking a suggestion revalidates immediately: a stale
      outside-area error never survives a valid pick (audit B5). */
@@ -2416,6 +2417,7 @@ async function fetchSuggestions(q) {
   }
 }
 $("addressInput").addEventListener("input", (e) => {
+  state.deliveryPoint = null; // typing changes the address: the picked point no longer applies
   if (state.deliveryDistanceKm != null && !state.deliveryDistanceEstimated) setDeliveryDistance(null, false);
   const q = e.target.value.trim();
   clearTimeout(addressTimer);
@@ -2540,6 +2542,23 @@ window.__cdShowUnknownRestaurant = () => { unknownRestaurant = true; if (!conten
   showMissingRestaurant("We can't find this restaurant", "Check the link with the restaurant. It may have changed its ordering link."); };
 const pageFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
+  /* Quote = charge (Muse/Noor, Dec 22: $5 delivery quoted, $15 charged). The engine sends only the
+     address text, so the server fell back to its postal-code table. Add the point the customer picked
+     (the server then prices that exact distance, the same way this page did) and the total this page
+     showed (the server refuses the order, uncharged, if its own total is different). */
+  try {
+    if (init && typeof init.body === "string" && /\/rpc\/place_order(\?|$)/.test(String((input && input.url) || input))) {
+      const b = JSON.parse(init.body);
+      if (b && b.p && b.p.slug) {
+        const t = cartTotals();
+        if (b.p.fulfilment === "delivery" && state.deliveryPoint && !state.deliveryDistanceEstimated) {
+          b.p.lat = state.deliveryPoint.lat; b.p.lng = state.deliveryPoint.lng;
+        }
+        b.p.quoted_total_cents = t.subtotal + t.deliveryFee + t.tax + (Number(b.p.tip_cents) || 0);
+        init = Object.assign({}, init, { body: JSON.stringify(b) });
+      }
+    }
+  } catch (e) { /* the order still goes; the server's own checks stand */ }
   const res = await pageFetch(input, init);
   try {
     /* Read the reason before handing the response back, so the first error shown is the real

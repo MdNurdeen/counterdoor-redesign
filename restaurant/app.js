@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.2.26";
+const VERSION="v3.2.27";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -1937,7 +1937,7 @@ async function setupNext(){
     /* Delivery companies keep their own copy of the restaurant's address: send the change to them. */
     const mem=membership()||{};
     if(DL&&DL.sync&&mem.slug)
-      DL.sync(mem.slug).then(d=>{if(d&&d.updated)toast(`New details sent to ${d.updated} delivery ${d.updated===1?"company":"companies"}.`);})
+      DL.sync(mem.slug,!!(pickedAddress&&pickedAddress.text===address)).then(d=>{if(d&&d.updated)toast(`New details sent to ${d.updated} delivery ${d.updated===1?"company":"companies"}.`);})
         .catch(e=>toast("Saved here, but delivery companies did not get the new address: "+(e.message||"try again")));
   }else if(step===3){
     const {hours,overnight}=readHours("");
