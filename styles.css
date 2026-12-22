@@ -441,3 +441,7 @@ body.keyboard-open .checkout-sticky-bar { display: none; }
   #trackingView, #trackingMeta, #trackingRecap, #trackingRecap * { visibility: visible; color: #000; }
   .track-head { background: none; }
 }
+
+/* Phones: no sideways drift. 16px text boxes stop iPhone zoom-on-tap; the page itself never scrolls sideways. */
+html, body { overflow-x: clip; overscroll-behavior-x: none; }
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea { font-size: max(16px, 1rem); }
