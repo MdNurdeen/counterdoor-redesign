@@ -64,7 +64,10 @@
   function drawAssigned() {
     const el = $("driverAssigned"), x = order();
     const live = !!(x && chat && chat.on && chat.driver && chat.open && !["delivered", "cancelled", "rejected"].includes(x.o.status));
-    el.hidden = !live;
+    /* Nobody has accepted yet: say that, and never name a driver. */
+    const finding = !!(x && chat && chat.on && !chat.driver && ["new", "offering"].includes(chat.status) && ["preparing", "ready"].includes(x.o.status));
+    el.hidden = !live && !finding;
+    if (finding) { if (el.textContent !== "Finding a driver for your order.") el.textContent = "Finding a driver for your order."; return; }
     if (!live) return;
     const line = (STAGE[chat.status] || "is taking your order");
     el.innerHTML = `<span><b>${esc(chat.driver)}</b>, your driver, ${esc(line)}.</span>`;

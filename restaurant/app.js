@@ -1537,7 +1537,7 @@ function printReceipt(o){
    Settings: switch delivery companies on, automatic or manual sending, and
    the restaurant's ranked companies. Orders: the live delivery status. */
 const DL=window.CounterDoorDelivery||null;
-const DLV_STATUS={new:"Finding a driver",offering:"Offered to a driver",assigned:"Driver is coming to you",
+const DLV_STATUS={new:"Finding a driver",offering:"Finding a driver",assigned:"Driver is coming to you",
   at_restaurant:"Driver is here",picked_up:"On the way to the customer",delivered:"Delivered",
   cancelled:"Delivery cancelled",cannot_cover:"No delivery company could take it",not_routed:"No delivery company took it",
   sending:"Sending to the delivery company",not_sent:"Not sent to a delivery company yet"};
