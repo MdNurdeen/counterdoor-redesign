@@ -2009,7 +2009,17 @@ function renderTrackingRecap(o) {
   if (!recap || !o) return;
   /* Items + total always on tracking, payment link included (B3). */
   recap.hidden = false;
-  recap.innerHTML = "<h2>What you ordered</h2>" +
+  /* Where it goes and when (Muse, Dec 22: the confirmation had neither). The time is the kitchen's
+     own ready time, shown only once the restaurant has accepted; no guessed delivery time. */
+  const addr = typeof o.address === "string" ? o.address : (o.address && o.address.text) || "";
+  const ready = o.promisedReadyAt ? new Date(o.promisedReadyAt) : null;
+  const open = !["cancelled", "rejected", "expired", "delivered", "noshow"].includes(o.status);
+  const whenTxt = !open ? "" : ready && !isNaN(ready)
+    ? (o.fulfilment === "delivery" ? `Food ready about ${timeLabel(ready)}, then a driver brings it.` : `Ready for pickup about ${timeLabel(ready)}.`)
+    : "The time shows here once the restaurant accepts your order.";
+  const head = (o.fulfilment === "delivery" && addr ? `<div class="total-row"><span>Delivering to</span><span>${esc(addr)}</span></div>` : "") +
+    (whenTxt ? `<p class="recap-when">${esc(whenTxt)}</p>` : "");
+  recap.innerHTML = head + "<h2>What you ordered</h2>" +
     (o.items || []).map((l) =>
       `<div class="total-row"><span>${l.qty} &times; ${esc(l.name)}${l.opt ? " (" + esc(l.opt) + ")" : ""}</span><span>${money(l.priceCents * l.qty)}</span></div>`).join("") +
     (o.feeCents ? `<div class="total-row"><span>Delivery fee</span><span>${money(o.feeCents)}</span></div>` : "") +
