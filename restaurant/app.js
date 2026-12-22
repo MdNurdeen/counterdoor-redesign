@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.4.2";
+const VERSION="v3.4.3";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -863,8 +863,31 @@ const seenKey="cd-v2-seen-orders",startKey="cd-v2-start-alerted";
 const loadSet=k=>{try{return new Set(JSON.parse(localStorage.getItem(k)||"[]"));}catch(e){return new Set();}};
 const saveSet=(k,set)=>{try{localStorage.setItem(k,JSON.stringify([...set].slice(-200)));}catch(e){}};
 const seenOrders=loadSet(seenKey),startAlerted=loadSet(startKey);
-function armAudio(){try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
-  if(audioCtx.state==="suspended")audioCtx.resume();}catch(e){}}
+/* iPhone (Noor, Dec 22: an order came in with no sound): web sound there is cut by the silent
+   switch, and after the app has been in the background it stays off until a tap. So sound plays
+   as "playback", and a recorded copy of the chime, unlocked by the first tap, can ring later
+   without a tap. */
+let ringEl=null,ringElReady=false;
+function makeRingClip(){
+  if(ringEl||!window.OfflineAudioContext)return;
+  try{const rate=44100,len=Math.ceil(rate*2.1),off=new OfflineAudioContext(1,len,rate);
+    ringInto(off,off.destination,.02,1);
+    off.startRendering().then(buf=>{const d=buf.getChannelData(0),n=d.length,v=new DataView(new ArrayBuffer(44+n*2));
+      const w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i));};
+      w(0,"RIFF");v.setUint32(4,36+n*2,true);w(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+      v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,"data");v.setUint32(40,n*2,true);
+      for(let i=0;i<n;i++){const x=Math.max(-1,Math.min(1,d[i]));v.setInt16(44+i*2,x<0?x*32768:x*32767,true);}
+      ringEl=new Audio(URL.createObjectURL(new Blob([v],{type:"audio/wav"})));ringEl.preload="auto";}).catch(()=>{});
+  }catch(e){}}
+function unlockRingClip(){
+  if(!ringEl||ringElReady)return;
+  try{ringEl.muted=true;const p=ringEl.play();
+    const done=()=>{try{ringEl.pause();ringEl.currentTime=0;ringEl.muted=false;ringElReady=true;}catch(e){}};
+    if(p&&p.then)p.then(done).catch(()=>{ringEl.muted=false;});else done();}catch(e){}}
+function armAudio(){try{if(navigator.audioSession&&navigator.audioSession.type!=="playback")navigator.audioSession.type="playback";}catch(e){}
+  try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+  if(audioCtx.state!=="running")audioCtx.resume();}catch(e){}
+  makeRingClip();unlockRingClip();}
 ["pointerdown","touchend","keydown"].forEach(ev=>document.addEventListener(ev,armAudio,{passive:true}));
 /* Phones only allow sound after a tap, and mute it again when the app goes to the
    background. Without a tap, a new order would arrive silently, so a clear bar asks
@@ -896,13 +919,17 @@ function ringInto(ctx,out,t,volume){
     o.connect(g);g.connect(drive);o.start(at);o.stop(at+len+.01);});
   [0,.95].forEach(set=>{chime(988,t+set,.15);chime(1319,t+set+.17,.15);chime(1760,t+set+.34,.46);});
 }
-function hushRing(){if(!ringOut)return;try{ringOut.gain.setTargetAtTime(0,audioCtx.currentTime,.01);}catch(e){}ringOut=null;
+function hushRing(){try{if(ringEl&&!ringEl.paused)ringEl.pause();}catch(e){}if(!ringOut)return;try{ringOut.gain.setTargetAtTime(0,audioCtx.currentTime,.01);}catch(e){}ringOut=null;
   try{if(navigator.vibrate)navigator.vibrate(0);}catch(e){}}
 function ring(force){const sp=soundPrefs();if(sp.muted&&!force)return;
   hushRing();
   try{if(navigator.vibrate)navigator.vibrate([400,150,400]);}catch(e){}
+  if(audioCtx&&audioCtx.state!=="running"){try{audioCtx.resume();}catch(e){}}
+  /* Web sound still off (iPhone after the background): ring the unlocked recorded copy instead. */
+  if((!audioCtx||audioCtx.state!=="running")&&ringEl&&ringElReady){
+    try{ringEl.volume=Math.min(1,sp.volume||1);ringEl.currentTime=0;ringEl.play().catch(()=>{});}catch(e){}return;}
   if(!audioCtx)return;
-  try{if(audioCtx.state==="suspended")audioCtx.resume();
+  try{
     ringOut=audioCtx.createGain();ringOut.connect(audioCtx.destination);
     ringInto(audioCtx,ringOut,audioCtx.currentTime+.02,sp.volume||1);}catch(e){}}
 function isSched(o){return !!(o.scheduledFor&&new Date(o.scheduledFor).getTime()>Date.now()-60000
