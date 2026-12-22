@@ -82,8 +82,10 @@ function applyShelf(shelf) {
     timezone: r.timezone || "America/Halifax",
     hoursByDay: c.hours || {}, holidayOverrides: c.holiday_overrides || [],
     lunch: sh.lunch || { days: [], until_hour: 0 },
-    lat: sh.lat != null ? Number(sh.lat) : null,
-    lon: sh.lon != null ? Number(sh.lon) : null,
+    /* shelf.location is what Restaurant details saves; shelf.lat/lon is the older copy that
+       went stale when the restaurant moved (16.3 km instead of 2 km, Dec 22). */
+    lat: sh.location && sh.location.lat != null ? Number(sh.location.lat) : sh.lat != null ? Number(sh.lat) : null,
+    lon: sh.location && sh.location.lng != null ? Number(sh.location.lng) : sh.lon != null ? Number(sh.lon) : null,
     minimumDeliveryCents: c.minimum_order_cents || 0,
     taxRate: (c.tax_rate_bp || 0) / 10000,
     scheduleMaxDays: Number(sh.schedule_max_days) || 3,
@@ -2524,8 +2526,10 @@ const pageFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const res = await pageFetch(input, init);
   try {
+    /* Read the reason before handing the response back, so the first error shown is the real
+       one (Muse, Dec 22: the first Pay said "can't reach", the second showed the first's reason). */
     if (!res.ok && /\/rpc\/place_order(\?|$)/.test(String(input && input.url || input)))
-      res.clone().json().then((d) => { lastOrderRefusal = String((d && (d.message || d.hint)) || ""); }).catch(() => {});
+      await res.clone().json().then((d) => { lastOrderRefusal = String((d && (d.message || d.hint)) || ""); }).catch(() => {});
   } catch (e) { /* reading the reason is optional */ }
   return res;
 };

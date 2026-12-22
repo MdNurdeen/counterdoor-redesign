@@ -1400,7 +1400,7 @@ function bindAddressPicker(){
           const label=[p.housenumber&&p.street?p.housenumber+" "+p.street:p.name,
             p.city||p.town||p.village,p.state,p.postcode].filter(Boolean).join(", ");
           input.value=label;
-          pickedAddress={text:label,lng:f.geometry.coordinates[0],lat:f.geometry.coordinates[1]};
+          pickedAddress={text:label,lng:f.geometry.coordinates[0],lat:f.geometry.coordinates[1],city:(f.properties&&(f.properties.city||f.properties.town||f.properties.locality))||""};
           box.hidden=true;box.innerHTML="";
           const hint=$("addrHint");if(hint)hint.textContent="Location pinned for delivery distance. Address search © OpenStreetMap contributors.";
         });
@@ -1931,7 +1931,8 @@ async function setupNext(){
       logo_url:logo||null,
       shelf:{gst_hst:gst,
         ...(pickedAddress&&pickedAddress.text===address
-          ?{location:{lat:pickedAddress.lat,lng:pickedAddress.lng}}:{})}});
+          ?{location:{lat:pickedAddress.lat,lng:pickedAddress.lng},lat:pickedAddress.lat,lon:pickedAddress.lng,
+            ...(pickedAddress.city?{city:pickedAddress.city}:{})}:{})}});
     /* Delivery companies keep their own copy of the restaurant's address: send the change to them. */
     const mem=membership()||{};
     if(DL&&DL.sync&&mem.slug)
