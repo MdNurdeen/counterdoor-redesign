@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.2.31";
+const VERSION="v3.2.32";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -1932,6 +1932,29 @@ function trivialPin(pin){
   const seq="0123456789",rev="9876543210";
   return seq.includes(pin)||rev.includes(pin);
 }
+/* Centre of each Nova Scotia postal area (from the delivery map). Used to re-measure the postal
+   distance table when the restaurant moves (Noor, Dec 22: it was still measured from downtown Halifax). */
+const FSA_CENTRES={"B0C":[46.6398,-60.547],"B0E":[46.0861,-61.0393],"B0H":[45.348,-61.6479],"B0J":[44.8534,-63.1572],"B0K":[45.5875,-62.8432],"B0L":[45.7291,-64.2952],"B0M":[45.5452,-64.021],"B0N":[45.0812,-63.465],"B0P":[45.0027,-64.6568],"B0R":[44.6122,-64.7567],"B0S":[44.6663,-65.2907],"B0T":[44.0523,-65.123],"B0V":[44.5229,-65.979],"B0W":[44.0714,-65.7425],"B1A":[46.1898,-59.9529],"B1B":[46.1187,-59.9425],"B1C":[45.9478,-59.9741],"B1E":[46.1845,-60.0166],"B1G":[46.2074,-60.0171],"B1H":[46.216,-60.0838],"B1J":[45.938,-60.4778],"B1K":[45.899,-60.2542],"B1L":[46.0642,-60.27],"B1M":[46.1491,-60.0788],"B1N":[46.1985,-60.1583],"B1P":[46.1131,-60.1313],"B1R":[46.125,-60.2594],"B1S":[46.102,-60.2181],"B1T":[45.9957,-60.6318],"B1V":[46.2432,-60.2338],"B1W":[45.96,-60.6188],"B1X":[46.2119,-60.5363],"B1Y":[46.201,-60.3775],"B2A":[46.141,-60.3233],"B2C":[45.9897,-60.8792],"B2E":[45.7626,-60.5158],"B2G":[45.6307,-62.0271],"B2H":[45.5383,-62.5754],"B2J":[45.6934,-60.3942],"B2N":[45.3513,-63.2559],"B2R":[44.7648,-63.5546],"B2S":[45.0558,-63.5442],"B2T":[44.8844,-63.482],"B2V":[44.6535,-63.4743],"B2W":[44.6696,-63.5084],"B2X":[44.704,-63.5339],"B2Y":[44.6669,-63.5496],"B2Z":[44.7028,-63.3991],"B3A":[44.7016,-63.5803],"B3B":[44.6949,-63.6082],"B3E":[44.76,-63.3442],"B3G":[44.6232,-63.4655],"B3H":[44.6352,-63.5825],"B3J":[44.6423,-63.5717],"B3K":[44.662,-63.6019],"B3L":[44.6504,-63.6141],"B3M":[44.6801,-63.6623],"B3N":[44.6376,-63.6387],"B3P":[44.614,-63.5941],"B3R":[44.5935,-63.5935],"B3S":[44.6579,-63.6651],"B3T":[44.5686,-63.7264],"B3V":[44.5204,-63.6064],"B3Z":[44.6667,-63.9466],"B4A":[44.7256,-63.6524],"B4B":[44.7529,-63.7937],"B4C":[44.761,-63.6356],"B4E":[44.8161,-63.738],"B4G":[44.8811,-63.6795],"B4H":[45.8513,-64.0475],"B4N":[44.9885,-64.5197],"B4P":[45.0196,-64.3568],"B4R":[45.069,-64.5791],"B4V":[44.3304,-64.5957],"B5A":[43.9712,-66.0053],"B6L":[45.4112,-63.176],"B9A":[45.6677,-61.3745]};
+function kmBetween(a,b,c,d){const R=6371,r=x=>x*Math.PI/180,dl=r(c-a),dn=r(d-b);
+  const h=Math.sin(dl/2)**2+Math.cos(r(a))*Math.cos(r(c))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h));}
+function postalKmFrom(lat,lng,oldTable){
+  const keys=Object.keys(oldTable||{}).filter(k=>FSA_CENTRES[k]),out={};
+  (keys.length?keys:Object.keys(FSA_CENTRES)).forEach(k=>{const c=FSA_CENTRES[k];
+    out[k]=Math.max(1,Math.round(kmBetween(lat,lng,c[0],c[1])*1.25));});  /* road distance, as the delivery side counts it */
+  return out;}
+/* A typed address gets its map point too (Noor, Dec 22: "35 Pope Crescent" was saved as text only,
+   so fees kept coming from the old place). Returns {text, lat, lng, city} or null. */
+async function findAddress(q){
+  try{
+    const url="https://photon.komoot.io/api/?q="+encodeURIComponent(q)+"&limit=1&lang=en&lat=44.65&lon=-63.6&bbox=-66.5,43.3,-59.6,47.1";
+    const res=await fetch(url);if(!res.ok)return null;
+    const f=((await res.json()).features||[])[0];if(!f||!f.geometry)return null;
+    const p=f.properties||{};
+    const typedPostal=(q.match(/\b([A-Za-z]\d[A-Za-z]) ?(\d[A-Za-z]\d)\b/)||[]).slice(1).join(" ").toUpperCase();
+    const text=[p.housenumber&&p.street?p.housenumber+" "+p.street:p.name,p.city||p.town||p.village,p.state,typedPostal||p.postcode].filter(Boolean).join(", ");
+    return {text,lat:f.geometry.coordinates[1],lng:f.geometry.coordinates[0],city:p.city||p.town||p.locality||""};
+  }catch(e){return null;}
+}
 async function setupNext(){
   const step=S.step;
   if(step===2){
@@ -1945,17 +1968,28 @@ async function setupNext(){
     const gst=$("rGst").value.trim().replace(/[\s-]/g,"");
     if(gst&&!/^\d{9}(RT\d{4})?$/i.test(gst))
       fieldFail("rGst","GST/HST number looks like 123456789RT0001 — or leave it blank for now.");
+    /* The address must carry a map point and a postal code: fees, delivery areas and drivers all use them. */
+    let addr=address,pt=pickedAddress&&pickedAddress.text===address?pickedAddress:null;
+    const savedR=rest()||{},savedSh=(cfg().shelf)||{},hasPoint=!!(savedSh.location&&savedSh.location.lat!=null);
+    if(!pt&&(addr!==(savedR.address||"")||!hasPoint)){
+      pt=await findAddress(addr);
+      if(!pt)fieldFail("rAddress","We could not find that address on the map. Pick it from the suggestions so delivery distances are right.");
+      addr=pt.text;
+    }
+    if(!/\b[A-Za-z]\d[A-Za-z] ?\d[A-Za-z]\d\b/.test(addr))
+      fieldFail("rAddress","Add your postal code to the address, like B4C 0A9. Delivery companies need it.");
     if(!status().memberRole)await CD.createOwnRestaurant(name,phone);
-    await CD.updateRestaurantContent({name,address,phone,
+    const content={name,address:addr,phone,
       logo_url:logo||null,
       shelf:{gst_hst:gst,
-        ...(pickedAddress&&pickedAddress.text===address
-          ?{location:{lat:pickedAddress.lat,lng:pickedAddress.lng},lat:pickedAddress.lat,lon:pickedAddress.lng,
-            ...(pickedAddress.city?{city:pickedAddress.city}:{})}:{})}});
+        ...(pt?{location:{lat:pt.lat,lng:pt.lng},lat:pt.lat,lon:pt.lng,...(pt.city?{city:pt.city}:{})}:{})}};
+    if(pt){const z=cfg().delivery_zone||{};content.delivery_zone={...z,postal_km:postalKmFrom(pt.lat,pt.lng,z.postal_km)};}
+    await CD.updateRestaurantContent(content);
+    if(addr!==address)toast("Address matched on the map: "+addr);
     /* Delivery companies keep their own copy of the restaurant's address: send the change to them. */
     const mem=membership()||{};
     if(DL&&DL.sync&&mem.slug)
-      DL.sync(mem.slug,!!(pickedAddress&&pickedAddress.text===address)).then(d=>{if(d&&d.updated)toast(`New details sent to ${d.updated} delivery ${d.updated===1?"company":"companies"}.`);})
+      DL.sync(mem.slug,!!pt).then(d=>{if(d&&d.updated)toast(`New details sent to ${d.updated} delivery ${d.updated===1?"company":"companies"}.`);})
         .catch(e=>toast("Saved here, but delivery companies did not get the new address: "+(e.message||"try again")));
   }else if(step===3){
     const {hours,overnight}=readHours("");
