@@ -17,13 +17,19 @@ function minBox(o,wide){
 function etaMins(t){return t?Math.max(1,Math.round((new Date(t).getTime()-Date.now())/60000)):0;}
 const etaOk=t=>t&&new Date(t).getTime()>Date.now()-30000;
 const drvName=d=>String(d.driver||"The driver").trim().split(/\s+/)[0]==="The"?"The driver":String(d.driver).trim().split(/\s+/)[0];
+/* Arrived, says the driver's app, but the phone is still far away (over 400 m): how far, or 0. */
+function farAway(d){
+  const h=(cfg().shelf||{}).location,l=d&&d.driver_location;
+  if(!d||d.status!=="at_restaurant"||!h||h.lat==null||!l||l.lat==null)return 0;
+  const m=metres([+l.lng,+l.lat],[+h.lng,+h.lat]);return m>400?m:0;
+}
 function rowLine(o){
   const d=dlvNow[o.uuid];
   if(asking(o))return "Waiting for "+firstName(o)+(o.acceptedAt?"":". Do not cook yet");
   if(isSched(o))return `${howText(o)} for ${fmtTime(new Date(o.scheduledFor).getTime())}`;
   if(o.status==="ready"&&o.fulfilment==="pickup")return "Pickup, waiting for "+firstName(o);
   if(d&&d.driver&&o.fulfilment==="delivery"){
-    if(d.status==="at_restaurant")return drvName(d)+" is here";
+    if(d.status==="at_restaurant")return drvName(d)+(farAway(d)?" is "+farText(farAway(d))+" away":" is here");
     if(d.status==="assigned"&&o.status!=="preparing")return drvName(d)+(etaOk(d.eta_pickup_at)?" comes "+clock(new Date(d.eta_pickup_at).getTime()):" is coming");
     if(o.status==="delivery")return drvName(d)+(etaOk(d.eta_dropoff_at)?", "+etaMins(d.eta_dropoff_at)+" min from "+firstName(o):", left "+clock(lastEventAt(o,"delivery")));
   }
@@ -33,12 +39,14 @@ function rowLine(o){
 }
 function orderRow(o){
   const msgs=unreadCount(o),drv=driverUnread(o),sub=o.substituteRequest,miss=missed(o),at=openNow();
-  return `<button class="row ${at&&at.id===o.id?"on":""}" data-open-order="${esc(o.id)}" type="button">${minBox(o)}
+  /* Beside the row, not inside it: a button cannot hold another button. Tapping the row still opens the order. */
+  const done=o.status==="preparing"&&!asking(o)&&orderAction(o)?`<button class="btn btn-p row-ready" data-act="ready" data-id="${esc(o.id)}" type="button" aria-label="Mark ${esc(o.customer||o.id)}'s order ready">Ready</button>`:"";
+  return `<div class="ord"><button class="row ${at&&at.id===o.id?"on":""}" data-open-order="${esc(o.id)}" type="button">${minBox(o)}
     <span class="grow"><b>${esc(o.customer||"Customer")}</b><span class="s">${esc(rowLine(o))}</span>
     ${miss?`<span class="row-red">${icon("warn")}Not accepted in time</span>`:""}
     ${o.allergy&&o.status!=="delivery"?`<span class="row-red">${icon("warn")}Allergy: ${esc(o.allergy)}</span>`:""}
     ${sub&&sub.state==="pending"?`<span class="s">Substitute waiting for the customer</span>`:""}${refundBadge(o)}</span>
-    ${drv?`<span class="cnt is-driver" aria-label="${drv} new from the driver">${drv}</span>`:""}${msgs?`<span class="cnt" aria-label="${msgs} new from the customer">${msgs}</span>`:""}</button>`;
+    ${drv?`<span class="cnt is-driver" aria-label="${drv} new from the driver">${drv}</span>`:""}${msgs?`<span class="cnt" aria-label="${msgs} new from the customer">${msgs}</span>`:""}</button>${done}</div>`;
 }
 const stateText=o=>o.status==="delivered"&&o.fulfilment==="pickup"?"Picked up":STATUS_LABEL[o.status]||o.status;
 function boardOrders(){return orders().filter(laneOf).sort(byUrgency);}
@@ -223,7 +231,7 @@ function drawDelivery(o,err){
   if(!d||(d.status==="not_sent"&&!d.can_send&&!cfg().delivery_connection_on)){put(info,"");put(foot,"");box.hidden=true;return;}
   const st=d.status||"not_sent",who=esc(drvName(d)),bad=["cancelled","cannot_cover","not_routed"].includes(st),moving=["assigned","at_restaurant","picked_up"].includes(st);
   const head=st==="assigned"?(etaOk(d.eta_pickup_at)?`${who} is ${etaMins(d.eta_pickup_at)} min away`:`${who} is coming for it`)
-    :st==="at_restaurant"?`${who} is here for it`
+    :st==="at_restaurant"?(farAway(d)?`${who} is ${farText(farAway(d))} away, marked as arrived`:`${who} is here for it`)
     :st==="picked_up"?(etaOk(d.eta_dropoff_at)?`${who} is ${etaMins(d.eta_dropoff_at)} min from ${esc(firstName(o))}`:`${who} is on the way to ${esc(firstName(o))}`)
     :st==="delivered"?"Delivered"+(d.delivered_at?" at "+clock(new Date(d.delivered_at).getTime()):""):esc(DLV_STATUS[st]||st);
   const L=d.driver_location,seen=L&&L.at?Math.max(0,Math.floor((Date.now()-new Date(L.at).getTime())/60000)):null,map=moving&&L&&L.lat!=null;
@@ -240,7 +248,7 @@ function drawDelivery(o,err){
     try{await DL.send(o.uuid);toast("Sending to your delivery company.");loadDelivery(o.uuid);}
     catch(e){b.disabled=false;foot.querySelector("#dlvErr").innerHTML=`<div class="note note-err" role="alert">${esc(e.message)}</div>`;}};
   const was=box.hidden;box.hidden=!map;if(map)showDriver(box,d,o,was);
-  if(!map||st==="at_restaurant"){dlv.road=null;}
+  if(!map||(st==="at_restaurant"&&!farAway(d))){dlv.road=null;}
   if(map)followRoad(d,o);else drawTurns(o);
 }
 async function loadDelivery(uuid){
@@ -341,21 +349,22 @@ function turnIcon(s){const m=s.maneuver||{},d=m.modifier||"",k=m.type==="arrive"
   return`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${TURN[k]}"/></svg>`;}
 async function followRoad(d,o){
   const me=dlv,sh=cfg().shelf||{},home=sh.location&&sh.location.lat!=null?[+sh.location.lng,+sh.location.lat]:null,drop=d.dropoff&&d.dropoff.lat!=null?[+d.dropoff.lng,+d.dropoff.lat]:null;
-  const to=d.status==="picked_up"?drop:d.status==="assigned"?home:null,at=[+d.driver_location.lng,+d.driver_location.lat];
+  const to=d.status==="picked_up"?drop:d.status==="assigned"||farAway(d)?home:null,at=[+d.driver_location.lng,+d.driver_location.lat];
   if(!to){me.road=null;drawRoad();drawTurns(o);return;}
   const key=o.uuid+d.status;if(me.road&&me.road.key!==key)me.road=null;
   let hit=me.road&&onRoad(at,me.road.line);
-  if((!hit||hit.off>90)&&!me.asking&&Date.now()-(me.asked||0)>(me.missed?30000:9000)){
-    me.asking=true;me.asked=Date.now();
+  if((!hit||hit.off>90)&&!me.asking&&(me.askedKey!==key||Date.now()-(me.asked||0)>9000)){
+    me.asking=true;me.asked=Date.now();me.askedKey=key;
     try{
       const res=await fetch(`https://router.project-osrm.org/route/v1/driving/${at.join(",")};${to.join(",")}?overview=full&geometries=geojson&steps=true`,{signal:AbortSignal.timeout(8000)});
       const r=(await res.json()).routes[0],line=r.geometry.coordinates,steps=(r.legs[0]||{}).steps||[];let from=0;
       /* Where along the line each turn is. */
       const turns=steps.map(s=>{let i=from,b=Infinity;for(let k=from;k<line.length;k++){const m=metres(line[k],s.maneuver.location);if(m<b){b=m;i=k;}if(m<1)break;}from=i;return{s,i};});
-      me.road={key,line,turns,left:line};me.missed=false;
-    }catch(e){me.missed=true;if(hit)me.road=null;}
+      me.road={key,line,turns,left:line};
+    }catch(e){if(hit)me.road=null;}
     me.asking=false;if(dlv!==me)return;
-    const now=dlvNow[o.uuid];if(!now||o.uuid+now.status!==key){me.road=null;drawRoad();drawTurns(o);return;}
+    const now=dlvNow[o.uuid];/* The status moved on while we asked: that line is for the wrong place, so ask for the right one now. */
+    if(!now||o.uuid+now.status!==key){me.road=null;drawRoad();drawTurns(o);if(now&&now.driver_location&&["assigned","at_restaurant","picked_up"].includes(now.status))followRoad(now,o);return;}
     if(now.driver_location){at[0]=+now.driver_location.lng;at[1]=+now.driver_location.lat;}
     hit=me.road&&onRoad(at,me.road.line);
     if(me.road){const now2=me.road;now2.first=true;}

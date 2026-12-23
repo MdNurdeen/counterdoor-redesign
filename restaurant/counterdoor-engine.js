@@ -362,12 +362,12 @@
          raw database error. */
       try {
         try { await rpc("expire_stale_unpaid", {}); }
-        catch (e) { ordersError = "Waiting-payment orders could not be checked for expiry. They are shown below — cancel any that will not be paid."; }
+        catch (e) { /* One missed try is harmless: every refresh tries again, and unpaid orders stay listed under "Not paid yet". */ }
         const rows = await request(
           "/rest/v1/orders?select=*&order=placed_at.desc&limit=100", { method: "GET" });
         ordersCapped = !!(rows && rows.length >= 100);
         remoteOrders = await memberOrders(rows);
-        if (!ordersError || !/Waiting-payment/.test(ordersError)) ordersError = ordersError && /Waiting-payment/.test(ordersError) ? ordersError : "";
+        ordersError = "";
       } catch (e) {
         ordersError = plainError(e && e.message || e);
       }
