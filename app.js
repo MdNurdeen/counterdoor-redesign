@@ -3443,10 +3443,11 @@ $("backToMenuButton").addEventListener("click", () => { menuScrollY = 0; showVie
     panels.forEach((p,j)=>{
       const done=j<panels.length-1 && panelValid(j);
       p.classList.toggle("is-done",done && j!==current);
+      /* A step still to come is only in the bar at the top. "Review and pay, After Delivery" read as paying after the food arrives. */
+      p.classList.toggle("is-ahead",j>current && !done);
       if(p._edit) p._edit.hidden=!(j!==current && (done || j<current));
       if(p._summary)
-        p._summary.textContent=j===current?"":done?p._summaryFn()
-          :(j>current?(firstIncomplete()<j?`Finish ${names[firstIncomplete()]} first`:`After ${names[current]}`):"");
+        p._summary.textContent=j!==current && done?p._summaryFn():"";
     });
     document.body.dataset.checkoutStep=String(current);
     if(typeof syncStickyButton==="function") syncStickyButton();

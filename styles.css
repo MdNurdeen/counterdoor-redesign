@@ -299,6 +299,9 @@ input[type="radio"], input[type="checkbox"] { width: 24px; height: 24px; margin:
 .is-collapsed + .panel:not(.is-collapsed), .checkout-main:has(.panel:last-child.is-collapsed) + .panel:not(.is-collapsed) { padding-top: 24px; }
 .panel > legend { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; width: 100%; }
 .card-title { font: 700 1.125rem/1.2 var(--sign); letter-spacing: -.015em; }
+/* A legend ignores the space above it unless it floats: without this its text sits on the line. */
+.panel > legend { float: left; } .panel:not(.is-collapsed) > legend { padding-bottom: 16px; } .panel > :not(legend) { clear: both; }
+.panel.is-ahead { display: none; }
 .panel.is-collapsed { padding: 14px 0; border-bottom: 1px solid var(--line); }
 .checkout-main > .panel.is-collapsed:first-child, .panel:not(.is-collapsed) + .panel.is-collapsed, .checkout-main:has(.panel:not(.is-collapsed)) + .is-collapsed { border-top: 1px solid var(--line); }
 .panel.is-collapsed > :not(legend) { display: none !important; }
