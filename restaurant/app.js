@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.5.1";
+const VERSION="v3.5.2";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -1112,7 +1112,7 @@ function renderAlert(o,type){
       ${o.allergy?`<p class="allergy">${icon("warn")}<span>Allergy: ${esc(o.allergy)}</span></p>`:""}
       ${changeLines(o,editing)}
       ${o.notes?`<p class="ticket-note">Note: ${esc(o.notes)}</p>`:""}
-      <div class="kv kv-total"><span>${o.now?"Total now":"Total paid"}</span><span>${money(nowOf(o).total)}</span></div></div>
+      <div class="kv kv-total"><span>${o.source==="phone"?"To pay at the counter":o.now?"Total now":"Total paid"}</span><span>${money(nowOf(o).total)}</span></div></div>
     <div class="take-act">
     ${start?`<div id="alertError"></div><button class="btn btn-p btn-block" id="alertStart" type="button">Start cooking</button>`
       :drafted?changeFoot(o,true)
@@ -1251,7 +1251,7 @@ function cancelSheet(o){
     if(!$("cancelReason").value){$("cancelError").innerHTML=`<div class="note note-err">Choose a reason first.</div>`;$("cancelReason").focus();return;}
     try{CD.transition(o.id,"cancelled","Cancelled: "+$("cancelReason").value,S.role);
       await CD.whenSynced(o.id);closeSheet();
-      toast(o.id+" cancelled. "+(o.source==="phone"?"Full refund recorded — return the cash to the customer.":"Full refund sent to the customer's card."));render();}
+      toast(o.id+" cancelled. "+(o.source==="phone"?"If they already paid at the counter, give the money back.":"Full refund sent to the customer's card."));render();}
     catch(e){$("cancelError").innerHTML=`<div class="note note-err">${esc(plain(e))}</div>`;}};
 }
 
@@ -1757,7 +1757,7 @@ function rejectSheet(o){
     if(fresh&&unaccepted(fresh))queueAlert(fresh,"new");showAlerts();};
   document.querySelectorAll("[data-reject-reason]").forEach(b=>b.onclick=async()=>{
     try{CD.transition(o.id,"rejected","Rejected: "+b.dataset.rejectReason,S.role);
-      await CD.whenSynced(o.id);closeSheet();toast("Order rejected. "+(o.source==="phone"?"Full refund recorded — return the cash to the customer.":"Full refund sent to the customer's card."));render();releaseAlert();}
+      await CD.whenSynced(o.id);closeSheet();toast("Order rejected. "+(o.source==="phone"?"If they already paid at the counter, give the money back.":"Full refund sent to the customer's card."));render();releaseAlert();}
     catch(e){S.error=plain(e);closeSheet();render();toast(plain(e));releaseAlert();}});
 }
 function forgotPinSheet(){
