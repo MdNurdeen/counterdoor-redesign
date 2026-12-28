@@ -88,8 +88,9 @@ function route(){
   if(S.screen==="recovery")return render();
   if(!st.signedIn){S.screen="auth";S.role=null;}
   /* Signed in but the restaurant has not loaded yet: wait. Showing the new-restaurant setup here
-     flashed the wizard on every reload and could create a second restaurant (Muse, Dec 22). */
-  else if(!st.memberRole&&!st.lastSyncAt){S.screen="boot";}
+     flashed the wizard on every reload and could create a second restaurant (Muse, Dec 22).
+     Wait only until the server has answered: a new owner has no restaurant, and was stuck on Loading (Noor, Dec 28). */
+  else if(!st.memberRole&&!st.memberChecked){S.screen="boot";}
   else if(!st.memberRole){S.screen="setup";S.step=2;}
   else if(st.memberRole!=="owner"&&!pinsReady()){S.screen="waiting";}
   else if(!setupComplete()||S.editingSetup||(S.screen==="setup"&&S.step>=6)){
@@ -2360,7 +2361,7 @@ setInterval(()=>{
     if(typing||sheetOpen){checkAlerts(false);checkNewMessages();refreshChat();return;}
     const before=S.lastKey;
     if(status().signedIn&&status().memberRole&&(!S.pinStatus||S.screen==="waiting"))await refreshPinStatus();
-    if(stateKey()!==before||S.screen==="app"||S.screen==="lock"){
+    if(stateKey()!==before||S.screen==="app"||S.screen==="lock"||S.screen==="boot"){
       if(S.screen==="setup"||S.screen==="auth"){
         if(stateKey()!==before)route();
       }else route();
