@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.4.10";
+const VERSION="v3.4.11";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -103,7 +103,7 @@ function route(){
         S.step=!(r&&r.address&&r.phone)?2:!(sh&&(sh.items||[]).length)?4:!pinsReady()?6:7;}
     }
   }
-  else if(!S.role){S.screen="lock";}
+  else if(!S.role&&!reopenUnlocked()){S.screen="lock";}
   else{S.screen="app";}
   if(CD.setOrdersEnabled)CD.setOrdersEnabled(S.screen==="app");
   render();
@@ -1763,6 +1763,37 @@ function forgotPinSheet(){
 }
 
 /* ---------- Actions ---------- */
+/* Closing the app or opening it in another tab must not ask for the PIN again (Noor, Dec 28). This device remembers who
+   unlocked it; the server decides whether that unlock still counts (it ends on Lock, on a changed PIN, or after 12 hours
+   without use for staff). Staff need the PIN again once the app has been away (closed, or the phone put away) for 30 minutes:
+   a web app cannot tell the power button from a switch to another app. Manager and owner: after 5 minutes without use. */
+const UNLOCK="counterdoor-unlock",RANK={staff:1,manager:2,owner:3};
+const AWAY=30*60000;
+const IDLE={staff:11.5*3600000,manager:5*60000,owner:5*60000};
+function keepUnlock(){try{localStorage.setItem(UNLOCK,JSON.stringify({role:S.role,who:status().email,at:S.lastActivity,seen:Date.now()}));}catch(e){}}
+function dropUnlock(){try{localStorage.removeItem(UNLOCK);}catch(e){}}
+function reopenUnlocked(){
+  let u=null;try{u=JSON.parse(localStorage.getItem(UNLOCK)||"null");}catch(e){}
+  if(!u||!RANK[u.role]||!S.pinStatus)return false;
+  const idle=Date.now()-u.at;
+  if(u.who!==status().email||!(idle>=0&&idle<IDLE[u.role])){dropUnlock();return false;}
+  if(!CD.roleAllowed(u.role)||(RANK[S.pinStatus.pin_session_role]||0)<RANK[u.role]){dropUnlock();return false;}
+  if(u.role==="staff"&&Date.now()-u.seen>AWAY){dropUnlock();return false;}
+  S.role=u.role;S.lastActivity=u.at;hiddenAt=0;setTimeout(()=>checkAlerts(true),50);
+  return true;
+}
+let hiddenAt=0;
+document.addEventListener("visibilitychange",()=>{
+  if(!S.role)return;
+  if(document.hidden){hiddenAt=Date.now();keepUnlock();return;}
+  const gone=hiddenAt?Date.now()-hiddenAt:0,idle=Date.now()-S.lastActivity;hiddenAt=0;
+  if((S.role==="staff"&&gone>AWAY)||(S.role!=="staff"&&idle>IDLE[S.role]))lockApp();
+});
+/* Locking in one tab locks the others too. */
+window.addEventListener("storage",e=>{
+  if(e.key!==UNLOCK||e.newValue||!S.role)return;
+  clearPrivateUi();S.role=null;S.entry="";S.lockRole="staff";route();
+});
 async function guard(fn){
   /* A1/A2: capture form state (incl. switches/days, never files)
      BEFORE the busy re-render, restore it after, and reset busy in
@@ -1783,12 +1814,14 @@ function clearPrivateUi(){
 }
 function lockApp(){
   /* S9: lock clears sheet, alert, beeping and in-memory orders. */
+  dropUnlock();
   if(CD.pinLock)CD.pinLock();
   clearPrivateUi();
   S.role=null;S.entry="";S.lockRole="staff";S.error="";S.notice="";
   S.lastActivity=Date.now();route();
 }
 function signOut(){
+  dropUnlock();
   if(CD.pinLock)CD.pinLock();
   clearPrivateUi();
   CD.signOut();S.role=null;S.entry="";S.pinStatus=null;S.nav="orders";S.authMode="login";
@@ -2248,19 +2281,19 @@ async function pressKey(k){
         :"That PIN is not right. Check it and try again.");
     }
     S.cooldownUntil[role]=0;S.triesLeft[role]=5;
-    S.role=role;S.nav="orders";S.error="";S.notice="";S.lastActivity=Date.now();
+    S.role=role;S.nav="orders";S.error="";S.notice="";S.lastActivity=Date.now();keepUnlock();
     armAudio();setTimeout(()=>checkAlerts(true),50);
     toast(ROLE_LABEL[role]+" access open.");
   }catch(e){S.error=plain(e);S.notice="";}
   finally{S.lockBusy=false;route();}
 }
-/* Auto-lock: manager/owner 5 min idle, staff 30 min. Never mid-task:
+/* Auto-lock: manager/owner 5 min idle, staff 11.5 hours (a shift; the server ends it at 12). Never mid-task:
    an open sheet/alert or typing defers the lock until the task ends. */
 let lastPinTouch=0;
 function noteActivity(){
   S.lastActivity=Date.now();
   if(S.role&&CD.pinTouch&&Date.now()-lastPinTouch>60000){
-    lastPinTouch=Date.now();CD.pinTouch();}
+    lastPinTouch=Date.now();keepUnlock();CD.pinTouch();}
 }
 ["pointerdown","keydown","touchstart"].forEach(ev=>
   document.addEventListener(ev,noteActivity,{passive:true}));
@@ -2279,7 +2312,8 @@ setInterval(()=>{
 setInterval(()=>{
   if(S.screen==="lock"&&cooldownLeftMs(S.lockRole)>0&&!S.entry)render();
   if(!S.role||S.screen!=="app")return;
-  const limit=S.role==="staff"?30*60000:5*60000;
+  if(!document.hidden)keepUnlock();
+  const limit=IDLE[S.role];
   if(Date.now()-S.lastActivity<limit)return;
   const ae=document.activeElement;
   const midTask=S.busy||document.querySelector(".takeover")||document.querySelector("#sheet .sheet")
