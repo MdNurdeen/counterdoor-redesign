@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.4.13";
+const VERSION="v3.5.0";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -411,7 +411,7 @@ function orderingFields(p){
     <div class="field"><label for="${p}zoneLabel">Area you deliver to</label>
       <input id="${p}zoneLabel" type="text" placeholder="e.g. Halifax peninsula and nearby" value="${esc(zone.label||"")}"></div>
     ${companyFee()?companyFeeBox(p,zone):ownFeeFields(p,c,zone)}
-  </div>${p==="set-"&&delivery?offersCard():""}`;
+  </div>`;
 }
 /* Noor, Dec 22: customers pay the delivery company's price, so the fee can never differ from what the
    company charges. The restaurant's own fee fields show only with no connected company. */
@@ -419,7 +419,7 @@ function companyFee(){const r=cfg().fee_rule;return r&&r.company?r:null;}
 function feeRuleText(r){return `${money(r.base_cents)} for the first ${Number(r.base_km)} km, then ${money(r.per_km_cents)} per km`;}
 function companyFeeBox(p,zone){const r=companyFee();
   return `<div class="field"><span class="label">Delivery fee</span>
-      <p class="hint">Customers pay the price of <b>${esc(r.company)}</b>, your first delivery company: ${esc(feeRuleText(r))}. ${p==="set-"?"To charge customers less, add a delivery offer below.":"You can add delivery offers later in Settings."}</p></div>
+      <p class="hint">Customers pay the price of <b>${esc(r.company)}</b>, your first delivery company: ${esc(feeRuleText(r))}. ${p==="set-"?"To charge customers less, add a delivery offer below.":"You can add delivery offers later under More."}</p></div>
     <div class="field"><label for="${p}zoneMax">Farthest delivery (km)</label>
       <input id="${p}zoneMax" type="number" min="1" step="1" inputmode="numeric" value="${esc(zone.max_km||20)}">${fieldErr(p+"zoneMax")}</div>`;}
 function ownFeeFields(p,c,zone){
@@ -437,7 +437,7 @@ function ownFeeFields(p,c,zone){
     </div>`;
 }
 function offersCard(){const o=cfg().delivery_offers||{},v=(x,div)=>x==null||x===""?"":esc(div?(Number(x)/div).toFixed(2):x);
-  return `<div class="card" id="offersCard"><h2>Delivery offers</h2>
+  return `<div class="card" id="offersCard">
     <p class="hint">Lower what customers pay for delivery. The delivery company is still paid its full price, and you cover the difference. Leave a box empty for no offer.</p>
     <div class="field"><label for="offWithin">Free delivery within (km)</label>
       <input id="offWithin" type="number" min="0" max="50" step="0.5" inputmode="decimal" value="${v(o.free_within_km)}">${fieldErr("offWithin")}</div>
@@ -445,7 +445,7 @@ function offersCard(){const o=cfg().delivery_offers||{},v=(x,div)=>x==null||x===
       <input id="offOver" type="number" min="0" max="1000" step="0.01" inputmode="decimal" value="${v(o.free_over_cents,100)}">${fieldErr("offOver")}</div>
     <div class="field"><label for="offCents">Money off every delivery ($)</label>
       <input id="offCents" type="number" min="0" max="50" step="0.01" inputmode="decimal" value="${v(o.off_cents,100)}">${fieldErr("offCents")}</div>
-    <button class="btn btn-s btn-block" id="saveOffersBtn" type="button">Save delivery offers</button>
+    <button class="btn btn-p btn-block" id="saveOffersBtn" type="button">Save delivery offers</button>
   </div>`;}
 function readOffers(){
   const n=(id,label,max)=>{const raw=$(id).value.trim();if(raw==="")return null;const v=Number(raw);
@@ -683,8 +683,8 @@ function thumb(i){const u=photoSrc(i.photo_url);
     :`<span class="thumb" aria-hidden="true">${esc((i.name||"").slice(0,1).toUpperCase())}</span>`;}
 function settingsPages(){
   const owner=S.role==="owner",manager=S.role==="manager";
-  return [...(owner?[["details","Restaurant details","Name, address, phone"],["hours","Opening hours","When customers can order"],
-      ["ordering","Ordering and fees","Pickup, delivery, minimum, tax"],["delivery","Delivery companies","Who delivers your orders"],["payments","Payments","Bank and payouts"],["connections","Connections","WhatsApp updates"]]:[]),
+  if(owner)return ownerGroups().flatMap(g=>g[1]).filter(([id])=>!["menu","yourpage"].includes(id)).map(([id,,t,v])=>[id,t,v]);
+  return [
     ...(owner||manager?[["pins",owner?"PINs":"Staff PIN","Who can open what"]]:[]),
     ["device","This device","Sound, light or dark, printer"],
     ["account","Account",owner?"Signed-in email, sign out":"Who is signed in"]];
@@ -693,8 +693,7 @@ function settingsBody(page){
   const sp=soundPrefs(),r=rest()||{};
   const look=(()=>{try{return localStorage.getItem("cd-v2-look")||"auto";}catch(e){return"auto";}})();
   if(page==="details")return `<h2>Restaurant details</h2>${identityFields()}<div class="savebar"><button class="btn btn-p btn-block" id="saveDetailsBtn" type="button">Save details</button></div>`;
-  if(page==="hours")return `<h2>Opening hours</h2>${hoursFields("set-")}<div class="savebar"><button class="btn btn-p btn-block" id="saveHoursBtn" type="button">Save hours</button></div>`;
-  if(page==="ordering")return `<h2>Ordering and fees</h2>${orderingFields("set-")}<div class="savebar"><button class="btn btn-p btn-block" id="saveOrderingBtn" type="button">Save ordering settings</button></div>`;
+  if(S.role==="owner"&&OWNER_PAGES[page])return ownerPage(page);
   if(page==="pins"){const roles=S.role==="owner"?["staff","manager","owner"]:["staff"];
     return `<h2>${S.role==="owner"?"PINs":"Staff PIN"}</h2><p class="sub">Leave a box blank to keep that PIN. PINs are never shown.</p>
     ${roles.map(role=>`<div class="field"><label for="set-pin-${role}">New ${ROLE_LABEL[role].toLowerCase()} PIN</label>
@@ -906,9 +905,8 @@ function viewSettings(){
   return `<div class="settings ${inner?"has-page":""}"><div class="set-list" data-keep="more"><div class="set-head"><div><h1>More</h1>
     <p class="s">${esc(r.name||"Restaurant")}, ${ROLE_LABEL[S.role]||""} access</p></div>
     <button class="btn btn-s set-lock" id="lockBtn" type="button">${icon("lock")}Lock</button></div>
-    ${row("menu","Menu","Dishes, prices, sold out")}
-    ${owner?row("yourpage","Your ordering page","Link, logo, colour, sections"):""}
-    ${pages.map(([id,t,d])=>row(id,t,d)).join("")}
+    ${owner?ownerGroups().map(([g,rows])=>`<h2 class="o-group">${g}</h2>${rows.map(ownerRow(shown)).join("")}`).join("")
+      :row("menu","Menu","Dishes, prices, sold out")+pages.map(([id,t,d])=>row(id,t,d)).join("")}
     <footer>CounterDoor ${VERSION}</footer></div>
   <section class="set-page ${["menu","yourpage"].includes(shown)?"is-wide":""}">${shown==="menu"?viewMenu():shown==="yourpage"?viewYourPage():`<button class="quiet set-back" data-set-page="" type="button">${icon("left")}More</button>${settingsBody(shown)}`}</section>
   </div>`;
@@ -2210,19 +2208,11 @@ function bind(){
         +new Date(Date.now()+mins*60000).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})+"."
         :"Today’s settings saved.";
     });});
-  on("saveHoursBtn",()=>guard(async()=>{
-    const {hours,overnight}=readHours("set-");
-    await CD.updateRestaurantContent({hours});
-    S.notice=overnight?"Hours saved — closing time is after midnight.":"Hours saved.";
-  }));
+  bindOwner();
   on("saveOffersBtn",()=>guard(async()=>{
     const m=membership();if(!DL||!m)throw new Error("Sign in again to save offers.");
     await DL.saveSwitches(m.restaurantId,{delivery_offers:readOffers()});await CD.syncNow();
     S.notice="Delivery offers saved.";
-  }));
-  on("saveOrderingBtn",()=>guard(async()=>{
-    await CD.updateRestaurantContent(readOrdering("set-"));
-    S.notice="Ordering settings saved.";
   }));
   on("savePinsBtn",()=>{
     const roles=["staff","manager","owner"].filter(r=>$("set-pin-"+r));
