@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.5.5";
+const VERSION="v3.5.6";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -471,17 +471,19 @@ function setupOrdering(){
   ${orderingFields("")}
   ${setupNav("Save and continue")}`;
 }
+/* Noor, Dec 28: 4 digits for staff, 6 for manager and owner. A staff PIN made before that keeps its 6 until it is changed. */
+const pinLen=role=>role==="staff"?4:6,lockLen=role=>role==="staff"?(S.pinStatus&&S.pinStatus.staff_len)||6:6;
 function setupPins(){
   const p=S.pinStatus||{};
   const row=(role,set)=>`<div class="field"><label for="pin-${role}">${ROLE_LABEL[role]} PIN
     ${set?`<span class="badge green">already set</span>`:""}</label>
-    <input id="pin-${role}" type="password" inputmode="numeric" autocomplete="new-password" maxlength="6"
-      placeholder="${set?"Leave blank to keep":"6 digits"}">${fieldErr("pin-"+role)}</div>
+    <input id="pin-${role}" type="password" inputmode="numeric" autocomplete="new-password" maxlength="${pinLen(role)}"
+      placeholder="${set?"Leave blank to keep":pinLen(role)+" digits"}">${fieldErr("pin-"+role)}</div>
     <div class="field"><label for="pin-${role}-again">${ROLE_LABEL[role]} PIN again</label>
-    <input id="pin-${role}-again" type="password" inputmode="numeric" autocomplete="new-password" maxlength="6"
-      placeholder="Type the same 6 digits">${fieldErr("pin-"+role+"-again")}</div>`;
+    <input id="pin-${role}-again" type="password" inputmode="numeric" autocomplete="new-password" maxlength="${pinLen(role)}"
+      placeholder="Type the same ${pinLen(role)} digits">${fieldErr("pin-"+role+"-again")}</div>`;
   return `<h1>Staff access</h1>
-  <p class="sub">Three different 6-digit PINs for the shared tablet. Staff see orders and stock; managers can refund; the owner sees everything.</p>
+  <p class="sub">Three different PINs for the shared tablet: 4 digits for staff, 6 for the manager and the owner. Staff see orders and stock; managers can refund; the owner sees everything.</p>
   <div class="card">
     ${row("staff",p.staff_set)}${row("manager",p.manager_set)}${row("owner",p.owner_set)}
     <div class="field"><label for="ownerPhone">Owner recovery phone <span class="hint">optional, for a forgotten owner PIN</span></label>
@@ -536,7 +538,7 @@ function viewLock(){
   ${CD.roleAllowed("owner")?"":`<p class="hint">This device is signed in as ${esc(status().memberRole||"staff")}, so higher logins are locked here.</p>`}
   ${offlineBanner()}${errNote()}${okNote()}
   <p class="lock-ask">Enter the ${ROLE_LABEL[role].toLowerCase()} PIN</p>
-  <div class="dots" role="img" aria-label="${S.entry.length} of 6 digits entered">${Array.from({length:6},(_,i)=>`<span class="dot ${i<S.entry.length?"f":""}"></span>`).join("")}</div>
+  <div class="dots" role="img" aria-label="${S.entry.length} of ${lockLen(role)} digits entered">${Array.from({length:lockLen(role)},(_,i)=>`<span class="dot ${i<S.entry.length?"f":""}"></span>`).join("")}</div>
   ${cool?`<div class="note note-amber" role="alert">Paused after wrong tries. Try again in ${Math.ceil(cool/1000)} seconds.</div>`
     :tries!=null&&tries<5?`<p class="lock-tries">${tries} ${tries===1?"try":"tries"} left before this login pauses.</p>`:""}
   <div class="pad">${keys}</div>
@@ -660,9 +662,9 @@ function settingsBody(page){
   if(page==="pins"){const roles=S.role==="owner"?["staff","manager","owner"]:["staff"];
     return `<h2>${S.role==="owner"?"PINs":"Staff PIN"}</h2><p class="sub">Leave a box blank to keep that PIN. PINs are never shown.</p>
     ${roles.map(role=>`<div class="field"><label for="set-pin-${role}">New ${ROLE_LABEL[role].toLowerCase()} PIN</label>
-      <input id="set-pin-${role}" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="6 digits">${fieldErr("set-pin-"+role)}</div>
+      <input id="set-pin-${role}" type="password" inputmode="numeric" maxlength="${pinLen(role)}" autocomplete="new-password" placeholder="${pinLen(role)} digits">${fieldErr("set-pin-"+role)}</div>
       <div class="field"><label for="set-pin-${role}-again">${ROLE_LABEL[role]} PIN again</label>
-      <input id="set-pin-${role}-again" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="Type the same 6 digits">${fieldErr("set-pin-"+role+"-again")}</div>`).join("")}
+      <input id="set-pin-${role}-again" type="password" inputmode="numeric" maxlength="${pinLen(role)}" autocomplete="new-password" placeholder="Type the same ${pinLen(role)} digits">${fieldErr("set-pin-"+role+"-again")}</div>`).join("")}
     <div class="savebar"><button class="btn btn-p btn-block" id="savePinsBtn" type="button">Save PIN changes</button></div>`;}
   if(page==="payments")return `<h2>Payments</h2>
     <div class="kv"><span>Bank and payouts</span><span class="badge amber">Not connected</span></div>
@@ -1839,11 +1841,10 @@ async function saveMenuItem(name,price,groupName,desc,existing,photoUrl,options,
     allergen_tags:existing?existing.allergen_tags||[]:[],
     in_stock:existing?!!existing.in_stock:true,sort_order:existing?existing.sort_order||0:menuItems().length});
 }
-function trivialPin(pin){
-  if(!/^\d{6}$/.test(pin))return true;
-  if(/^(\d)\1{5}$/.test(pin))return true;
-  const seq="0123456789",rev="9876543210";
-  return seq.includes(pin)||rev.includes(pin);
+function trivialPin(pin,len=6){
+  if(!/^\d+$/.test(pin)||pin.length!==len)return true;
+  if(/^(\d)\1+$/.test(pin)||/^(\d\d)\1+$/.test(pin)||/^(\d{3})\1+$/.test(pin))return true;
+  return "0123456789".includes(pin)||"9876543210".includes(pin);
 }
 /* Centre of each Nova Scotia postal area (from the delivery map). Used to re-measure the postal
    distance table when the restaurant moves (Noor, Dec 22: it was still measured from downtown Halifax). */
@@ -1935,9 +1936,9 @@ async function setupNext(){
       owner:$("pin-owner").value.trim()};
     const set={staff:p.staff_set,manager:p.manager_set,owner:p.owner_set};
     for(const role of["staff","manager","owner"]){
-      if(!pins[role]&&!set[role])fieldFail("pin-"+role,"Create the "+ROLE_LABEL[role]+" PIN (6 digits).");
-      if(pins[role]&&trivialPin(pins[role]))
-        fieldFail("pin-"+role,ROLE_LABEL[role]+" PIN must be 6 digits, not repeated or a simple sequence.");
+      if(!pins[role]&&!set[role])fieldFail("pin-"+role,"Create the "+ROLE_LABEL[role]+" PIN ("+pinLen(role)+" digits).");
+      if(pins[role]&&trivialPin(pins[role],pinLen(role)))
+        fieldFail("pin-"+role,ROLE_LABEL[role]+" PIN must be "+pinLen(role)+" digits, not repeated or a simple sequence.");
       /* Typed twice, so a slip does not lock the owner out (Muse #18). */
       if(pins[role]&&$("pin-"+role+"-again")&&$("pin-"+role+"-again").value.trim()!==pins[role])
         fieldFail("pin-"+role+"-again","The two "+ROLE_LABEL[role]+" PINs do not match. Type it again.");
@@ -2175,7 +2176,7 @@ function bind(){
       const entered=Object.entries(pins).filter(([,v])=>v);
       if(!entered.length)throw new Error("Type a new PIN first, or leave every box blank to keep the current PINs.");
       for(const [role,pin] of entered)
-        if(trivialPin(pin))fieldFail("set-pin-"+role,ROLE_LABEL[role]+" PIN must be 6 digits, not repeated or a simple sequence.");
+        if(trivialPin(pin,pinLen(role)))fieldFail("set-pin-"+role,ROLE_LABEL[role]+" PIN must be "+pinLen(role)+" digits, not repeated or a simple sequence.");
       for(const [role,pin] of entered)
         if(($("set-pin-"+role+"-again")||{}).value!==undefined&&$("set-pin-"+role+"-again").value.trim()!==pin)
           fieldFail("set-pin-"+role+"-again","The two "+ROLE_LABEL[role]+" PINs do not match. Type it again.");
@@ -2231,9 +2232,9 @@ async function orderAct(act,id){
 async function pressKey(k){
   if(S.lockBusy||cooldownLeftMs(S.lockRole)>0)return;
   if(k==="back"){S.entry=S.entry.slice(0,-1);render();return;}
-  if(S.entry.length>=6)return;
+  const need=lockLen(S.lockRole);if(S.entry.length>=need)return;
   S.entry+=k;render();
-  if(S.entry.length<6)return;
+  if(S.entry.length<need)return;
   S.lockBusy=true;const pin=S.entry,role=S.lockRole;S.entry="";
   try{
     const out=await CD.verifyPin(role,pin);
@@ -2272,6 +2273,8 @@ window.addEventListener("online",()=>render());
 window.addEventListener("offline",()=>render());
 setInterval(()=>{
   if(S.screen==="waiting")refreshPinStatus().then(()=>route());
+  /* Another tablet may have changed the staff PIN's length. */
+  if(S.screen==="lock"&&!S.entry){const n=lockLen("staff");refreshPinStatus().then(()=>{if(S.screen==="lock"&&!S.entry&&lockLen("staff")!==n)render();});}
   refreshChat();
 },5000);
 setInterval(()=>{

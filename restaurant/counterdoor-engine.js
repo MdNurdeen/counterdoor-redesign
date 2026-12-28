@@ -72,7 +72,7 @@
     if (/permission denied|row-level security|rls/i.test(m)) return "Your account is signed in, but the restaurant system would not share your restaurant yet. Try again in a moment — if this stays, the owner link needs checking.";
     if (/jwt|token.*(expired|invalid)|session.*expired/i.test(m)) return "Your sign-in expired. Sign in again to reconnect this device.";
     if (/same pin|pin.*(duplicate|different|already used|must be different)/i.test(m)) return "Staff, Manager and Owner PINs must all be different. Pick a different PIN.";
-    if (/pin.*(too easy|trivial|guess)/i.test(m)) return "That PIN is too easy to guess. Use 6 digits that are not repeated or a simple sequence.";
+    if (/pin.*(too easy|trivial|guess)/i.test(m)) return "That PIN is too easy to guess. Use digits that are not repeated or a simple sequence.";
     if (/wrong pin|pin.*incorrect|incorrect.*pin|that pin is not right/i.test(m)) return "That PIN is not right. Check it and try again.";
     if (/cooldown|paused.*login|too many.*pin/i.test(m)) return "That login is paused after wrong tries. Wait for the countdown, then try again.";
     if (/refund/i.test(m) && /could not|not sent|try again|exceeds|more than|remaining/i.test(m))

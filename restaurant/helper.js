@@ -44,7 +44,7 @@ const HelperCore=(()=>{
     if(row.sizes.length>1&&row.sizes.every(z=>z.cents!=null)){
       cents=Math.min(...row.sizes.map(z=>z.cents));
       groups.push({name:"Size",required:true,min_picks:1,max_picks:1,sort_order:0,choices:row.sizes.map(z=>({name:z.name,price_cents:z.cents-cents,in_stock:true}))});}
-    row.options.forEach(o=>groups.push({name:o.name,required:!!o.required,min_picks:o.required?1:0,max_picks:o.max||1,sort_order:groups.length,
+    row.options.forEach(o=>groups.push({name:o.name,required:!!o.required,min_picks:o.required?1:0,max_picks:Math.max(1,Math.min(o.max||1,o.choices.length)),sort_order:groups.length,
       choices:o.choices.map(c=>({name:c.name,price_cents:c.cents||0,in_stock:true}))}));
     return{name:row.name,description:row.description,cents,options:groups};
   }
@@ -152,7 +152,7 @@ function bindHelper(){
         catch(x){bad.push(`Page ${i+1}: ${x.message}`);if(/limit|resting|not switched|not available/i.test(x.message))break;}}
       if(bad.length)throw new Error(bad.join(" "));});};
   on("hpSiteBtn",()=>{const url=$("hpSite").value.trim();if(!url){HP.error="Type your website first.";return render();}HP.site=url;
-    hpRun("Reading your website. This can take a minute or two.",async()=>{const d=await CD.setupHelper({kind:"site",url});
+    hpRun("Reading your website. This can take a minute or two.",async()=>{const d=await CD.setupHelper({kind:"site",url,place:(rest()||{}).address||""});
       if(!d.readable)throw new Error((d.problem||"No menu found there.")+" Photos of your menu work best.");HP.sources=HP.sources.filter(s=>s.label!=="Website");hpAddSource("Website",d.items);});});
   each("drop",i=>{HP.sources.splice(+i,1);render();});
   on("hpReviewBtn",()=>{const have=new Set(menuItems().map(i=>HelperCore.keyOf(i.name)));const names=new Set(menuItems().map(i=>i.name.toLowerCase()));HP.rows=HelperCore.merge(HP.sources).filter(r=>r.twice?!names.has(r.name.toLowerCase()):!have.has(r.key));HP.error=HP.rows.length?"":"Every dish we read is already on your menu.";if(!HP.rows.length)HP.rows=null;render();});
@@ -163,14 +163,17 @@ function bindHelper(){
   on("hpLowest",()=>{HP.rows.forEach(r=>{if(r.keep&&r.asks&&r.picked==null)HelperCore.pick(r,0);});render();});
   document.querySelectorAll("[data-hp-price]").forEach(b=>b.onchange=()=>{const r=HP.rows[+b.dataset.hpPrice],c=strictMoneyCents(b.value);r.cents=c>0?c:null;r.ok=c>0;render();});
   on("hpAddAll",()=>hpRun("Adding your dishes",async()=>{
-    const todo=HP.rows.filter(r=>r.keep),groups=new Map(menuGroups().map(g=>[g.name.toLowerCase(),g.id]));let n=0,order=menuItems().length;const total=todo.length;
+    const todo=HP.rows.filter(r=>r.keep),groups=new Map(menuGroups().map(g=>[g.name.toLowerCase(),g.id]));let n=0,order=menuItems().length;const total=todo.length,bad=[];
     try{for(const r of todo){
       HP.busy=`Adding ${n+1} of ${total}`;const el=document.querySelector(".hp-busy");if(el)el.lastChild.textContent=HP.busy;
-      const g=r.section.toLowerCase();
+      try{const g=r.section.toLowerCase();
       if(!groups.has(g)){const out=await CD.upsertMenuGroup({name:r.section,sort_order:groups.size,layout:r.kind==="drinks"?"compact":"no_photo"},true);groups.set(g,out.id);}
       const d=HelperCore.toDish(r);
       await CD.upsertMenuItem({client_key:menuCode(d.name),group_id:groups.get(g),name:d.name,description:d.description,price_cents:d.cents,photo_url:"",is_offer:false,options:d.options,offer:{},tags:[],allergen_tags:[],in_stock:true,sort_order:order++},true);
-      n++;HP.rows=HP.rows.filter(x=>x!==r);}}
+      n++;HP.rows=HP.rows.filter(x=>x!==r);
+      /* The menu said no to this one dish: go on with the rest. Without internet or a sign-in, stop and keep what is left. */
+      }catch(e){if(!e||e.status!==400)throw e;bad.push(r);}}}
     finally{await CD.syncNow();}
+    if(bad.length){HP.rows=bad;throw new Error(`${n} dishes added. ${bad.length} could not be added: ${bad.map(r=>r.name).join(", ")}. Leave them out here and add them yourself below.`);}
     HP.rows=null;HP.sources=[];S.notice=`${n} dishes added. Look through them below. Add allergy details and photos any time.`;}));
 }
