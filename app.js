@@ -679,7 +679,7 @@ function renderMenu() {
      under Recommended/Mains (Noor, Dec 18). Filtering only changes
      the sections below it, so the controls stay exactly in place. */
   if (!contentLoaded && unknownRestaurant) {
-    showMissingRestaurant("We can't find this restaurant", "Check the link with the restaurant. It may have changed its ordering link.");
+    missingNow();
     return;
   }
   if (!contentLoaded) {
@@ -2675,7 +2675,7 @@ function updatePaymentLabels() {
 let lastOrderRefusal = "";
 let unknownRestaurant = !!window.__cdUnknownRestaurant;
 window.__cdShowUnknownRestaurant = () => { unknownRestaurant = true; if (!contentLoaded)
-  showMissingRestaurant("We can't find this restaurant", "Check the link with the restaurant. It may have changed its ordering link."); };
+  missingNow(); };
 const pageFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   /* Quote = charge (Muse/Noor, Dec 22: $5 delivery quoted, $15 charged). The engine sends only the
@@ -2701,12 +2701,12 @@ window.fetch = async (input, init) => {
        one (Muse, Dec 22: the first Pay said "can't reach", the second showed the first's reason). */
     /* A link to a restaurant that does not exist: the shelf call says so; the engine only says
        "something went wrong", which the page showed as a connection problem (Muse, Dec 22). */
-    if (!res.ok && /\/rpc\/get_public_shelf(\?|$)/.test(String(input && input.url || input)))
+    if (!res.ok && /\/rpc\/get_(public|preview)_shelf(\?|$)/.test(String(input && input.url || input)))
       await res.clone().json().then((d) => {
         if (/not available|not found/i.test(String((d && d.message) || ""))) {
           unknownRestaurant = true;
           if (!contentLoaded) setTimeout(() => { if (!contentLoaded)
-            showMissingRestaurant("We can't find this restaurant", "Check the link with the restaurant. It may have changed its ordering link."); }, 0);
+            missingNow(); }, 0);
         }
       }).catch(() => {});
     if (!res.ok && /\/rpc\/place_order(\?|$)/.test(String(input && input.url || input)))
@@ -3056,7 +3056,7 @@ function updateOnlineBanner() {
     $("offlineBannerText").textContent = "You are offline. Your cart is saved on this device — ordering needs a connection.";
   } else if (unknownRestaurant && !contentLoaded) {
     /* A link to a restaurant that does not exist is not a connection problem (Muse, Dec 22). */
-    showMissingRestaurant("We can't find this restaurant", "Check the link with the restaurant. It may have changed its ordering link.");
+    missingNow();
   } else if (serverError) {
     banner.hidden = false;
     $("offlineBannerText").textContent = "Can't reach the restaurant system: " + serverError;
@@ -3184,6 +3184,11 @@ function linkNamesRestaurant() {
   const q = new URLSearchParams(location.search);
   return !!(q.get("restaurant") || q.get("pay") || q.get("paid"));
 }
+const previewing = /[?&]preview=/.test(location.search);
+function missingNow() {
+  if (previewing) showMissingRestaurant("This preview has ended", "Open it again from the restaurant app. A preview lasts two hours.");
+  else showMissingRestaurant("We can't find this restaurant", "Check the link with the restaurant. It may have changed its ordering link.");
+}
 function showMissingRestaurant(title, text) {
   const main = document.querySelector("main") || document.body;
   const h = title || "This link is missing the restaurant";
@@ -3193,6 +3198,7 @@ function showMissingRestaurant(title, text) {
   ["cartBar", "offlineBanner"].forEach((id) => { const el = $(id); if (el) el.hidden = true; });
 }
 function init() {
+  if (previewing) document.body.insertAdjacentHTML("afterbegin", '<p class="preview-bar" role="status">Preview. Customers cannot see this yet, and orders are off.</p>');
   if (!linkNamesRestaurant()) { showMissingRestaurant(); return; }
   if (window.__cdUnknownRestaurant) { window.__cdShowUnknownRestaurant(); return; }
   applyEngineShelf();

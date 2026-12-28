@@ -805,6 +805,9 @@
       }
       return CONFIG.supabaseUrl + "/storage/v1/object/public/counterdoor-images/" + name;
     },
+    async preview() { return (await rpc("member_preview", {})).token; },
+    async openPage() { const out = await rpc("member_open_page", {}); await refresh(); save(load(), false, true); return out; },
+    async setLink(slug) { const out = await rpc("member_set_link", { p_slug: slug }); membership = null; await fetchMembership(); await refresh(); save(load(), false, true); return out; },
     async updateRestaurantContent(patch) {
       const out = await rpc("member_update_restaurant_content", { p_patch: patch || {} });
       await refresh(); return out;

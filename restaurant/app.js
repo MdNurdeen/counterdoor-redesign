@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.5.6";
+const VERSION="v3.5.7";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -492,18 +492,45 @@ function setupPins(){
   </div>
   ${setupNav("Save PINs and continue")}`;
 }
+/* Noor, Dec 28: a new restaurant's page could never be opened, and its link was long with random numbers. */
+const pageOpen=()=>(rest()||{}).status==="live";
+const previewHref=()=>S.preview?customerLink()+"&preview="+S.preview.token:"";
+/* The preview needs a pass from the server. It is fetched ahead, because a phone only opens a new page straight from the tap. */
+function readyPreview(){
+  if(pageOpen()||S.previewBusy||!document.querySelector("[data-preview]"))return;
+  if(S.preview&&S.preview.at>Date.now()-5400000)return;
+  S.previewBusy=true;CD.preview().then(token=>{S.preview={token,at:Date.now()};
+    document.querySelectorAll("[data-preview]").forEach(a=>{a.href=previewHref();a.removeAttribute("aria-disabled");});}).catch(()=>{}).finally(()=>{S.previewBusy=false;});
+}
+function linkCard(id){
+  const link=customerLink(),open=pageOpen(),slug=(rest()||{}).slug||"";
+  return `<div class="card link-card">
+    ${open?"":`<div class="note note-amber">Customers cannot see your page yet. Look at it first, then open it.</div>`}
+    <label for="${id}">Your ordering link</label>
+    <div class="link-box"><input id="${id}" type="text" readonly value="${esc(link)}"><button class="btn btn-s" id="${id==="orderLink"?"copyLinkBtn":"copyLinkBtn2"}" type="button">Copy</button></div>
+    ${!open&&S.linkEdit?`<div class="field"><label for="newLink">The end of your link</label><input id="newLink" type="text" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="40" value="${esc(slug)}">
+      <p class="hint">Short is best, like marios-pizza. You cannot change it after you open.</p>${fieldErr("newLink")}</div>
+      <div class="btn-row"><button class="btn btn-s" id="linkCancel" type="button">Go back</button><button class="btn btn-p" id="linkSave" type="button">Save link</button></div>`
+    :`<div class="btn-row">${open?`<a class="btn btn-s" href="${esc(link)}" target="_blank" rel="noopener">See the live page</a><button class="btn btn-s" id="shareLinkBtn" type="button">Share link</button>`
+      :`<a class="btn btn-s" data-preview ${S.preview?`href="${esc(previewHref())}"`:'aria-disabled="true"'} target="_blank" rel="noopener">See it first</a><button class="btn btn-s" id="linkEdit" type="button">Change link</button>`}</div>
+      ${open?"":`<button class="btn btn-p btn-block" id="openPageBtn" type="button">Open for customers</button>`}`}</div>`;
+}
+function openPageSheet(){
+  openSheet(`<h2>Open for customers?</h2><p class="sub">Anyone with your link can order. New orders ring in this app, so keep it open during your hours.</p>
+    <p>Your link stays <b>${esc(customerLink())}</b></p><div id="sheetError"></div>
+    <button class="btn btn-p btn-block" id="openYes" type="button">Yes, open it</button><button class="btn btn-s btn-block" id="sheetClose" type="button">Not yet</button>`,"small");
+  $("sheetClose").onclick=closeSheet;
+  $("openYes").onclick=async()=>{const b=$("openYes");b.disabled=true;
+    try{await CD.openPage();closeSheet();S.error="";S.notice="Your page is open. Customers can order now.";render();}
+    catch(e){b.disabled=false;$("sheetError").innerHTML=`<div class="note note-err" role="alert">${esc(/^(Before you open|This page)/.test(e.message)?e.message:plain(e))}</div>`;}};
+}
 function setupLink(){
-  const r=rest()||{},link=customerLink();
+  const r=rest()||{};
   const items=menuItems().length;
   return `<h1>Your ordering link</h1>
   <p class="sub">This is the link customers order from. Put it inside your website, or share it on its own.</p>
+  ${linkCard("orderLink")}
   <div class="card">
-    <div class="link-box"><input id="orderLink" type="text" readonly value="${esc(link)}">
-      <button class="btn btn-s" id="copyLinkBtn" type="button">Copy</button></div>
-    <div class="btn-row">
-      <a class="btn btn-s" href="${esc(link)}" target="_blank" rel="noopener">Preview customer page</a>
-      <button class="btn btn-s" id="shareLinkBtn" type="button">Share link</button>
-    </div>
     <ul class="checks">
       <li><span class="ic done">${icon("tick")}</span><span><b>${esc(r.name||"Restaurant")}</b> identity and hours saved</span></li>
       <li><span class="ic ${items?"done":"todo"}">${items?icon("tick"):icon("warn")}</span><span>${items} menu item${items===1?"":"s"} with prices</span></li>
@@ -553,7 +580,8 @@ function orders(){return CD?CD.listOrders().filter(o=>o.status!=="awaiting_payme
 function newCount(){return orders().filter(o=>unaccepted(o)).length;}
 function pageNotes(){const st=status();
   return `${offlineBanner()}${st.lastError?`<div class="banner banner-red" role="alert"><span>${esc(st.lastError)}</span>
-      <button class="quiet" id="retryBtn" type="button">Try again</button></div>`:""}${errNote()}${okNote()}`;}
+      <button class="quiet" id="retryBtn" type="button">Try again</button></div>`:""}${S.role==="owner"&&S.nav!=="yourpage"&&(rest()||{}).status==="setup"?`<div class="banner banner-amber"><span>Customers cannot see your page yet.</span>
+      <button class="quiet" id="bannerPage" type="button">Open it</button></div>`:""}${errNote()}${okNote()}`;}
 function viewApp(){
   const at=["yourpage","menu"].includes(S.nav)?"settings":S.nav,n=newCount();
   const body=S.nav==="orders"?viewOrders():S.nav==="money"?viewMoney():S.nav==="history"?viewHistory():viewSettings();
@@ -1240,9 +1268,8 @@ function viewYourPage(){
   if(!["left","right"].includes(d.cartSide))d.cartSide="right";
   const ink=onColour(d.primary),hero=photoSrc((c.shelf||{}).hero_url);
   return `<button class="quiet set-back" id="pageBack" type="button">${icon("left")}More</button>
-  <div class="page-top"><div><h1>Your ordering page</h1><p class="sub">Nothing changes for customers until you publish.</p></div>
-    <a class="btn btn-s" href="${esc(customerLink())}" target="_blank" rel="noopener">See the live page</a></div>
-  <div class="field yp-link"><label for="orderLink2">Your ordering link</label><div class="link-box"><input id="orderLink2" type="text" readonly value="${esc(customerLink())}"><button class="btn btn-s" id="copyLinkBtn2" type="button">Copy</button></div></div>
+  <div class="page-top"><div><h1>Your ordering page</h1><p class="sub">Nothing changes for customers until you publish.</p></div></div>
+  ${linkCard("orderLink2")}
   <div class="yp"><div class="yp-preview" data-type="${esc(d.font)}" aria-label="Preview">
       ${d.header?`<div class="yp-bar">${d.logo?`<img src="${esc(photoSrc(d.logo))}" alt="">`:""}<b>${esc(r.name||"Restaurant")}</b><span>Cart</span></div>`:""}
       <div class="yp-place">${hero?`<img src="${esc(hero)}" alt="">`:""}<b>${esc(r.name||"Restaurant")}</b></div>
@@ -2102,10 +2129,16 @@ function bind(){
     catch(e){el.select();toast("Link selected — copy it now.");}};
   on("copyLinkBtn",()=>copyLink("orderLink"));
   on("copyLinkBtn2",()=>copyLink("orderLink2"));
+  on("openPageBtn",openPageSheet);on("linkEdit",()=>{S.linkEdit=true;render();});on("linkCancel",()=>{S.linkEdit=false;S.fieldError=null;S.error="";render();});
+  on("linkSave",()=>guard(async()=>{const v=$("newLink").value.trim().toLowerCase().replace(/['’]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");
+    try{await CD.setLink(v);}catch(e){fieldFail("newLink",e.message);}
+    S.linkEdit=false;S.preview=null;S.notice="Your link is saved.";}));
+  on("bannerPage",()=>{S.nav="yourpage";S.error="";S.notice="";render();window.scrollTo(0,0);});
+  readyPreview();
   on("shareLinkBtn",async()=>{
     const link=customerLink(),r=rest();
     if(navigator.share){try{await navigator.share({title:(r?r.name:"Restaurant")+" — order direct",url:link});}catch(e){}}
-    else copyLink("orderLink");});
+    else copyLink($("orderLink")?"orderLink":"orderLink2");});
   /* lock */
   document.querySelectorAll("[data-lock-role]").forEach(b=>b.onclick=()=>{
     S.lockRole=b.dataset.lockRole;S.entry="";S.error="";S.notice="";render();});
