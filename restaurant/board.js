@@ -133,7 +133,7 @@ function orderHtml(o){
     ${o.address?`<p class="tic-line">${esc(o.address)}</p>`:""}
     ${f.line&&!notYet(o)&&!missed(o)?`<p class="tic-line s">${esc(f.line)}</p>`:""}
     ${o.rating?`<p class="tic-line">Rated ${esc(o.rating)} of 5${o.ratingComment?`: “${esc(o.ratingComment)}”`:""}</p>`:""}
-    ${past?`<div class="paid-open">${rows}</div>`:`<details class="paid" id="paidBox" ${S.paidOpen?"open":""}><summary><span>Paid <b>${money(nowOf(o).total)}</b></span>${icon("chev")}</summary>${rows}</details>`}
+    ${past?`<div class="paid-open">${rows}</div>`:`<details class="paid" id="paidBox" ${S.paidOpen?"open":""}><summary><span>${o.source==="phone"?"Pay at the counter":"Paid"} <b>${money(nowOf(o).total)}</b></span>${icon("chev")}</summary>${rows}</details>`}
     <div id="orderError"></div></div>
     <div class="tic-foot">${act?`<div class="act">${quiet?act.replace("btn-p","btn-s"):act}</div>`:""}
     <div class="tools">${tool("chatBtn","chat","Customer",msgs)}${c&&(c.open||(c.messages||[]).length)?tool("drvChatBtn","car","Driver",drv,"is-driver"):""}${tool("printBtn","print","Print")}${tool("moreBtn","dots","More")}</div></div>`;
@@ -167,7 +167,7 @@ function wireOrder(o){
   wireAsked(o);
   on("retryRefundBtn",async()=>{const b=$("retryRefundBtn");b.disabled=true;
     try{const out=await CD.retryRefund(o.id);
-      toast(out&&out.recorded_cash?"Refund recorded. Return the cash to the customer.":"Refund sent to the customer's card.");render();}
+      toast(out&&out.recorded_cash?"Recorded. If they paid at the counter, give the money back.":"Refund sent to the customer's card.");render();}
     catch(e){b.disabled=false;$("orderError").innerHTML=`<div class="note note-err" role="alert">${esc(plain(e))}</div>`;}});
 }
 function moreSheet(o){
