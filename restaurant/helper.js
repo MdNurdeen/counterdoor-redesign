@@ -8,23 +8,34 @@ const HelperCore=(()=>{
   /* Same words in any order, "wings" = "wing". Close names stay apart: the owner can remove one, but a wrong merge hides a dish. */
   const keyOf=n=>plainName(n).split(" ").filter(w=>w&&!["the","and","with","of"].includes(w)).map(w=>w.length>3?w.replace(/s$/,""):w).sort().join(" ")||plainName(n);
   const sizeKey=i=>(i.sizes||[]).map(z=>keyOf(z.name)+"="+z.cents).sort().join("|");
-  /* sources: [{label, items}] in the owner's order. One row per dish; "asks" = the sources print different prices. */
+  /* sources: [{label, items}] in the owner's order. One row per dish; "asks" = different sources print different prices.
+     Noor, Dec 28: one website listed Eggplant Parm twice (two sections, two prices) and we asked "Website or Website?". One place that
+     lists a name twice at two prices means two dishes, so both stay; other places are matched to one of them by price, then section. */
   function merge(sources){
-    const rows=new Map();
-    sources.forEach(s=>s.items.forEach(i=>{
-      const k=keyOf(i.name);if(!rows.has(k))rows.set(k,{key:k,item:i,seen:[]});
-      const r=rows.get(k),same=r.seen.find(x=>x.item.cents===i.cents&&sizeKey(x.item)===sizeKey(i));
-      if(same){if(!same.from.includes(s.label))same.from.push(s.label);same.item.sure=same.item.sure||i.sure;}
-      else r.seen.push({from:[s.label],item:Object.assign({},i)});
-      if(!r.item.description&&i.description)r.item=Object.assign({},r.item,{description:i.description});
-    }));
-    return [...rows.values()].map(r=>{
+    const low=n=>String(n||"").trim().toLowerCase(),sig=i=>i.cents+"/"+sizeKey(i),groups=new Map(),rows=[];
+    sources.forEach(s=>s.items.forEach(i=>{const k=keyOf(i.name);if(!groups.has(k))groups.set(k,new Map());const g=groups.get(k);if(!g.has(s.label))g.set(s.label,[]);
+      const l=g.get(s.label),same=l.find(x=>i.cents==null||x.cents==null||sig(x)===sig(i));
+      if(!same)l.push(Object.assign({},i));else{if(same.cents==null&&i.cents!=null)Object.assign(same,i,{description:same.description||i.description});else if(sig(same)===sig(i))same.sure=same.sure||i.sure;if(!same.description)same.description=i.description;}}));
+    const put=(r,label,i)=>{const same=r.seen.find(x=>sig(x.item)===sig(i));
+      if(same){if(!same.from.includes(label))same.from.push(label);same.item.sure=same.item.sure||i.sure;}else r.seen.push({from:[label],item:Object.assign({},i)});
+      if(!r.item.description&&i.description)r.item=Object.assign({},r.item,{description:i.description});};
+    groups.forEach((g,k)=>{
+      const lists=[...g].sort((a,b)=>b[1].length-a[1].length),[label,first]=lists[0],twice=first.length>1;
+      const own=first.map((i,n)=>{const r={key:k+(twice?"#"+n:""),item:i,seen:[],twice:twice?label:""};put(r,label,i);return r;});
+      lists.slice(1).forEach(([l,items])=>items.forEach(i=>{
+        const r=twice?own.find(o=>o.seen.some(x=>sig(x.item)===sig(i)))||(own.filter(o=>low(o.item.name)===low(i.name)).length===1&&own.find(o=>low(o.item.name)===low(i.name)))||own.find(o=>keyOf(o.item.section)===keyOf(i.section))||own[0]:own[0];put(r,l,i);}));
+      /* Same words on both: add the section, or a number, so the customer and the kitchen can tell them apart. */
+      if(twice){const names=own.map(r=>r.item.name.toLowerCase()),secs=own.map(r=>keyOf(r.item.section));
+        own.forEach((r,n)=>{if(names.filter(x=>x===names[n]).length<2)return;const clear=secs.filter(x=>x===secs[n]).length===1;
+          r.item=Object.assign({},r.item,{name:r.item.name+" ("+(clear?r.item.section:n+1)+")"});r.check=!clear;});}
+      rows.push(...own);});
+    return rows.map(r=>{
       const priced=r.seen.filter(x=>x.item.cents!=null).sort((a,b)=>a.item.cents-b.item.cents);
       const asks=priced.length>1,pick=asks?null:priced[0]||null,use=pick?pick.item:r.item;
       const odd=["half_and_half","other"].includes(r.item.layout);
       return{key:r.key,name:r.item.name,description:r.item.description||"",section:r.item.section,kind:r.item.kind,layout:r.item.layout,note:r.item.note||"",
         choices:priced,asks,odd,cents:pick?pick.item.cents:null,sizes:use.sizes||[],options:r.item.options||[],
-        ok:!!pick&&!!pick.item.sure&&!odd,keep:!odd};});
+        ok:!!pick&&!!pick.item.sure&&!odd&&!r.check,keep:!odd,twice:r.twice};});
   }
   function pick(row,n){const c=row.choices[n];row.cents=c.item.cents;row.sizes=c.item.sizes||[];row.options=(c.item.options&&c.item.options.length)?c.item.options:row.options;row.picked=n;row.ok=true;return row;}
   /* What the menu can hold: one price, plus groups whose choices add to it. Sizes become a group on top of the smallest price. */
@@ -95,6 +106,7 @@ function helperReview(){
       ${r.keep&&r.asks?`<p class="hint">The prices differ. Which one here?</p><div class="hp-picks">${r.choices.map((c,k)=>`<button class="btn btn-s ${r.picked===k?"on":""}" data-hp-pick="${n}:${k}" type="button" aria-pressed="${r.picked===k}"><b>${c.item.sizes&&c.item.sizes.length>1?"from ":""}${money(c.item.cents)}</b><span>${esc(c.from.join(", "))}</span></button>`).join("")}</div>`:""}
       ${r.keep&&!r.asks?r.sizes.length>1?`<p>${price(r)}</p>${r.ok?"":r.sizes.every(z=>z.cents>0)?`<button class="btn btn-s" data-hp-ok="${n}" type="button">These prices are right</button>`:`<p class="err">A size price could not be read. Leave this one out and add it yourself.</p>`}`
         :`<div class="row"><label class="hp-price">$ <input data-hp-price="${n}" type="text" inputmode="decimal" value="${r.cents?(r.cents/100).toFixed(2):""}" aria-label="Price of ${esc(r.name)}"></label>${r.ok?"":r.cents?`<button class="btn btn-s" data-hp-ok="${n}" type="button">Price is right</button>`:`<span class="err">Type the price</span>`}</div>`:""}
+      ${r.twice?`<p class="hint">${esc(r.twice)} lists this name more than once at different prices, so we kept each one. Leave one out if it is a mistake.</p>`:""}
       ${r.odd?`<p class="hint">${r.layout==="half_and_half"?"Half-and-half cannot be ordered online yet.":"This one does not fit a normal dish."} ${r.keep?"It will be added as a simple dish.":"It is left out for now."}</p>`:r.note?`<p class="hint">${esc(r.note)}</p>`:""}
       ${r.options.length?`<p class="hint">${r.options.map(o=>esc(o.name)+": "+o.choices.map(c=>esc(c.name)+(c.cents?" +"+money(c.cents):"")).join(", ")).join("<br>")}</p>`:""}</div>`;};
   const need=rows.filter(r=>r.keep&&(HelperCore.waiting([r]).length||r.picked!=null)),rest_=rows.filter(r=>!need.includes(r)),secs=[...new Set(rest_.map(r=>r.section))];
@@ -143,7 +155,7 @@ function bindHelper(){
     hpRun("Reading your website. This can take a minute or two.",async()=>{const d=await CD.setupHelper({kind:"site",url});
       if(!d.readable)throw new Error((d.problem||"No menu found there.")+" Photos of your menu work best.");HP.sources=HP.sources.filter(s=>s.label!=="Website");hpAddSource("Website",d.items);});});
   each("drop",i=>{HP.sources.splice(+i,1);render();});
-  on("hpReviewBtn",()=>{const have=new Set(menuItems().map(i=>HelperCore.keyOf(i.name)));HP.rows=HelperCore.merge(HP.sources).filter(r=>!have.has(r.key));HP.error=HP.rows.length?"":"Every dish we read is already on your menu.";if(!HP.rows.length)HP.rows=null;render();});
+  on("hpReviewBtn",()=>{const have=new Set(menuItems().map(i=>HelperCore.keyOf(i.name)));const names=new Set(menuItems().map(i=>i.name.toLowerCase()));HP.rows=HelperCore.merge(HP.sources).filter(r=>r.twice?!names.has(r.name.toLowerCase()):!have.has(r.key));HP.error=HP.rows.length?"":"Every dish we read is already on your menu.";if(!HP.rows.length)HP.rows=null;render();});
   on("hpBack",()=>{HP.rows=null;HP.error="";render();});
   each("keep",i=>{const r=HP.rows[+i];r.keep=!r.keep;render();});
   each("ok",i=>{HP.rows[+i].ok=true;render();});
