@@ -1,0 +1,30 @@
+// CounterDoor — setup-helper. Helps an owner sign up: finds the restaurant, reads its menu.
+// It only suggests. Nothing is saved here: the owner checks everything in the app, and the app saves it.
+// The AI key comes only from the Edge Function secret ANTHROPIC_API_KEY.
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { ask, checkBody, plainError } from "./core.ts";
+
+const ORIGINS = ["https://mdnurdeen.github.io"];
+Deno.serve(async (req) => {
+  const o = req.headers.get("origin") || "";
+  const h = { "access-control-allow-origin": ORIGINS.includes(o) ? o : ORIGINS[0], "access-control-allow-headers": "authorization, apikey, content-type",
+    "access-control-allow-methods": "POST, OPTIONS", vary: "origin" };
+  const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...h, "content-type": "application/json" } });
+  if (req.method === "OPTIONS") return new Response(null, { headers: h });
+  if (req.method !== "POST") return json({ error: "POST only" }, 405);
+  const auth = req.headers.get("authorization") || "";
+  if (!/^Bearer\s+\S+/.test(auth)) return json({ error: "Sign in again." }, 401);
+  if (Number(req.headers.get("content-length") || 0) > 9_000_000) return json({ error: "That file is too large. Send fewer pages at a time." }, 413);
+  const key = Deno.env.get("ANTHROPIC_API_KEY");
+  if (!key) return json({ error: "The sign-up helper is not switched on yet. You can type everything in for now." }, 503);
+  let body: unknown;
+  try { body = await req.json(); } catch { return json({ error: "bad request" }, 400); }
+  const c = checkBody(body);
+  if ("error" in c) return json({ error: c.error }, 400);
+  const asUser = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+    global: { headers: { Authorization: auth } }, auth: { persistSession: false, autoRefreshToken: false } });
+  const { error } = await asUser.rpc("member_ai_begin", { p_kind: c.kind });
+  if (error) return json({ error: error.message }, 403);
+  try { return json({ ok: true, data: await ask(c, key, fetch) }); }
+  catch (e) { console.error("setup-helper", c.kind, String((e as Error).message || e).slice(0, 300)); return json({ error: plainError(e) }, 502); }
+});

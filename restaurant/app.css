@@ -336,3 +336,16 @@ body:has(#order.is-on):not(:has(#sheet > *)) .toast { bottom: calc(168px + var(-
 .turn-more { display: flex; align-items: center; gap: 4px; min-height: 24px; padding-left: 34px; color: var(--ink-2); font-size: .875rem; } .turn-more > .i { width: 16px; height: 16px; transition: transform .15s; } .turns[open] .turn-more > .i { transform: rotate(90deg); }
 .turns ol { margin: 0; padding: 0 0 8px; list-style: none; } .turns li { min-height: 44px; border-top: 1px solid var(--line); font-size: .9375rem; }
 .set-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; } .set-lock { display: inline-flex; flex: none; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; } .set-lock > .i { width: 18px; height: 18px; }
+
+/* sign-up helper */
+.hp h3 { margin: 14px 0 6px; font-size: 16px; } .hp .btn-block { margin-top: 10px; }
+.hp-match { display: grid; gap: 2px; padding: 12px 0; border-top: 1px solid var(--line); } .hp-match .btn { margin-top: 8px; justify-self: start; }
+.hp-busy { display: flex; align-items: center; gap: 10px; margin: 10px 0 0; font-weight: 600; }
+.hp-busy i { width: 16px; height: 16px; border: 2px solid var(--line); border-top-color: currentColor; border-radius: 50%; animation: hp-turn .8s linear infinite; }
+@keyframes hp-turn { to { transform: rotate(1turn); } } @media (prefers-reduced-motion: reduce) { .hp-busy i { animation-duration: 3s; } }
+.hp-days { margin: 8px 0; } .hp-days div { display: flex; justify-content: space-between; padding: 5px 0; } .hp-days dd { margin: 0; }
+.hp-src, .hp .row { display: flex; align-items: center; gap: 10px; } .hp .grow { flex: 1; min-width: 0; }
+.hp-dish { padding: 12px 0; border-top: 1px solid var(--line); } .hp-dish.is-out { opacity: .55; } .hp-dish.is-ask { padding-left: 10px; border-left: 3px solid var(--amber, #d98a00); }
+.hp-dish p { margin: 6px 0 0; } .hp-picks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.hp-picks .btn { display: grid; gap: 0; min-height: 52px; padding: 6px 14px; text-align: left; } .hp-picks .btn span { font-size: 13px; font-weight: 400; } .hp-picks .btn.on { outline: 2px solid currentColor; }
+.hp-price input { width: 96px; } .hp .err { color: var(--red-text, #a32020); } .hp .is-off { opacity: .5; pointer-events: none; }

@@ -804,13 +804,23 @@
       const out = await rpc("member_update_restaurant_content", { p_patch: patch || {} });
       await refresh(); return out;
     },
-    async upsertMenuGroup(group) {
-      const out = await rpc("member_upsert_menu_group", { p: group || {} });
-      await refresh(); return out;
+    /* Sign-up helper. Its answers are already plain words, so they are shown as they are. */
+    async setupHelper(body) {
+      const res = await fetch(CONFIG.supabaseUrl + "/functions/v1/setup-helper", { method: "POST", body: JSON.stringify(body), signal: AbortSignal.timeout(150000),
+        headers: { apikey: CONFIG.anonKey, Authorization: await authHeader(), "Content-Type": "application/json" } })
+        .catch((e) => { throw new Error(/abort|timeout/i.test(String(e && e.name)) ? "That took too long. Try one page at a time." : "The helper did not answer. Check the internet and try again."); });
+      const out = await res.json().catch(() => null);
+      if (!res.ok || !out || !out.ok) throw new Error(out && out.error || (res.status === 404 ? "The sign-up helper is not switched on yet. You can type everything in for now." : "The helper could not do that. Try again."));
+      return out.data;
     },
-    async upsertMenuItem(item) {
+    /* later = true: many saves in a row; the caller refreshes once at the end. */
+    async upsertMenuGroup(group, later) {
+      const out = await rpc("member_upsert_menu_group", { p: group || {} });
+      if (!later) await refresh(); return out;
+    },
+    async upsertMenuItem(item, later) {
       const out = await rpc("member_upsert_menu_item", { p: item || {} });
-      await refresh(); return out;
+      if (!later) await refresh(); return out;
     },
     async archiveMenuItem(itemId) {
       const out = await rpc("member_archive_menu_item", { p_item_id: itemId });
