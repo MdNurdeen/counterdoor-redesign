@@ -91,7 +91,8 @@ function applyShelf(shelf) {
     lat: sh.location && sh.location.lat != null ? Number(sh.location.lat) : sh.lat != null ? Number(sh.lat) : null,
     lon: sh.location && sh.location.lng != null ? Number(sh.location.lng) : sh.lon != null ? Number(sh.lon) : null,
     minimumDeliveryCents: c.minimum_order_cents || 0,
-    taxRate: (c.tax_rate_bp || 0) / 10000,
+    taxRate: (c.tax_rate_bp || 0) / 10000, taxLabel: c.tax_label || "",
+    taxKnown: typeof c.tax_rate_bp === "number" && ("tax_label" in c || c.tax_rate_bp > 0),   // a real 0% is a rate too; an old saved copy with 0 is not
     scheduleMaxDays: Number(sh.schedule_max_days) || 3,
     address: r.address || "", phoneDisplay: phone,
     phoneHref: phone ? "tel:" + phone.replace(/[^+0-9]/g,"") : "",
@@ -842,14 +843,14 @@ function cartTotals() {
            count: state.cart.reduce((n, l) => n + l.qty, 0) };
 }
 /* Money config sanity (Noor, Dec 18: checkout showed Delivery $0.00 /
-   Tax (15% HST) $0.00 from a zeroed/stale config). A 0% tax rate under
-   an HST label, or an all-zero delivery formula, is never shown as a
+   Tax (15% HST) $0.00 from a zeroed/stale config). A missing tax
+   rate, or an all-zero delivery formula, is never shown as a
    real $0.00: totals say "Updating…" and a fresh shelf is fetched.
    Returning customers with a cached old shelf self-heal on the poll /
    this forced refresh — no manual cache clear. */
 function moneyConfigReady() {
   if (!contentLoaded) return false;
-  if (!(RESTAURANT.taxRate > 0)) return false;
+  if (!RESTAURANT.taxKnown) return false;
   if (state.fulfilment === "delivery" && RESTAURANT.deliveryEnabled &&
       !(RESTAURANT.deliveryBaseFeeCents > 0 || RESTAURANT.deliveryPerKmCents > 0))
     return false;
@@ -1014,8 +1015,8 @@ function renderCart() {
   const moneyReady = moneyConfigReady();
   if (!moneyReady && t.count > 0) refreshMoneyConfig();
   const taxLabel = $("sumTaxLabel");
-  if (taxLabel) taxLabel.textContent = RESTAURANT.taxRate > 0
-    ? `Tax (${Math.round(RESTAURANT.taxRate * 1000) / 10}% HST)` : "Tax (HST)";
+  if (taxLabel) taxLabel.textContent = RESTAURANT.taxKnown
+    ? `Tax (${Math.round(RESTAURANT.taxRate * 10000) / 100}%${RESTAURANT.taxRate > 0 && RESTAURANT.taxLabel ? " " + RESTAURANT.taxLabel : ""})` : "Tax";
   $("sumTax").textContent = !moneyReady ? (moneyConfigStuck() ? "\u2014" : "Updating\u2026") : taxReady ? money(t.tax) : "At payment";
   if (!moneyReady && state.fulfilment === "delivery" && t.deliveryFeeKnown)
     $("sumDelivery").textContent = moneyConfigStuck() ? "\u2014" : "Updating\u2026";
