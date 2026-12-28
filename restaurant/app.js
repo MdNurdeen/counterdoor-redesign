@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.5.3";
+const VERSION="v3.5.5";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -283,55 +283,17 @@ function setupIdentity(){
       <button class="btn btn-s btn-block" id="inviteBtn" type="button">Join with invite code</button></div>`:""}`:""}
   ${setupNav("Save and continue")}`;
 }
-function hoursPrefill(){
-  const h=cfg().hours||{};
-  const first=DAYS.map(([d])=>h[d]).find(x=>x&&x.open&&x.close)||{open:"",close:""};
-  const openDays=DAYS.filter(([d])=>h[d]&&h[d].open&&!h[d].closed).map(([d])=>d);
-  return{open:first.open,close:first.close,days:openDays.length?openDays:DAYS.map(([d])=>d)};
-}
-function hoursFields(p){
-  p=p||"";
-  const hp=hoursPrefill();
-  const alwaysDays=DAYS.filter(([d])=>{const h=(cfg().hours||{})[d];return h&&h.always;}).map(([d])=>d);
-  const overnight=hp.close<=hp.open;
-  return `<div class="card">
-    ${switchRow(p+"alwaysOpen","Always open (24 hours)","Every day, around the clock. Pause orders still overrides.",alwaysDays.length===7)}
-    <div id="${p}hoursDetail" ${alwaysDays.length===7?"hidden":""}>
-    <div class="field"><label>Or 24 hours on these days only</label>
-      <div class="days">${DAYS.map(([d,label])=>
-        `<button class="day ${alwaysDays.includes(d)?"on":""}" data-${p}always-day="${d}" type="button" aria-pressed="${alwaysDays.includes(d)}">${label} 24h</button>`).join("")}</div></div>
-    <div class="grid2">
-      <div class="field"><label for="${p}openTime">Opens</label><input id="${p}openTime" type="time" value="${esc(hp.open)}"></div>
-      <div class="field"><label for="${p}closeTime">Closes</label><input id="${p}closeTime" type="time" value="${esc(hp.close)}">${fieldErr(p+"closeTime")}</div>
-    </div>
-    <p class="hint" id="${p}overnightHint">${overnight?"Closing time is after midnight — for example 10:00 a.m. to 2:00 a.m. the next morning.":"If you close after midnight, set the closing time to the early-morning time, for example 2:00 a.m."}</p>
-    <div class="field"><label>Open on</label>
-      <div class="days">${DAYS.map(([d,label])=>
-        `<button class="day ${hp.days.includes(d)?"on":""}" data-${p}day="${d}" type="button" aria-pressed="${hp.days.includes(d)}">${label}</button>`).join("")}</div>
-      ${fieldErr(p+"openDays")}</div>
-    <p class="hint">One set of hours for every open day. For a holiday, pause orders that day from the Orders screen.</p>
-    </div>
-  </div>`;
-}
-function readHours(p){
-  p=p||"";
-  const open=$(p+"openTime").value,close=$(p+"closeTime").value;
-  const alwaysAll=$(p+"alwaysOpen")&&$(p+"alwaysOpen").classList.contains("on");
-  const alwaysDays=[...document.querySelectorAll(`[data-${p}always-day].on`)].map(b=>b.dataset[p+"alwaysDay"]||b.getAttribute("data-"+p+"always-day"));
-  if(!alwaysAll&&(!open||!close))fieldFail(p+"closeTime","Pick opening and closing times.");
-  if(!alwaysAll&&open===close)fieldFail(p+"closeTime","Opening and closing times are the same. Pick different times, or turn on Always open.");
-  const days=[...document.querySelectorAll(`[data-${p}day].on`)].map(b=>b.getAttribute("data-"+p+"day"));
-  if(!alwaysAll&&!days.length&&!alwaysDays.length)fieldFail(p+"openDays","Pick at least one open day.");
-  const hours={};DAYS.forEach(([d])=>{hours[d]=(alwaysAll||alwaysDays.includes(d))
-    ?(open&&close&&open!==close?{always:true,open,close}:{always:true})
-    :days.includes(d)?{open,close}:{closed:true};});
-  return{hours,overnight:!alwaysAll&&close<open};
-}
+/* What sign-up shows first: saved hours, else what the helper found, else every day open with no times yet. */
+function setupHoursNow(){const h=cfg().hours||{};return Object.keys(h).length?h:helperHours()||{};}
+/* Noor, Dec 28: when every day is known, show the hours and an Edit button, not the whole form. */
+function hoursEditing(){const h=setupHoursNow();return S.hoursEdit||!DAYS.every(([d])=>h[d]&&(h[d].closed||h[d].always||(h[d].open&&h[d].close)));}
+const hoursOf=x=>x.closed?"Closed":x.always?"24 hours":hpTime(x.open)+" to "+hpTime(x.close);
 function setupHours(){
   return `<h1>Opening hours</h1>
   <p class="sub">When customers can order.</p>
-  ${helperHoursCard()}
-  ${hoursFields("")}
+  ${helperHoursNote()}
+  ${hoursEditing()?dayHours(setupHoursNow(),"open"):`<div class="card"><dl class="hp-days">${DAYS.map(([d])=>`<div><dt>${DAY_NAMES[d]}</dt><dd>${esc(hoursOf(setupHoursNow()[d]))}</dd></div>`).join("")}</dl>
+    <button class="btn btn-s btn-block" id="editHoursBtn" type="button">Edit hours</button></div>`}
   ${setupNav("Save and continue")}`;
 }
 function menuGroups(){const sh=shelf();return sh&&sh.groups?sh.groups:[];}
@@ -1961,9 +1923,8 @@ async function setupNext(){
       DL.sync(mem.slug,!!pt).then(d=>{if(d&&d.updated)toast(`New details sent to ${d.updated} delivery ${d.updated===1?"company":"companies"}.`);})
         .catch(e=>toast("Saved here, but delivery companies did not get the new address: "+(e.message||"try again")));
   }else if(step===3){
-    const {hours,overnight}=readHours("");
+    const {hours}=hoursEditing()?readDayHours():{hours:setupHoursNow()};
     await CD.updateRestaurantContent({hours});
-    if(overnight)S.notice="Hours saved — closing time is after midnight.";
   }else if(step===4){
     if(!menuItems().length)throw new Error("Add at least one menu item with a price to continue.");
   }else if(step===5){
@@ -2064,24 +2025,10 @@ function bind(){
     S.notice="Invite accepted. Finish setup for your restaurant.";
   }));
   on("backBtn",()=>{S.step=Math.max(2,S.step-1);if(!S.editingSetup)saveProgress({step:S.step});S.error="";S.notice="";render();});
-  bindHelper();
+  bindHelper();bindOwner();on("editHoursBtn",()=>{S.hoursEdit=true;render();});
   on("nextBtn",()=>guard(setupNext));
   document.querySelectorAll("[data-day],[data-always-day],[data-set-day],[data-set-always-day]").forEach(b=>b.onclick=()=>{
     b.classList.toggle("on");b.setAttribute("aria-pressed",b.classList.contains("on"));});
-  ["","set-"].forEach(p=>{
-    on(p+"alwaysOpen",()=>{const el=$(p+"alwaysOpen");el.classList.toggle("on");
-      el.setAttribute("aria-checked",el.classList.contains("on"));
-      document.querySelectorAll(`[data-${p}always-day]`)
-        .forEach(b=>{b.classList.toggle("on",el.classList.contains("on"));
-          b.setAttribute("aria-pressed",el.classList.contains("on"));});
-      const det=$(p+"hoursDetail");if(det)det.hidden=el.classList.contains("on");});
-    const oc=$(p+"closeTime"),oo=$(p+"openTime");
-    const hint=()=>{const h=$(p+"overnightHint");if(!h||!oc||!oo)return;
-      h.textContent=oc.value&&oo.value&&oc.value<oo.value
-        ?"Closing time is after midnight — for example 10:00 a.m. to 2:00 a.m. the next morning."
-        :"If you close after midnight, set the closing time to the early-morning time, for example 2:00 a.m.";};
-    if(oc)oc.onchange=hint;if(oo)oo.onchange=hint;
-  });
   document.querySelectorAll("[data-pause-mins]").forEach(b=>b.onclick=()=>{
     S.pauseMins=+b.dataset.pauseMins;
     document.querySelectorAll("[data-pause-mins]").forEach(x=>{
