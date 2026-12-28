@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.4.12";
+const VERSION="v3.4.13";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -273,6 +273,7 @@ function setupIdentity(){
   const noRest=!status().memberRole;
   return `<h1>Your restaurant</h1>
   <p class="sub">The basics customers see. Logo and GST/HST can wait.</p>
+  ${helperFindCard()}
   ${identityFields()}
   ${noRest?`<div class="note note-info">Joining a restaurant that already exists?
     <button class="quiet" id="inviteToggle" type="button">Use an invite code</button></div>
@@ -328,6 +329,7 @@ function readHours(p){
 function setupHours(){
   return `<h1>Opening hours</h1>
   <p class="sub">When customers can order.</p>
+  ${helperHoursCard()}
   ${hoursFields("")}
   ${setupNav("Save and continue")}`;
 }
@@ -347,6 +349,7 @@ function setupMenu(){
   const ungrouped=items.filter(i=>!gname[i.group_id]);
   return `<h1>Your menu</h1>
   <p class="sub">Items and prices are enough to start. Add a photo now or later — no photo means a clean placeholder, never another dish's picture.</p>
+  ${helperMenuCard()}
   <div class="card">
     ${items.length?`<p><b>${items.length} item${items.length===1?"":"s"}</b> on the menu.</p>
       <div class="menu-list">${list}${ungrouped.length?`<div class="menu-group">Menu</div>`+ungrouped.map(i=>
@@ -2056,6 +2059,7 @@ function bind(){
     S.notice="Invite accepted. Finish setup for your restaurant.";
   }));
   on("backBtn",()=>{S.step=Math.max(2,S.step-1);if(!S.editingSetup)saveProgress({step:S.step});S.error="";S.notice="";render();});
+  bindHelper();
   on("nextBtn",()=>guard(setupNext));
   document.querySelectorAll("[data-day],[data-always-day],[data-set-day],[data-set-always-day]").forEach(b=>b.onclick=()=>{
     b.classList.toggle("on");b.setAttribute("aria-pressed",b.classList.contains("on"));});
