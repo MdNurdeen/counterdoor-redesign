@@ -334,7 +334,7 @@
     if (CONFIG.restaurantApp && (!getSession() || !membership || !membership.role)) {
       const cleared = clearRestaurantIdentity(load());
       lastSyncAt = 0; ordersError = "";
-      if (stableStringify(cleared) !== before || hadMembership) save(cleared, false, true);
+      if (stableStringify(cleared) !== before || hadMembership || membership) save(cleared, false, true);
       return load();
     }
     if (CONFIG.restaurantApp && membership) {
@@ -524,7 +524,11 @@
 
   async function fetchMembership() {
     const sess = getSession();
-    if (!sess || !sess.user) { membership = null; return null; }
+    if (!sess) { membership = null; return null; }
+    /* A link or Google sign-in whose user lookup was cut off: look it up again, or the app would wait forever. */
+    if (!sess.user) { const user = await request("/auth/v1/user", { method: "GET" }); const now = getSession();
+      if (!now || now.access_token !== sess.access_token) return membership;
+      now.user = user; setSession(now); sess.user = user; }
     const rows = await request(
       "/rest/v1/restaurant_members?select=role,restaurant_id,restaurants(slug,name)&user_id=eq." +
       encodeURIComponent(sess.user.id), { method: "GET" });
@@ -578,6 +582,7 @@
                email: (membership && membership.email) ||
                       (sess && sess.user && sess.user.email) || "",
                memberRole: membership && membership.role || null,
+               memberChecked: !!membership, // true once the server has answered, also when this account has no restaurant yet
                label: shownError ? "Connection problem"
                  : sess ? "Connected — signed in" : CONFIG.restaurantApp ? "Signed out" : "Connected" };
     },
