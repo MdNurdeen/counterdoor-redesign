@@ -82,7 +82,7 @@
   window.fetch = async function (input, init) {
     const res = await early(input, init);
     try {
-      if (!res.ok && /\/rpc\/get_public_shelf(\?|$)/.test(String((input && input.url) || input))) {
+      if (!res.ok && /\/rpc\/get_(public|preview)_shelf(\?|$)/.test(String((input && input.url) || input))) {
         const d = await res.clone().json();
         if (/not available|not found/i.test(String((d && d.message) || ""))) {
           window.__cdUnknownRestaurant = true;

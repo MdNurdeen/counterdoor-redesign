@@ -20,6 +20,9 @@
       return /^[a-z0-9][a-z0-9-]{0,79}$/i.test(v) ? v.toLowerCase() : "";
     } catch (e) { return ""; }
   })();
+  /* The owner's own look at a page that is not open yet. The pass lasts two hours and cannot order. */
+  const previewPass = (() => { try { const v = new URLSearchParams(global.location.search).get("preview") || ""; return /^[a-f0-9]{64}$/.test(v) ? v : ""; } catch (e) { return ""; } })();
+  const publicShelf = (slug) => previewPass ? rpc("get_preview_shelf", { p_slug: slug, p_token: previewPass }) : rpc("get_public_shelf", { p_slug: slug });
   const CONFIG = {
     supabaseUrl: OVERRIDE.supabaseUrl || "https://rdvoqnplljmwikmqquuw.supabase.co",
     // Publishable anon key (filled Dec 17, 2026 night; 04 RPCs applied
@@ -388,9 +391,9 @@
     let shelf;
     if (CONFIG.restaurantApp && getSession() && membership && membership.role) {
       try { shelf = await rpc("member_get_shelf", { p_slug: slug }); }
-      catch (e) { shelf = await rpc("get_public_shelf", { p_slug: slug }); }
+      catch (e) { shelf = await publicShelf(slug); }
     } else {
-      shelf = await rpc("get_public_shelf", { p_slug: slug });
+      shelf = await publicShelf(slug);
     }
     let remoteOrders = [];
     /* Customer page: member orders are NEVER loaded here, even if a

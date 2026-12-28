@@ -3,7 +3,7 @@ export const MODEL = "claude-sonnet-5-6";
 const API = "https://api.anthropic.com/v1/messages";
 // Delivery apps do not allow their pages to be read by machines. Owners can send screenshots of their own menu there instead.
 const NOT_READ = ["ubereats.com", "doordash.com", "skipthedishes.com", "order.online", "grubhub.com", "foodora.ca", "fantuan.ca"];
-export type Job = { kind: "find"; name: string; place: string } | { kind: "site"; url: string } |
+export type Job = { kind: "find"; name: string; place: string } | { kind: "site"; url: string; place: string } |
   { kind: "photo"; files: Array<{ type: string; data: string }> };
 
 export function checkBody(b: any): Job | { error: string } {
@@ -18,7 +18,7 @@ export function checkBody(b: any): Job | { error: string } {
     const host = u.hostname.toLowerCase();
     if (!/^https?:$/.test(u.protocol) || !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(host) || u.username || u.port) return { error: "That website link does not look right." };
     if (NOT_READ.some((d) => host === d || host.endsWith("." + d))) return { error: "Delivery app pages cannot be read. Add screenshots of your menu there instead." };
-    return { kind: "site", url: u.href.slice(0, 250) };
+    return { kind: "site", url: u.href.slice(0, 250), place: text(b.place, 200) };
   }
   if (b?.kind === "photo") {
     const files = Array.isArray(b.files) ? b.files : [];
@@ -67,7 +67,7 @@ export async function ask(c: Job, key: string, f: typeof fetch) {
       { type: "web_fetch_20250910", name: "web_fetch", max_uses: 3, blocked_domains: NOT_READ, max_content_tokens: 12000 }];
   } else if (c.kind === "site") {
     const host = new URL(c.url).hostname.replace(/^www\./, "");
-    content = `Read the full menu on this restaurant's website: ${c.url}\nOpen the menu pages or menu PDF it links to if the menu is not on this page.`;
+    content = `Read the full menu on this restaurant's website: ${c.url}\nOpen the menu pages or menu PDF it links to if the menu is not on this page.${c.place ? `\nThis is for the location at: ${c.place}\nIf the site has a separate menu or prices for each location, copy only this location's, and leave the location's name out of the section names.` : ""}`;
     tools = [{ type: "web_fetch_20250910", name: "web_fetch", max_uses: 6, allowed_domains: [host], max_content_tokens: 40000 }];
   } else {
     content = [...c.files.map((x) => ({ type: x.type === "application/pdf" ? "document" : "image", source: { type: "base64", media_type: x.type, data: x.data } })),

@@ -20,6 +20,7 @@
     addManifest("manifest.webmanifest");
     return;
   }
+  if (q.get("preview")) return;
   try { localStorage.setItem(KEY, slug); } catch (e) {}
   var abs = function (p) { return new URL(p, location.href).href; };
   var start = abs("./?restaurant=" + encodeURIComponent(slug));

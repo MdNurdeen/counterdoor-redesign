@@ -72,7 +72,7 @@
     if (/permission denied|row-level security|rls/i.test(m)) return "Your account is signed in, but the restaurant system would not share your restaurant yet. Try again in a moment — if this stays, the owner link needs checking.";
     if (/jwt|token.*(expired|invalid)|session.*expired/i.test(m)) return "Your sign-in expired. Sign in again to reconnect this device.";
     if (/same pin|pin.*(duplicate|different|already used|must be different)/i.test(m)) return "Staff, Manager and Owner PINs must all be different. Pick a different PIN.";
-    if (/pin.*(too easy|trivial|guess)/i.test(m)) return "That PIN is too easy to guess. Use 6 digits that are not repeated or a simple sequence.";
+    if (/pin.*(too easy|trivial|guess)/i.test(m)) return "That PIN is too easy to guess. Use digits that are not repeated or a simple sequence.";
     if (/wrong pin|pin.*incorrect|incorrect.*pin|that pin is not right/i.test(m)) return "That PIN is not right. Check it and try again.";
     if (/cooldown|paused.*login|too many.*pin/i.test(m)) return "That login is paused after wrong tries. Wait for the countdown, then try again.";
     if (/refund/i.test(m) && /could not|not sent|try again|exceeds|more than|remaining/i.test(m))
@@ -805,6 +805,9 @@
       }
       return CONFIG.supabaseUrl + "/storage/v1/object/public/counterdoor-images/" + name;
     },
+    async preview() { return (await rpc("member_preview", {})).token; },
+    async openPage() { const out = await rpc("member_open_page", {}); await refresh(); save(load(), false, true); return out; },
+    async setLink(slug) { const out = await rpc("member_set_link", { p_slug: slug }); membership = null; await fetchMembership(); await refresh(); save(load(), false, true); return out; },
     async updateRestaurantContent(patch) {
       const out = await rpc("member_update_restaurant_content", { p_patch: patch || {} });
       await refresh(); return out;
