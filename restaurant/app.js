@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.4.11";
+const VERSION="v3.4.12";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -377,6 +377,16 @@ function switchRow(id,title,desc,on){
     ${desc?`<br><span class="d">${esc(desc)}</span>`:""}</span>
     <button class="sw ${on?"on":""}" id="${id}" type="button" role="switch" aria-checked="${!!on}" aria-label="${esc(title)}"><i></i></button></div>`;
 }
+/* Tax follows the province in the restaurant's address. The owner can switch that off and type a rate, 0 included
+   (Noor, Dec 28: rates go up and down, and governments pause them). The server keeps the rates. */
+const pct=bp=>String(Math.round(Number(bp))/100)+"%";
+function taxFields(p,c){
+  const info=c.tax_info,auto=!!info&&c.tax_auto!==false;
+  const box=`<div class="field" id="${p}taxBox" ${auto?"hidden":""}><label for="${p}taxRate">Your tax rate (%)</label>
+        <input id="${p}taxRate" type="number" min="0" max="30" step="0.01" inputmode="decimal" value="${esc(String((c.tax_rate_bp==null?1400:c.tax_rate_bp)/100))}">
+        <p class="hint">0 means customers pay no tax.</p>${fieldErr(p+"taxRate")}</div>`;
+  return info?switchRow(p+"swTax","Automatic tax",`${info.province}: ${pct(info.rate_bp)} ${info.label}, from your address`,auto)+box:box;
+}
 function orderingFields(p){
   p=p||"";
   const c=cfg();
@@ -389,9 +399,8 @@ function orderingFields(p){
     <div class="grid2">
       <div class="field"><label for="${p}prepMin">Prep time (minutes)</label>
         <input id="${p}prepMin" type="number" min="5" max="180" inputmode="numeric" value="${esc(realPrep(c.prep_default_min,PREP_DEFAULT))}">${fieldErr(p+"prepMin")}</div>
-      <div class="field"><label for="${p}taxRate">Tax rate (%)</label>
-        <input id="${p}taxRate" type="number" min="0" max="30" step="0.01" inputmode="decimal" value="${esc(((c.tax_rate_bp||1500)/100).toFixed(2).replace(/\.?0+$/,"")||"15")}">${fieldErr(p+"taxRate")}</div>
     </div>
+    ${taxFields(p,c)}
     <div class="field"><label for="${p}minimum">Minimum order ($) <span class="hint">0 for none</span></label>
       <input id="${p}minimum" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(((c.minimum_order_cents==null?1500:c.minimum_order_cents)/100).toFixed(2))}">${fieldErr(p+"minimum")}</div>
   </div>
@@ -446,7 +455,7 @@ function readOrdering(p){
   const pickup=$(p+"swPickup").classList.contains("on");
   const delivery=$(p+"swDelivery").classList.contains("on");
   if(!pickup&&!delivery)fieldFail(p+"swDelivery","Turn on pickup, delivery, or both.");
-  /* Blank = keep the saved value. Typed 0 for tax/fee is never sent
+  /* Blank = keep the saved value. Typed 0 for a fee is never sent
      as a silent zero (money rule) — plain message instead. Minimum
      0 is the one allowed zero: it means no minimum. */
   const num=(id,label,opts)=>{
@@ -464,8 +473,12 @@ function readOrdering(p){
   const prep=parseInt(prepRaw,10);
   if(!(prep>=PREP_MIN&&prep<=PREP_MAX))fieldFail(p+"prepMin","Prep time must be between 5 and 180 minutes.");
   const patch={pickup_enabled:pickup,delivery_enabled:delivery,prep_default_min:prep};
-  const tax=num("taxRate","Tax rate",{noZero:true,max:30});
-  if(tax!=null)patch.tax_rate_bp=Math.round(tax*100);
+  const taxSw=$(p+"swTax");
+  if(taxSw&&taxSw.classList.contains("on"))patch.tax_auto=true;
+  else{const tax=num("taxRate","Tax rate",{max:30});
+    if(taxSw&&tax==null)fieldFail(p+"taxRate","Type your tax rate, or turn on Automatic tax.");
+    if(tax!=null)patch.tax_rate_bp=Math.round(tax*100);
+    if(taxSw)patch.tax_auto=false;}
   const min=num("minimum","Minimum order",{});
   if(min!=null)patch.minimum_order_cents=Math.round(min*100);
   if(delivery&&$(p+"feeBase")){
@@ -2065,6 +2078,10 @@ function bind(){
     document.querySelectorAll("[data-pause-mins]").forEach(x=>{
       x.classList.toggle("on",x===b);x.setAttribute("aria-pressed",x===b);});});
   bindAddressPicker();
+  ["swTax","set-swTax"].forEach(id=>on(id,()=>{
+    const b=$(id),now=!b.classList.contains("on");b.classList.toggle("on",now);b.setAttribute("aria-checked",String(now));
+    $(id.replace("swTax","taxBox")).hidden=now;
+  }));
   ["swPickup","swDelivery","set-swPickup","set-swDelivery","setPause"].forEach(id=>on(id,()=>{
     const el=$(id);el.classList.toggle("on");
     el.setAttribute("aria-checked",el.classList.contains("on"));
