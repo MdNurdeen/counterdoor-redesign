@@ -98,7 +98,7 @@ grant execute on function public.get_preview_shelf(text,text) to anon, authentic
 -- A check that undoes itself, and cancels everything above if anything is wrong.
 do $c$
 declare u uuid; sl text; got text; t text; tok text; h0 text; h1 text;
-  want text := 'rinaldos-italian-american|marios-pizza|restaurant|hidden:restaurant not available|preview:chana-test|bad:preview not available|still hidden:restaurant not available|taken:That link is taken. Try adding your town, like punjabi-kitchen-halifax.|ugly:Use 3 to 40 small letters, numbers and dashes, like marios-pizza.|early:t|open:live|public:chana-test|locked:t|order:t';
+  want text := 'rinaldos-italian-american|marios-pizza|restaurant|hidden:restaurant not available|preview:chana-test|bad:preview not available|still hidden:restaurant not available|taken:That link is taken. Try adding your town, like punjabi-kitchen-halifax.|ugly:Use 3 to 40 small letters, numbers and dashes, like marios-pizza.|early:true|open:live|public:chana-test|locked:true|order:true';
 begin
   select md5(string_agg(a::text, '|' order by id)) into h0 from public.restaurants a;
   select m.user_id into u from public.restaurant_members m join public.restaurants r on r.id = m.restaurant_id where r.status = 'setup' and m.role = 'owner' order by r.created_at desc limit 1;
@@ -118,7 +118,8 @@ begin
     insert into public.access_codes (restaurant_id, role, code_hash) select c.restaurant_id, x, 'x' from public.cd_member_context() c, unnest(array['staff','manager','owner']) x;
     delete from public.pin_sessions where user_id = u;
     insert into public.pin_sessions (user_id, restaurant_id, role, code_version, expires_at) select u, a.restaurant_id, 'owner', a.code_version, now() + interval '1 hour' from public.access_codes a join public.cd_member_context() c on c.restaurant_id = a.restaurant_id where a.role = 'owner';
-    got := got || '|open:' || (public.member_open_page()->>'status') || '|public:' || (public.get_public_shelf('chana-test')->'restaurant'->>'slug');
+    t := public.member_open_page()->>'status'; got := got || '|open:' || t;
+    t := public.get_public_shelf('chana-test')->'restaurant'->>'slug'; got := got || '|public:' || t;
     begin perform public.member_set_link('other-name'); t := 'let in'; exception when others then t := sqlerrm; end; got := got || '|locked:' || (t like 'Your page is already open%');
     got := got || '|order:' || (select count(*) = 1 from public.restaurants where slug = 'punjabi-kitchen' and status = 'live');
     raise exception using errcode = 'CDOK1';

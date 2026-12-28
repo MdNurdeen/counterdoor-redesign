@@ -41,8 +41,11 @@ begin
   select m.user_id into u from public.restaurant_members m join public.restaurants r on r.id = m.restaurant_id where r.status = 'setup' and m.role = 'owner' order by r.created_at desc limit 1;
   begin
     perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true);
-    got := 'staff4:' || (public.member_set_pin('staff', '4826')->>'ok') || ' len:' || (public.member_pin_status()->>'staff_len')
-      || ' right:' || (public.member_verify_pin('staff', '4826')->>'ok') || ' six:' || (public.member_verify_pin('staff', '482613')->>'reason') || ' wrong:' || (public.member_verify_pin('staff', '4827')->>'reason');
+    got := 'staff4:' || (public.member_set_pin('staff', '4826')->>'ok');
+    got := got || ' len:' || (public.member_pin_status()->>'staff_len');
+    got := got || ' right:' || (public.member_verify_pin('staff', '4826')->>'ok');
+    got := got || ' six:' || (public.member_verify_pin('staff', '482613')->>'reason');
+    got := got || ' wrong:' || (public.member_verify_pin('staff', '4827')->>'reason');
     begin perform public.member_set_pin('manager', '7391'); t := 'let in'; exception when others then t := sqlerrm; end; got := got || ' mgr4:' || t;
     begin perform public.member_set_pin('staff', '2345'); t := 'let in'; exception when others then t := sqlerrm; end; got := got || ' easy:' || t;
     got := got || ' same6:' || (public.member_set_pin('manager', '739164')->>'ok') || ' own:' || (public.member_set_pin('owner', '508217')->>'ok')
