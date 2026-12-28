@@ -22,7 +22,7 @@ begin
   end if;
   perform pg_advisory_xact_lock(hashtext('ai_calls'));
   select count(*) into n from public.ai_calls where user_id = v_uid and created_at > now() - interval '1 day' and (kind = 'find') = (p_kind = 'find');
-  if n >= case when p_kind = 'find' then 10 else 40 end then raise exception 'You reached the limit for today. Try again tomorrow, or type it in.'; end if;
+  if n >= (case when p_kind = 'find' then 10 else 40 end) then raise exception 'You reached the limit for today. Try again tomorrow, or type it in.'; end if;
   select count(*) into n from public.ai_calls where created_at > now() - interval '30 days';
   if n >= 1500 then raise exception 'The helper is resting right now. You can type it in for now.'; end if;
   insert into public.ai_calls (user_id, restaurant_id, kind) values (v_uid, v_rid, p_kind);
