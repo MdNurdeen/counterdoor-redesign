@@ -358,6 +358,8 @@ body:has(#order.is-on):not(:has(#sheet > *)) .toast { bottom: calc(168px + var(-
 .o-day { display: grid; grid-template-columns: 44px 108px 1fr; align-items: center; gap: 8px 10px; padding: 8px 0; border-bottom: 1px solid var(--line); } .o-day .field-err { grid-column: 1 / -1; }
 .o-times { display: flex; align-items: center; gap: 6px; } .o-times input { min-width: 0; flex: 1; padding-inline: 8px; } .o-times i { font-style: normal; color: var(--ink-2); }
 .o-days .btn { margin-top: 14px; }
+/* iPhones draw time boxes at their own width and height, wider than the space, unless told not to. */
+input[type="time"] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; text-align: left; } input[type="time"]::-webkit-date-and-time-value { text-align: left; min-height: 1.4em; }
 @media (max-width: 420px) { .o-day { grid-template-columns: 44px 1fr; } .o-times { grid-column: 1 / -1; } }
 #saveOffersBtn { margin-top: 18px; }
 .o-day:not(:has(option[value="open"]:checked)) .o-times { display: none; }

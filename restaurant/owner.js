@@ -81,8 +81,8 @@ function oField(id,label,value,hint,step){return `<div class="card"><div class="
 function oNum(id,label,min,max){const raw=$("set-"+id).value.trim(),v=Number(raw);
   if(raw===""||!isFinite(v))fieldFail("set-"+id,label+" must be a number.");
   if(v<min||v>max)fieldFail("set-"+id,`${label} must be between ${min} and ${max}.`);return v;}
-function dayHours(){const h=cfg().hours||{};
-  return `<div class="card o-days">${DAYS.map(([d,label])=>{const x=h[d]||{},st=x.always?"always":x.open&&!x.closed?"open":"closed";
+function dayHours(h=cfg().hours||{},none="closed"){
+  return `<div class="card o-days">${DAYS.map(([d,label])=>{const x=h[d]||{},st=x.always?"always":x.closed?"closed":x.open?"open":none;
     return `<div class="o-day" data-oday="${d}"><b>${label}</b><select id="set-state-${d}" aria-label="${label}">${[["open","Open"],["closed","Closed"],["always","24 hours"]].map(([v,t])=>`<option value="${v}" ${st===v?"selected":""}>${t}</option>`).join("")}</select>
       <span class="o-times"><input id="set-open-${d}" type="time" aria-label="${label} opens" value="${esc(x.open||"")}"><i>to</i><input id="set-close-${d}" type="time" aria-label="${label} closes" value="${esc(x.close||"")}"></span>${fieldErr("set-close-"+d)}</div>`;}).join("")}
     <button class="btn btn-s" id="copyMon" type="button">Use Monday for every day</button>

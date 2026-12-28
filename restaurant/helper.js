@@ -48,7 +48,6 @@ const DAY_NAMES={mon:"Mon",tue:"Tue",wed:"Wed",thu:"Thu",fri:"Fri",sat:"Sat",sun
 const hpErr=()=>HP.error?`<div class="note note-err" role="alert">${esc(HP.error)}</div>`:"";
 const hpBusy=()=>HP.busy?`<p class="hp-busy" role="status"><i></i>${esc(HP.busy)}</p>`:"";
 const hpTime=t=>{const[h,m]=t.split(":").map(Number);return((h%12)||12)+(m?":"+String(m).padStart(2,"0"):"")+(h<12?" am":" pm");};
-const hpDay=x=>!x||x.state==="unknown"?"Not found":x.state==="closed"?"Closed":x.state==="always"?"24 hours":hpTime(x.open)+" to "+hpTime(x.close)+(x.split?" *":"");
 function hpKeep(){try{localStorage.setItem("counterdoor-helper-found",JSON.stringify({who:status().email,f:HP.found}));}catch(e){}}
 function hpFound(){if(HP.found)return HP.found;try{const s=JSON.parse(localStorage.getItem("counterdoor-helper-found")||"null");if(s&&s.who===status().email)HP.found=s.f;}catch(e){}return HP.found;}
 function helperFindCard(){
@@ -64,13 +63,15 @@ function helperFindCard(){
       <button class="btn btn-s" data-hp-yes="${i}" type="button">Yes, this is mine</button></div>`).join("")
       :`<p class="hint">Nothing found. Check the spelling, or fill in the form below.</p>`:""}</div>`;
 }
-function helperHoursCard(){
-  const f=hpFound();if(!f||!Object.values(f.hours).some(x=>x.state!=="unknown"))return "";
-  const missing=Object.values(f.hours).some(x=>x.state==="unknown"),split=Object.values(f.hours).some(x=>x.split);
-  return `<div class="card hp"><h2>Hours we found</h2><p class="hint">Websites can be out of date. Check every day.</p>
-    <dl class="hp-days">${Object.keys(DAY_NAMES).map(d=>`<div><dt>${DAY_NAMES[d]}</dt><dd>${esc(hpDay(f.hours[d]))}</dd></div>`).join("")}</dl>
-    ${split?`<p class="hint">* Closes in the afternoon and opens again. Only the first part can be used, so set these days yourself.</p>`:""}
-    ${missing||split?`<p class="hint">Some days are missing, so please fill in the hours below.</p>`:`<button class="btn btn-p btn-block" id="hpHoursBtn" type="button">These are right, use them</button><p class="hint">Or set them yourself below.</p>`}</div>`;
+/* The hours found, in the shape the app saves. A day that is unknown, or has two parts, is left without times so the owner has to set it. */
+function helperHours(){
+  const f=hpFound();if(!f||!Object.values(f.hours).some(x=>x.state!=="unknown"))return null;
+  const h={};Object.entries(f.hours).forEach(([d,x])=>{h[d]=x.state==="closed"?{closed:true}:x.state==="always"?{always:true}:x.state==="open"&&!x.split?{open:x.open,close:x.close}:{};});return h;
+}
+function helperHoursNote(){
+  if(Object.keys(cfg().hours||{}).length||!helperHours())return "";
+  const by=t=>Object.entries(hpFound().hours).filter(([,x])=>t(x)).map(([d])=>DAY_NAMES[d]).join(", "),none=by(x=>x.state==="unknown"),split=by(x=>x.state==="open"&&x.split);
+  return `<div class="note note-info">We filled in the hours we found. Websites can be out of date, so check every day.${none?` We could not find ${esc(none)}.`:""}${split?` ${esc(split)}: it closes in the afternoon and opens again. Only one opening and closing time fits here, so set it yourself.`:""}</div>`;
 }
 function helperMenuCard(){
   const f=hpFound(),site=HP.site||(f&&f.website)||"";
@@ -130,8 +131,6 @@ function bindHelper(){
   each("yes",i=>{const m=HP.matches[+i];HP.found=m;HP.site=m.website||"";hpKeep();
     $("rName").value=m.name;if(m.address)$("rAddress").value=m.address;if(m.phone)$("rPhone").value=m.phone;
     toast("Filled in below. Check it, then save.");$("rName").scrollIntoView({block:"center",behavior:"smooth"});});
-  on("hpHoursBtn",()=>guard(async()=>{const h={};Object.entries(HP.found.hours).forEach(([d,x])=>{h[d]=x.state==="closed"?{closed:true}:x.state==="always"?{always:true}:{open:x.open,close:x.close};});
-    await CD.updateRestaurantContent({hours:h});S.step=4;saveProgress({step:4});S.notice="Hours saved.";}));
   if($("hpLabel"))$("hpLabel").onchange=e=>{HP.label=e.target.value;};
   if($("hpSite"))$("hpSite").oninput=e=>{HP.site=e.target.value;};
   if($("hpFiles"))$("hpFiles").onchange=e=>{const files=[...e.target.files],label=HP.label;if(!files.length)return;
