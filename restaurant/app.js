@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.5.7";
+const VERSION="v3.5.8";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.

@@ -2,7 +2,7 @@
    Caches are shared by every site on this address, so this worker only ever
    removes its own old caches. */
 const PREFIX = "counterdoor-order-";
-const CACHE = PREFIX + "3.5.7";
+const CACHE = PREFIX + "3.5.8";
 const SHELL = ["./", "index.html", "styles.css", "app.js", "theme.js", "start.js", "counterdoor-engine.js", "driver-chat.js", "order-change.js", "your-orders.js",
   "fonts/geist-latin.woff2", "images/hero.jpg", "manifest.webmanifest",
   "icon.svg", "icon-192.png", "favicon-32.png"];
@@ -15,7 +15,9 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== self.location.origin) return;
   if (url.pathname.startsWith(new URL("restaurant/", self.registration.scope).pathname)) return;
-  e.respondWith(fetch(e.request).then((res) => {
+  /* The page itself is always checked with the server: phones kept an old copy for up to ten minutes after an update (Noor, Dec 28). */
+  const ask = e.request.mode === "navigate" ? new Request(e.request, { cache: "no-cache" }) : e.request;
+  e.respondWith(fetch(ask).then((res) => {
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {}); }
     return res;
   }).catch(async () => {
