@@ -1,3 +1,4 @@
+-- Applied to the live database on Dec 28 2026 as auto_tax_by_province.
 -- Tax follows the province in the restaurant's address, unless the owner sets their own rate (Noor, Dec 28 2026).
 -- When a province changes its rate, change one row in tax_rates: every automatic restaurant follows at once.
 -- Rates are for restaurant food without alcohol. Quebec is 14.975%; whole basis points make it 14.98%.
@@ -81,7 +82,7 @@ create trigger tax_rates_follow after update of rate_bp on public.tax_rates for 
 
 -- Small changes inside existing functions; each stops the whole script if the text it expects is not there.
 do $do$
-declare d text; n text;
+declare d text; n text; f text;
 begin
   d := pg_get_functiondef('public.member_update_restaurant_content(jsonb)'::regprocedure);
   if position('tax_auto' in d) = 0 then
@@ -108,6 +109,15 @@ begin
     n := replace(d, '''tax_rate_bp'', c.tax_rate_bp,', '''tax_rate_bp'', c.tax_rate_bp, ''tax_label'', public.cd_tax_info(r.id)->>''label'',');
     if n = d then raise exception 'public shelf changed'; end if; execute n;
   end if;
+  -- greatest(0, null) is 0 in Postgres, so a save without a tax rate wrote 0. Only write the tax when one was sent.
+  foreach f in array array['public.cd_member_update_content_v09(jsonb)', 'public.cd_member_set_config_v04(uuid,jsonb)'] loop
+    d := pg_get_functiondef(f::regprocedure);
+    if position('when p_patch->>''tax_rate_bp'' is null' in d) = 0 then
+      n := regexp_replace(d, 'tax_rate_bp = coalesce\(\s*least\(3000,\s*greatest\(0,\s*\(p_patch->>''tax_rate_bp''\)::int\)\),\s*tax_rate_bp\)',
+        'tax_rate_bp = case when p_patch->>''tax_rate_bp'' is null then tax_rate_bp else least(3000, greatest(0, (p_patch->>''tax_rate_bp'')::int)) end');
+      if n = d then raise exception 'save function changed: %', f; end if; execute n;
+    end if;
+  end loop;
 end $do$;
 
 -- Everyone starts automatic: recalculate now.
