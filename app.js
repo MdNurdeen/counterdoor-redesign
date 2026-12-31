@@ -367,6 +367,7 @@ function availableScheduleSlots(now) {
   const bound = earliestValidSchedule(now);
   const slot = new Date(bound);
   slot.setSeconds(0, 0);
+  if (slot < bound) slot.setMinutes(slot.getMinutes() + 1); /* at 2:45:30 the first time is 3:30, not 3:15 */
   slot.setMinutes(Math.ceil(slot.getMinutes() / 15) * 15);
   const max = new Date(now.getTime() + RESTAURANT.scheduleMaxDays * 864e5);
   const lunchInCart = state.cart.some((l) => { const it = findItem(l.itemId); return it && it.lunchWindow; });
