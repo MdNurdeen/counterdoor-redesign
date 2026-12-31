@@ -22,6 +22,10 @@ Live: https://mdnurdeen.github.io/counterdoor-redesign/ and https://mdnurdeen.gi
 - Payments run in Stripe test mode. No real money is charged.
 - The food photos are samples found online (see `images/CREDITS.md`). Replace them with the restaurant's own.
 
+## Server functions
+
+Readable source is in `supabase/functions/`. The four payment functions share `_shared/counterdoor.ts`; each is bundled into one file before it is deployed (`esbuild --bundle --format=esm`), so what runs on the server looks shorter than what is here. Bank setup: `payouts`. Each restaurant connects its own Stripe account and card payments go straight to it.
+
 ## Releasing a change
 
-Change `3.12.0` everywhere it appears: `index.html`, `app.js` and `sw.js` in both folders. That is what makes phones pick up the new version.
+Change `3.13.0` everywhere it appears: `index.html`, `app.js` and `sw.js` in both folders. That is what makes phones pick up the new version.

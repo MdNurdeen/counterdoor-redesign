@@ -2,8 +2,8 @@
    Caches are shared by every site on this address, so this worker only ever
    removes its own old caches. */
 const PREFIX = "counterdoor-order-";
-const CACHE = PREFIX + "3.12.0";
-const SHELL = ["./", "index.html", "styles.css", "app.js", "theme.js", "start.js", "food.js", "counterdoor-engine.js", "driver-chat.js", "order-change.js", "your-orders.js",
+const CACHE = PREFIX + "3.13.0";
+const SHELL = ["./", "index.html", "styles.css", "app.js", "errors.js", "theme.js", "start.js", "food.js", "counterdoor-engine.js", "driver-chat.js", "order-change.js", "your-orders.js",
   "fonts/libre-franklin-latin.woff2", "images/hero.jpg", "manifest.webmanifest",
   "icon.svg", "icon-192.png", "favicon-32.png"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE)
@@ -16,7 +16,7 @@ self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET" || url.origin !== self.location.origin) return;
   if (url.pathname.startsWith(new URL("restaurant/", self.registration.scope).pathname)) return;
   /* The page itself is always checked with the server: phones kept an old copy for up to ten minutes after an update (Noor, Dec 28). */
-  const ask = e.request.mode === "navigate" ? new Request(e.request, { cache: "no-cache" }) : e.request;
+  const ask = e.request.mode === "navigate" || /\.(js|css)$/.test(url.pathname) ? new Request(e.request, { cache: "no-cache" }) : e.request;
   e.respondWith(fetch(ask).then((res) => {
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {}); }
     return res;

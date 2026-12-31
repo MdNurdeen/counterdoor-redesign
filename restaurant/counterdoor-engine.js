@@ -199,7 +199,7 @@
   }
   async function request(path, options) {
     const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(() => ctrl.abort(), 10000) : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), options.wait || 10000) : null;
     try {
       const res = await fetch(CONFIG.supabaseUrl + path, {
         ...options,
@@ -1067,7 +1067,7 @@
     },
     async payChange(id) {
       const s = load(), rid = resolveId(s, id);
-      return (await edge("order-change", { action: "pay", order_id: s.uuids[rid], tracking_token: s.tokens[rid] })).client_secret;
+      return (await edge("order-change", { action: "pay", order_id: s.uuids[rid], tracking_token: s.tokens[rid] }));
     },
     async settleChange(id) {
       const s = load(), rid = resolveId(s, id);
@@ -1182,6 +1182,10 @@
     },
     /* Owner forgot the owner PIN: text code to the owner phone on
        file (server-side), then reset. Requires owner sign-in. */
+    /* Bank setup: { state, live, url? }. Several steps with Stripe, so it may take longer than the rest. */
+    payouts(slug, action) {
+      return request("/functions/v1/payouts", { method: "POST", wait: 30000, body: JSON.stringify({ slug, action }) });
+    },
     ownerRecoveryStart() {
       return edge("owner-recovery", { action: "start" });
     },

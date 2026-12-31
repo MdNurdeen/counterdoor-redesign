@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.12.0";
+const VERSION="v3.13.0";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -162,7 +162,7 @@ function render(){
   else if(S.screen==="waiting")r.innerHTML=viewWaiting();
   else if(S.screen==="setup")r.innerHTML=viewSetup();
   else if(S.screen==="lock")r.innerHTML=viewLock();
-  else r.innerHTML=viewApp();
+  else{payReturn();r.innerHTML=viewApp();}
   bind();
   restoreForm(cap);
   document.querySelectorAll("#root [data-keep]").forEach(el=>{if(tops[el.dataset.keep])el.scrollTop=tops[el.dataset.keep];});
@@ -536,7 +536,7 @@ function setupLink(){
       <li><span class="ic done">${icon("tick")}</span><span><b>${esc(r.name||"Restaurant")}</b> identity and hours saved</span></li>
       <li><span class="ic ${items?"done":"todo"}">${items?icon("tick"):icon("warn")}</span><span>${items} menu item${items===1?"":"s"} with prices</span></li>
       <li><span class="ic ${pinsReady()?"done":"todo"}">${pinsReady()?icon("tick"):icon("warn")}</span><span>Staff, Manager and Owner PINs</span></li>
-      <li><span class="ic todo">${icon("warn")}</span><span><b>Bank and payouts</b> — add it later under More, Payments. Customers already pay by card at checkout; payouts to your bank start once this is connected.</span></li>
+      <li><span class="ic todo">${icon("warn")}</span><span><b>Bank and payouts</b> — connect it later under More, Payments and bank.</span></li>
     </ul>
   </div>
   ${setupNav("Finish setup and enter app")}`;
@@ -696,11 +696,7 @@ function settingsBody(page){
       <div class="field"><label for="set-pin-${role}-again">${ROLE_LABEL[role]} PIN again</label>
       <input id="set-pin-${role}-again" type="password" inputmode="numeric" maxlength="${pinLen(role)}" autocomplete="new-password" placeholder="Type the same ${pinLen(role)} digits">${fieldErr("set-pin-"+role+"-again")}</div>`).join("")}
     <div class="savebar"><button class="btn btn-p btn-block" id="savePinsBtn" type="button">Save PIN changes</button></div>`;}
-  if(page==="payments")return `<h2>Payments</h2>
-    <div class="kv"><span>Bank and payouts</span><span class="badge amber">Not connected</span></div>
-    <p>Customers pay by card at checkout. Payouts to your bank are not connected yet, so no payout date is set. Bank setup happens with the payment provider, never by typing bank details into CounterDoor.</p>
-    <button class="btn btn-s btn-block" id="bankBtn" type="button">Connect bank and payouts</button>
-    <div id="bankExplain" hidden><div class="note note-info">This connection is not switched on yet. When it opens, it will start here and finish with the payment provider.</div></div>`;
+  if(page==="payments")return payoutsPage();
   if(page==="connections")return `<h2>Connections</h2>
     <div class="kv"><span>WhatsApp updates</span><span class="badge amber">Not connected</span></div>
     <p>Customers still see every update on their tracking page.</p>
@@ -854,8 +850,8 @@ function viewMoney(){
   ${top.length?`<section><h2>Best sellers</h2><div class="sellers">${top.map(([n,c])=>
     `<div class="seller"><span>${esc(n)}</span><b>${c}</b><i style="width:${Math.round(c/top[0][1]*100)}%"></i></div>`).join("")}</div></section>`:""}
   ${S.role==="owner"?`<section><h2>Payouts</h2>
-    ${line("Your bank",`<span class="badge amber">Not connected</span>`)}
-    <p class="hint">Customers already pay by card. Payouts to your bank are not connected yet, so there is no payout date.</p></section>`
+    ${line("Your bank",payBadge())}
+    <button class="btn btn-s" data-set-page="payments" type="button">Payments and bank</button></section>`
   :`<section><p class="hint">Payouts and bank details are for the owner only.</p></section>`}
   </div></div>`;
 }
@@ -2399,8 +2395,7 @@ function bind(){
   on("menuBack",()=>{S.nav="settings";render();window.scrollTo(0,0);});
   on("yourPageBtn",()=>{pageDraft=null;S.nav="yourpage";S.setPage="";S.error="";S.notice="";render();window.scrollTo(0,0);});
   if(S.nav==="yourpage")bindYourPage();
-  on("bankBtn",()=>{const el=$("bankExplain");if(el){el.hidden=!el.hidden;
-    if(!el.hidden)el.scrollIntoView({behavior:"smooth",block:"nearest"});}});
+  bindPayouts();
 }
 async function orderAct(act,id){
   const o=CD.getOrder(id);if(!o)return;

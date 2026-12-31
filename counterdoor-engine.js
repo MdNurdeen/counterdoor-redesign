@@ -436,7 +436,7 @@
       hours: c.hours || {}, holidayOverrides: c.holiday_overrides || [],
       deliveryZone: c.delivery_zone || null, shelf: c.shelf || {},
       logoUrl: c.logo_url || null, colourTheme: c.colour_theme || {},
-      font: c.font || null, scheduledCutoffHours: c.scheduled_cutoff_hours,
+      pay: c.pay || {}, font: c.font || null, scheduledCutoffHours: c.scheduled_cutoff_hours,
       whatsapp: {
         verificationEnabled: !!(shelf.whatsapp && shelf.whatsapp.verification_enabled),
         updatesEnabled: !!(shelf.whatsapp && shelf.whatsapp.updates_enabled),
@@ -1027,7 +1027,7 @@
     },
     async payChange(id) {
       const s = load(), rid = resolveId(s, id);
-      return (await edge("order-change", { action: "pay", order_id: s.uuids[rid], tracking_token: s.tokens[rid] })).client_secret;
+      return (await edge("order-change", { action: "pay", order_id: s.uuids[rid], tracking_token: s.tokens[rid] }));
     },
     async settleChange(id) {
       const s = load(), rid = resolveId(s, id);
@@ -1171,7 +1171,7 @@
         { order_id: ref.uuid || ref.rid, tracking_token: ref.token });
       if (!data || !data.client_secret)
         throw new Error("Card payment isn't connected yet — the restaurant can't take online orders yet.");
-      return data.client_secret;
+      return data;
     },
     /* Customer opened a payment link: adopt its tracking token so the
        order loads and payment can be confirmed on this device. */
