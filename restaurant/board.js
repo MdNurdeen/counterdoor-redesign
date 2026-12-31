@@ -190,7 +190,7 @@ function moreSheet(o){
 }
 function refundSheet(o){
   const left=refundLeft(o),already=o.refund?o.refund.amountCents:0;
-  openSheet(`<h2>Send money back</h2><p class="sub">Up to ${money(left)}${already?`. Already sent back ${money(already)}`:""}. It goes to ${esc(firstName(o))}'s card.${foodOnly(o)?" After delivery only the food price can go back, not the tax, delivery fee or tip.":""}</p>
+  openSheet(`<h2>Send money back</h2><p class="sub">Up to ${money(left)}${already?`. Already sent back ${money(already)}`:""}. It goes to ${esc(firstName(o))}'s card.${foodOnly(o)?" After delivery only the food and its tax can go back, not the delivery fee or tip.":""}</p>
     <div class="field"><label for="refundAmt">Amount ($)</label><input id="refundAmt" type="text" inputmode="decimal" placeholder="0.00"><p class="field-err" id="refundAmtErr" hidden></p></div>
     <button class="chip refund-all" id="refundAll" type="button">All of it, ${money(left)}</button>
     <div class="field"><label for="refundReason">Reason</label><input id="refundReason" type="text" maxlength="200" placeholder="Missing item, cold food"><p class="field-err" id="refundReasonErr" hidden></p></div>

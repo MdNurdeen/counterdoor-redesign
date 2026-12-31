@@ -292,7 +292,7 @@
       totalCents: r.total_cents,
       payment: { mode: "card", status: status === "awaiting_payment" ? "awaiting_payment" : "paid" },
       scheduledFor: r.scheduled_for || null,
-      acceptedAt: r.accepted_at || null, promisedReadyAt: r.promised_ready_at || null,
+      acceptedAt: r.accepted_at || null, acceptBy: r.accept_by || null, arrivesAt: r.arrives_at || null, promisedReadyAt: r.promised_ready_at || null,
       prepMinutes: r.prep_minutes || null, substituteRequest: r.substitute_request || null,
       /* A changed order: totalCents stays what was first paid; now is what the order comes to today. */
       change: (r.order_change || {}).req || null, now: (r.order_change || {}).now || null,
