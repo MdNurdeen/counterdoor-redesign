@@ -540,7 +540,7 @@ function headerHeight() {
   return h && !h.hidden ? h.offsetHeight : 0;
 }
 function stickyHeight() {
-  return headerHeight() + (matchMedia("(min-width:960px)").matches ? 0 : Math.max(0, $("categoryNav").offsetHeight - 78)); /* only the names stay, the pictures scroll away */
+  return headerHeight() + (matchMedia("(min-width:960px)").matches ? 0 : $("categoryNav").offsetHeight);
 }
 function setActiveSection(id) {
   const nav = $("categoryNav");
@@ -1153,6 +1153,14 @@ function closeItemModal() {
   document.body.classList.remove("no-scroll");
   if (lastFocus && lastFocus.focus) lastFocus.focus();
 }
+/* A small green, red or yellow dot by the name of each kind of topping. Anything else has none. */
+function tabColour(name) {
+  const n = String(name).toLowerCase();
+  if (/chees|paneer|fromage/.test(n)) return "cheese";
+  if (/meatless|meat[- ]free/.test(n)) return "veg";
+  if (/non[- ]?veg|meat|chicken|beef|pork|lamb|protein|viande/.test(n)) return "meat";
+  return /veg|légume/.test(n) ? "veg" : "other";
+}
 function openItem(item, line) {
   const un = itemUnavailable(item);
   if (un === "soldout") { showToast(`${item.name} is sold out today — the rest of the menu is available.`); announce(`${item.name} is sold out today.`); return; }
@@ -1178,7 +1186,7 @@ function openItem(item, line) {
   const long = (item.options || []).filter((g) => g.type === "multi" && g.choices.length > 3), tabbed = long.length > 1 ? long : [];
   const front = (had && tabbed.find((g) => g.choices.some((c) => had.includes(c.label)))) || tabbed[0]; /* changing a dish opens where its extras are */
   const short = (g) => { const all = tabbed.map((x) => x.label.split(":")[0]); return tabbed.length && all.every((x) => x === all[0]) && g.label.includes(":") ? g.label.split(":").slice(1).join(":").trim() : g.label; };
-  const tabs = tabbed.length ? `<h3 class="tabs-title">${/topping/i.test(tabbed[0].label) ? "Add toppings" : "Add extras"}</h3><div class="option-tabs" role="group" aria-label="Kinds of extras">${tabbed.map((g) => `<button type="button" data-option-tab="${esc(g.id)}" aria-pressed="${g === front}">${esc(short(g))} <span class="tab-price"></span><span class="tab-count"></span></button>`).join("")}</div>` : "";
+  const tabs = tabbed.length ? `<h3 class="tabs-title">${/topping/i.test(tabbed[0].label) ? "Add toppings" : "Add extras"}</h3><div class="option-tabs" role="group" aria-label="Kinds of extras">${tabbed.map((g) => `<button type="button" class="tab-${tabColour(short(g))}" data-option-tab="${esc(g.id)}" aria-pressed="${g === front}">${esc(short(g))} <span class="tab-count"></span><span class="tab-price"></span></button>`).join("")}</div>` : "";
   $("itemModalBody").innerHTML =
     `<p id="itemModalDesc">${esc(item.desc)}</p>${item.dealLabel || item.meta ? `<p class="modal-deal-line">${esc([item.dealLabel, item.meta].filter(Boolean).join(" \u00b7 "))}</p>` : ""}${modalTags ? `<p class="item-tags">${modalTags}</p>` : ""}` + (item.options || []).map((group) => `${group === tabbed[0] ? tabs : ""}
     <fieldset class="option-group${isSizeGroup(group) && group.choices.length <= 4 ? ` is-tiles tiles-${group.choices.length}` : " is-chips"}${tabbed.includes(group) ? " is-tabbed" : ""}" data-group="${esc(group.id)}"${tabbed.includes(group) && group !== front ? " hidden" : ""}>
