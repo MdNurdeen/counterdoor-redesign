@@ -321,20 +321,20 @@ function asapProblem(now) {
 function prepMinutes() { return state.fulfilment === "pickup" ? RESTAURANT.pickupMinutes : RESTAURANT.deliveryMinutes[0]; }
 function nextOpening(from) {
   const now = from || restaurantNow();
-  for (let add = 0; add < 8; add++) {
+  for (let add = 0; add < 60; add++) { /* past a long holiday; null when the restaurant never opens */
     const day = new Date(now); day.setDate(day.getDate() + add);
     const oc = openCloseHours(day); if (!oc) continue;
     const open = new Date(day); open.setHours(Math.floor(oc.open), Math.round((oc.open % 1) * 60), 0, 0);
     if (open > now) return open;
   }
-  return new Date(now.getTime() + 864e5);
+  return null;
 }
 function dayLabel(date, now) {
   const start = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
   const days = Math.round((start(date) - start(now || restaurantNow())) / 864e5);
   if (days === 0) return "today";
   if (days === 1) return "tomorrow";
-  return date.toLocaleDateString("en-CA", { weekday: "long" });
+  return date.toLocaleDateString("en-CA", days > 6 ? { weekday: "short", month: "short", day: "numeric" } : { weekday: "long" });
 }
 function timeLabel(date) {
   return date.toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" })
@@ -342,13 +342,15 @@ function timeLabel(date) {
 }
 function closedStatusText(now) {
   const opens = nextOpening(now);
+  if (!opens) return "Closed, no opening time yet";
   return `Closed now \u00b7 Opens ${dayLabel(opens, now)} ${timeLabel(opens)}`;
 }
 function earliestValidSchedule(now) {
   now = now || restaurantNow();
-  if (!isOpenNow(now)) return new Date(nextOpening(now).getTime() + prepMinutes() * 60000);
+  const after = (d) => new Date((nextOpening(d) || new Date(d.getTime() + 366 * 864e5)).getTime() + prepMinutes() * 60000);
+  if (!isOpenNow(now)) return after(now);
   const soon = new Date(now.getTime() + 30 * 60000);
-  return isOpenNow(soon) ? soon : new Date(nextOpening(soon).getTime() + prepMinutes() * 60000);
+  return isOpenNow(soon) ? soon : after(soon);
 }
 function defaultScheduleSlot(now) {
   now = now || restaurantNow();
@@ -380,6 +382,7 @@ function availableScheduleSlots(now) {
   }
   return slots;
 }
+const firstTime = () => availableScheduleSlots()[0];
 let scheduleOptionsSig = "";
 function buildScheduleOptions() {
   const input = $("scheduleInput"); if (!input) return;
@@ -461,7 +464,7 @@ function updateWhenUI() {
   const note = $("whenNote");
   if (note) note.textContent = problem
     ? (open ? `${problem} Scheduled orders are paid now.`
-      : `${closedStatusText().replace(/\.$/, "")}. Schedule for later — paid now.`)
+      : `${closedStatusText().replace(/\.$/, "")}. ${firstTime() ? "Schedule for later — paid now." : "You cannot order right now."}`)
     : (state.when === "scheduled" ? "Scheduled orders are paid now."
       : "");
   buildScheduleOptions();
@@ -482,7 +485,7 @@ function refreshOpenState() {
   const ocNow = (openSession() || {}).oc;
   /* Before the restaurant's real data arrives, say nothing about hours (Muse, Dec 22:
      the empty placeholder read as "Closed"). */
-  const status = !contentLoaded ? "Loading" : open ? (ocNow && ocNow.always ? "Open 24 hours" : `Open until ${ocNow ? ocNow.closeLabel : ""}`) : closedStatusText();
+  const status = !contentLoaded ? (CD && CD.status().lastError ? "" : "Loading") : open ? (ocNow && ocNow.always ? "Open 24 hours" : `Open until ${ocNow ? ocNow.closeLabel : ""}`) : closedStatusText();
   const set = (id, text) => { const el = $(id); if (el) el.textContent = text; };
   set("statusText", status);
   const dot = $("statusDot"); if (dot) dot.classList.toggle("closed", contentLoaded && !open);
@@ -491,7 +494,7 @@ function refreshOpenState() {
   if (cartNote) {
     cartNote.hidden = open;
     if (!open) cartNote.textContent =
-      `${closedStatusText().replace(/\.$/, "")}. Checkout will schedule this order.`;
+      `${closedStatusText().replace(/\.$/, "")}. ${availableScheduleSlots().length ? "Checkout will schedule this order." : "You cannot order right now."}`;
   }
   /* The time stands on the button that is picked. */
   document.querySelectorAll("[data-fulfilment-time]").forEach((el) => {
@@ -711,8 +714,15 @@ function renderMenu() {
     missingNow();
     return;
   }
+  if (!contentLoaded && navigator.onLine && !(CD && CD.status().lastError)) { /* still on its way: not a failure yet */
+    if (!$("menuSections").querySelector(".menu-skeleton"))
+      $("menuSections").innerHTML = '<div class="menu-skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i></div>';
+    $("menuSections").setAttribute("aria-busy", "true");
+    $("searchEmpty").hidden = true;
+    return;
+  }
   if (!contentLoaded) {
-    $("menuSections").innerHTML = `<div class="empty-state empty-panel"><p><strong>The menu is not loading right now.</strong></p><p>We could not load this restaurant from the ordering system. Check your connection and try again.</p></div>`;
+    $("menuSections").innerHTML = `<div class="empty-state empty-panel"><p><strong>The menu did not load.</strong></p><p>Check your internet, then press Try again at the top.</p></div>`;
     $("menuSections").removeAttribute("aria-busy");
     $("searchEmpty").hidden = true;
     return;
@@ -774,11 +784,13 @@ function renderMenu() {
     $("searchEmptyTitle").textContent = q && dietLabel
       ? `No ${dietLabel} dishes match "${state.search.trim()}".`
       : dietLabel ? `No ${dietLabel} dishes right now.`
-      : "No items match your search.";
+      : q ? "No items match your search." : "The menu is not ready yet.";
     $("searchEmptyText").textContent = dietLabel && !q
       ? "Clear the filter to see the full menu."
+      : !q ? "Please call the restaurant, or come back later."
       : "Try a popular dish, or browse the full menu.";
     $("searchSuggestions").hidden = !q;
+    $("clearSearchButton").hidden = !q && !dietLabel;
     $("clearSearchButton").textContent = q && dietLabel ? "Clear search and filter"
       : dietLabel ? "Clear filter" : "Show full menu";
   }
@@ -1953,6 +1965,7 @@ document.querySelectorAll("[data-when]").forEach((b) =>
   b.addEventListener("click", () => { state.autoScheduled = false; setWhen(b.dataset.when); }));
 function scheduleProblem() {
   const v = $("scheduleInput").value;
+  if (!v && !availableScheduleSlots().length) return "There are no times to pick right now. Please call the restaurant.";
   if (!v) return "Pick a date and time for your order.";
   const when = new Date(v), now = restaurantNow();
   if (isNaN(when)) return "Pick a date and time for your order.";
@@ -3315,7 +3328,7 @@ function updateOnlineBanner() {
     missingNow();
   } else if (serverError) {
     banner.hidden = false;
-    $("offlineBannerText").textContent = "Can't reach the restaurant system: " + serverError;
+    $("offlineBannerText").textContent = (contentLoaded ? "Can't reach the restaurant: " : "") + serverError;
   } else banner.hidden = true;
 }
 $("retryConnectionButton").addEventListener("click", async () => {
@@ -3419,6 +3432,7 @@ function fillRestaurantInfo() {
   if (call) { call.href = RESTAURANT.phoneHref; call.setAttribute("aria-label", `Call ${RESTAURANT.name} at ${formatPhoneDisplay(RESTAURANT.phoneDisplay)}`); }
   const callText = $("callRestaurantText");
   if (callText) callText.textContent = `Call ${formatPhoneDisplay(RESTAURANT.phoneDisplay)}`;
+  if (call) call.parentElement.hidden = !contentLoaded; /* nothing to call or find yet */
   const dir = $("directionsLink");
   if (dir) dir.href = "https://www.google.com/maps/search/?api=1&query=" +
     encodeURIComponent(RESTAURANT.name + " " + RESTAURANT.address);

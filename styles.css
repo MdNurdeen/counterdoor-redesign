@@ -124,10 +124,10 @@ mark { background: var(--wait-wash); color: inherit; }
 .category-nav { position: sticky; z-index: 20; top: 0; display: flex; gap: 2px; margin: 0 calc(var(--gutter) * -1); padding: 10px calc(var(--gutter) - 11px) 0; overflow-x: auto; scrollbar-width: none; background: var(--ground); }
 .category-nav.is-stuck { box-shadow: 0 1px 0 var(--line); }
 .category-nav::-webkit-scrollbar { display: none; }
-.category-link { flex: none; width: 82px; display: grid; justify-items: center; align-content: start; color: var(--ink); text-align: center; text-decoration: none; }
+.category-link { flex: none; width: max(82px, 5.1rem); display: grid; justify-items: center; align-content: start; color: var(--ink); text-align: center; text-decoration: none; }
 .category-pic { display: grid; grid-template: 100% / 100%; place-items: center; width: 60px; height: 60px; overflow: hidden; border-radius: 50%; background: var(--tint); } .category-pic > img { width: 100%; height: 100%; object-fit: cover; } .category-pic > .food-art { width: 42px; height: 42px; }
 .category-link.is-active > .category-pic { box-shadow: 0 0 0 2px var(--ground), 0 0 0 4px var(--brand); }
-.category-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: 6px 0 4px; height: 34px; font-size: .78rem; line-height: 17px; font-weight: 500; } .category-link.is-active > .category-name { font-weight: 700; }
+.category-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: 6px 0 4px; height: 2.72em; font-size: .78rem; line-height: 1.36; font-weight: 500; } .category-link.is-active > .category-name { font-weight: 700; }
 
 /* ---------- the menu: a picture, the name, the price ---------- */
 .menu-section { padding-top: 14px; scroll-margin-top: 112px; }
@@ -186,7 +186,7 @@ mark { background: var(--wait-wash); color: inherit; }
 .info-list { display: grid; gap: 10px; margin: 14px 0 20px; max-width: 62ch; }
 .info-list > li:empty { display: none; }
 .info-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-.info-block .btn-secondary, .info-block .switch { background: var(--ground); }
+.info-block .btn-secondary, .info-block .switch > button:not([aria-pressed="true"]) { background: var(--ground); }
 .info-actions > .btn { flex: 1 1 200px; }
 .theme-switch { margin: 14px 0 10px; }
 .large-text-btn { width: 100%; }
