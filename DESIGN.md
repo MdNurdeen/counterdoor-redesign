@@ -29,7 +29,7 @@ Tokens are at the top of `styles.css` and `restaurant/app.css`, with a light and
 
 ## The ordering page since 3.9.0 (Noor approved the design, Dec 31)
 
-One small header. The menu reads like a printed list: size prices on the row, a 72px photo on the left only when there is one. The restaurant's colour is for the main button. Checkout is one page, and its button names the next thing missing. On a computer the order stays beside the menu. The big time on tracking is the kitchen's own promise, never a guess of the driver's arrival. Details may be 13px here.
+One small header. The menu reads like a printed list: size prices on the row, a 72px photo on the left only when there is one. The restaurant's colour is for the main button. Checkout is two pages: details and total, then payment. The first button names the next thing missing and never pays. On a computer the order stays beside the menu. The big time on tracking is the kitchen's own promise, never a guess of the driver's arrival. Details may be 13px here.
 
 ## Menu shapes
 

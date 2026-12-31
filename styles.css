@@ -272,7 +272,10 @@ input[type="radio"], input[type="checkbox"] { width: 20px; height: 20px; margin:
 .address-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; }
 .address-attribution { font-size: .75rem; color: var(--ink-2); }
 
-/* ---------- checkout: one page ---------- */
+/* ---------- checkout: your details, then a page of its own for paying ---------- */
+[data-step="details"] .pay-part, [data-step="pay"] :is(.checkout-main, .tip-block, .sum-food, .totals > .total-row:not(.total-grand)) { display: none; }
+.pay-for { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: .875rem; color: var(--ink-2); overflow-wrap: anywhere; }
+[data-step="pay"] .payment-panel { padding-top: 8px; } [data-step="pay"] .totals { padding-top: 8px; }
 .back-link { margin: -10px 0 6px; text-decoration: none; }
 .panel { padding: 16px 0; border-bottom: 1px solid var(--line); } .payment-panel { border: 0; }
 .panel > legend:not(.visually-hidden) { padding: 0; float: left; width: 100%; } .panel > :not(legend) { clear: both; }

@@ -1283,6 +1283,7 @@ function showView(name, opts) {
     (name === "cart" && cartTotals().count > 0) || name === "checkout");
   refreshOpenState();
   renderCart();
+  if (name === "checkout" && !opts.fromHistory) setCheckoutStep("details", { stay: true });
   if (name === "checkout" && typeof ensureCheckoutPaymentElement === "function") {
     if (paymentConfigured()) loadStripe().catch(() => {});
     ensureCheckoutPaymentElement().catch(() => {});
@@ -2161,9 +2162,7 @@ async function placeCheckoutOrder(useExpress) {
     return;
   }
   if (state.when !== "scheduled" && asapProblem()) {
-    setWhen("scheduled");
-    setPlaceNote(`${asapProblem()} Your order is set to schedule for ${dayLabel(scheduleDate())} ${timeLabel(scheduleDate())}. Check the time above, then place the order.`, "warning");
-    $("scheduleInput").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
+    orderNeedsTime();
     return;
   }
     const gone = state.cart.filter((l) => { const it = findItem(l.itemId); return !it || it.soldOut; });
@@ -2242,7 +2241,13 @@ async function placeCheckoutOrder(useExpress) {
     placingOrder = false;
     $("placeOrderButton").disabled = false;
     updatePlaceOrderButton();
+    showPayProblem();
   }
+}
+/* A problem is never said where nobody can see it. */
+function showPayProblem() {
+  const said = $("placeOrderNote"), at = said.getBoundingClientRect();
+  if (said.dataset.error && state.view === "checkout" && checkoutStep === "pay" && (at.top < 0 || at.bottom > innerHeight - 90)) said.scrollIntoView({ block: "center" });
 }
 function stepForStatus(status) {
   const pickup = state.fulfilment === "pickup";
@@ -2785,12 +2790,54 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault(); first.focus();
   }
 });
-/* The pay button stays on screen until the real one is reached. */
+/* Checkout is two pages (Noor, Dec 31): "Checkout" with address, time, details, tip and total, then "Payment" with the
+   wallets and the card form. The button on the first page never pays; it checks the details and turns the page. */
+let checkoutStep = "details";
+function setCheckoutStep(step, opts) {
+  opts = opts || {};
+  checkoutStep = step; $("checkoutView").dataset.step = step;
+  $("checkoutTitle").textContent = step === "pay" ? "Payment" : "Checkout";
+  $("backToMenu").setAttribute("aria-label", step === "pay" ? "Back to your details" : "Back to your order");
+  if (step === "pay") {
+    const when = state.when === "scheduled" && scheduleDate() ? `${dayLabel(scheduleDate())} ${timeLabel(scheduleDate())}` : $("whenNow").textContent;
+    $("payFor").textContent = [state.fulfilment === "delivery" ? `Delivery to ${$("addressInput").value.trim()}` : "Pickup", when, $("nameInput").value.trim()].filter(Boolean).join(" \u00b7 ");
+    if (opts.push) { histIdx += 1; curHistIdx = histIdx; history.pushState({ view: "checkout", step: "pay", idx: histIdx }, ""); }
+    ensureCheckoutPaymentElement().catch(() => {});
+  }
+  updatePlaceOrderButton();
+  if (!opts.stay) window.scrollTo({ top: 0, behavior: "instant" });
+  if (step === "pay" && opts.push) { $("checkoutTitle").focus({ preventScroll: true }); announce("Payment. Choose how to pay."); }
+}
 function syncStickyButton() {
   const s = $("stickyPlaceButton"), btn = $("placeOrderButton"); if (!s || !btn) return;
-  s.textContent = btn.textContent; s.classList.toggle("is-blocked", btn.classList.contains("is-blocked"));
+  const go = checkoutStep === "details" && /^Pay /.test(btn.textContent);
+  s.innerHTML = go ? `<span>Continue to payment</span><span>${esc(btn.textContent.replace(/^Pay /, ""))}</span>` : esc(btn.textContent);
+  s.classList.toggle("btn-split", go); s.classList.toggle("is-blocked", btn.classList.contains("is-blocked"));
 }
-$("stickyPlaceButton").addEventListener("click", () => $("placeOrderButton").click());
+async function continueToPayment() {
+  const t = cartTotals();
+  if (t.count === 0) { openCart(); return; }
+  if (pendingPaymentOrderId) { setCheckoutStep("pay", { push: true }); return; }
+  if (state.fulfilment === "delivery" && t.subtotal < RESTAURANT.minimumDeliveryCents) {
+    showToast(`Add ${money(RESTAURANT.minimumDeliveryCents - t.subtotal)} more for delivery, or switch to pickup.`); openCart(); return; }
+  if (!moneyConfigReady()) {
+    lastConfigRefreshAt = 0; moneyBadSince = 0; await refreshMoneyConfig(); renderCart();
+    if (!moneyConfigReady()) { showToast("Tax and delivery prices are not loading. Check the internet and try again."); return; }
+  }
+  if (!validateCheckout()) return;
+  if (state.when !== "scheduled" && asapProblem()) { orderNeedsTime(); return; }
+  setCheckoutStep("pay", { push: true });
+}
+/* The kitchen stopped taking orders for now while the customer was filling in the page. */
+function orderNeedsTime() {
+  const why = asapProblem(); setWhen("scheduled"); setCheckoutStep("details", { stay: true });
+  showToast(`${why} Your order is set for ${dayLabel(scheduleDate())} ${timeLabel(scheduleDate())}. Check the time, then continue.`);
+  $("scheduleInput").scrollIntoView({ block: "center" });
+}
+$("stickyPlaceButton").addEventListener("click", () => checkoutStep === "details" ? continueToPayment() : $("placeOrderButton").click());
+$("payEdit").addEventListener("click", goBack);
+/* A field that needs fixing is on the first page, the card form on the second. */
+window.__openCheckoutCard = (el) => { const step = el && el.closest(".pay-part") ? "pay" : "details"; if (step !== checkoutStep) setCheckoutStep(step, { stay: true }); };
 if ($("editCartButton")) $("editCartButton").addEventListener("click", openCart);
 /* ---------- Stripe payment (Payment Element, deferred intent) ----------
    The Payment Element mounts visibly in Review-and-pay BEFORE the
@@ -3014,12 +3061,9 @@ function mountExpressCheckout(surface, amount) {
     if (wrap) wrap.hidden = true;
   }
 }
-function paymentPanelOpen() {
-  const panel = document.querySelector(".payment-panel");
-  return !!panel && !panel.classList.contains("is-collapsed");
-}
+function paymentPanelOpen() { return checkoutStep === "pay"; }
 function ensureCheckoutPaymentElement() {
-  /* Mount only while the Review-and-pay card is open: a Payment
+  /* Mount only while the payment page is open: a Payment
      Element mounted inside a display:none collapsed card can come
      up with a collapsed iframe. Stripe.js itself preloads earlier. */
   if (!paymentConfigured() || state.view !== "checkout" || !paymentPanelOpen())
@@ -3128,6 +3172,7 @@ async function confirmPendingPayment(where, useExpress) {
     placingOrder = false;
     $("placeOrderButton").disabled = false;
     updatePlaceOrderButton();
+    if (where === "checkout") showPayProblem();
   }
 }
 $("trackingPayButton").addEventListener("click", () => confirmPendingPayment("tracking"));
@@ -3247,6 +3292,7 @@ window.addEventListener("popstate", (e) => {
     if (dir < 0) history.back(); else history.forward();
     return;
   }
+  if (view === "checkout") setCheckoutStep((e.state && e.state.step) === "pay" && (pendingPaymentOrderId || $("nameInput").value.trim()) ? "pay" : "details", { stay: true });
   showView(view, { fromHistory: true });
 });
 
@@ -3529,8 +3575,6 @@ $("backToMenuButton").addEventListener("click", () => { menuScrollY = 0; showVie
   
 })();
 
-/* Checkout is one page (Noor, Dec 31): address, time, details, tip, total and payment together. Pay checks everything
-   and goes to the first thing that is missing. */
 window.__refreshCheckoutLabels = () => {
   const title = document.querySelector("#panelDelivery .card-title");
   if (title) title.textContent = state.fulfilment === "delivery" ? "Delivery details" : "Pickup details";
