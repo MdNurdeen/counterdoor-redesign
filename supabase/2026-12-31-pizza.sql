@@ -40,3 +40,34 @@ begin
     || E'            raise exception ''Option prices must be between $0 and $1,000.''; end if;\n' || ends);
   execute d;
 end $m$;
+
+-- Scans run on the server and their answer is kept (Dec 31): a phone drops the connection when the owner switches apps, and the
+-- scan was lost ("The helper did not answer"). The row belongs to the person who started it; nobody else can read or finish it.
+create table if not exists public.ai_jobs (id uuid primary key default gen_random_uuid(), user_id uuid not null, kind text not null,
+  created_at timestamptz not null default now(), done_at timestamptz, result jsonb);
+alter table public.ai_jobs enable row level security;
+revoke all on public.ai_jobs from anon, authenticated;
+create index if not exists ai_jobs_user on public.ai_jobs (user_id, created_at);
+
+create or replace function public.member_ai_job_start(p_kind text) returns uuid language plpgsql security definer set search_path to 'public' as $f$
+declare v uuid;
+begin
+  if auth.uid() is null then raise exception 'sign-in required'; end if;
+  if p_kind is null or p_kind not in ('site','photo','match') then raise exception 'unknown request'; end if;
+  delete from public.ai_jobs where created_at < now() - interval '1 day';
+  if (select count(*) from public.ai_jobs where user_id = auth.uid() and created_at > now() - interval '1 day') >= 60 then raise exception 'You reached the limit for today. Try again tomorrow, or type it in.'; end if;
+  insert into public.ai_jobs (user_id, kind) values (auth.uid(), p_kind) returning id into v;
+  return v;
+end $f$;
+create or replace function public.member_ai_job_finish(p_id uuid, p_result jsonb) returns void language plpgsql security definer set search_path to 'public' as $f$
+begin
+  if auth.uid() is null or length(coalesce(p_result, 'null')::text) > 2000000 then raise exception 'unknown request'; end if;
+  update public.ai_jobs set result = p_result, done_at = now() where id = p_id and user_id = auth.uid() and done_at is null;
+end $f$;
+create or replace function public.member_ai_job(p_id uuid) returns jsonb language sql stable security definer set search_path to 'public' as $f$
+  select coalesce((select case when done_at is not null then result
+      when created_at < now() - interval '4 minutes' then jsonb_build_object('error', 'That took too long. Try photos of the menu, one page at a time.')
+      else jsonb_build_object('waiting', true) end
+    from public.ai_jobs where id = p_id and user_id = auth.uid()), jsonb_build_object('error', 'That scan is no longer there. Try again.')) $f$;
+revoke all on function public.member_ai_job_start(text), public.member_ai_job_finish(uuid, jsonb), public.member_ai_job(uuid) from public, anon;
+grant execute on function public.member_ai_job_start(text), public.member_ai_job_finish(uuid, jsonb), public.member_ai_job(uuid) to authenticated;

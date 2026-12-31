@@ -784,7 +784,7 @@ function viewMenu(){
   <div class="page-top"><div><h1>Menu</h1><p class="sub">${off?off+" sold out right now. ":""}Switch a dish off when it runs out.</p></div>
     ${S.role==="owner"?`<button class="btn btn-p" id="addItemDailyBtn" type="button">${icon("plus")}Add a dish</button>`:""}</div>
   ${S.role==="owner"?(S.menuScan||HP.busy||HP.rows||HP.sources.length?`${helperMenuCard()}<button class="quiet" id="menuScanClose" type="button" ${HP.busy?"disabled":""}>Close</button>`
-    :`<button class="btn btn-s" id="menuScanBtn" type="button">Scan a menu or website</button>${halfSections().some(x=>/pizza/i.test(x.g.name))?` <button class="btn btn-s" id="halfBtn" type="button">Half-and-half pizza</button>`:""}`):""}
+    :`<button class="btn btn-s" id="menuScanBtn" type="button">Scan a menu or website</button>${menuItems().length?` <button class="btn btn-s" id="photoBtn" type="button">Match my photos</button>`:""}${halfSections().some(x=>/pizza/i.test(x.g.name))?` <button class="btn btn-s" id="halfBtn" type="button">Half-and-half pizza</button>`:""}`):""}
   <div class="search">${icon("search")}<input id="menuSearch" type="search" placeholder="Find a dish" aria-label="Find a dish" value="${esc(S.menuSearch)}"></div>
   ${groups.map(g=>section(g.name,items.filter(i=>i.group_id===g.id&&match(i)))).join("")}
   ${section("Menu",items.filter(i=>!gname[i.group_id]&&match(i)))}
@@ -2260,6 +2260,7 @@ function bind(){
   /* The scan was only in sign-up, so a menu that stopped half way could never be finished (Noor, Dec 31). */
   if(S.nav==="menu"&&S.role==="owner"){bindHelper();
     on("halfBtn",halfSheet);
+    on("photoBtn",photoMatchSheet);
     on("menuScanBtn",()=>{S.menuScan=true;HP.error="";S.notice="";render();});
     on("menuScanClose",()=>{S.menuScan=false;HP.rows=null;HP.sources=[];HP.error="";render();});}
   on("saveTodayBtn",()=>{
