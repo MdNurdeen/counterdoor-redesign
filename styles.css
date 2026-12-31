@@ -351,6 +351,14 @@ input[type="radio"], input[type="checkbox"] { width: 20px; height: 20px; margin:
 .btn-driver { background: var(--ink); color: var(--ground); } .btn-driver > .msg-badge { margin-left: 8px; background: var(--ground); color: var(--ink); }
 .driver-notice { display: grid; gap: 2px; width: 100%; margin-top: 16px; padding: 12px 14px; border-radius: var(--round); background: var(--ink); color: var(--ground); text-align: left; overflow-wrap: anywhere; } .driver-notice[hidden] { display: none; }
 .driver-assigned { display: flex; gap: 10px; align-items: center; margin-top: 16px; padding: 12px 14px; border-radius: var(--round); border: 1px solid var(--line, currentColor); font-size: 16px; overflow-wrap: anywhere; } .driver-assigned[hidden] { display: none; } .driver-assigned b { font-weight: 650; }
+/* Where the driver is. The map stays light in both themes, so its own parts keep fixed colours. */
+.driver-map { margin-top: 16px; } .driver-map-text { margin-bottom: 10px; font-size: 1.25rem; font-weight: 700; } .driver-map.is-old > .driver-map-text { color: var(--wait); font-size: 1rem; font-weight: 600; }
+.driver-map-box { position: relative; height: 260px; overflow: hidden; border-radius: 16px; background: #e8eae6; color: #16181a; } .is-big > .driver-map-box { height: calc(100dvh - 180px); min-height: 320px; }
+.driver-map-in { position: absolute !important; inset: 0; width: 100%; height: 100%; } .driver-map-off { position: absolute; z-index: 2; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center; }
+.driver-map-big { position: absolute; z-index: 3; top: 8px; right: 8px; min-height: 44px; padding: 0 16px; border-radius: 22px; background: #fff; color: #16181a; font-size: .875rem; font-weight: 600; box-shadow: 0 1px 4px rgb(0 0 0 / .2); }
+.driver-map .maplibregl-ctrl-attrib { font: 400 .6875rem/1.4 var(--text); color: #16181a; }
+.map-pin { display: grid; place-items: center; height: 32px; max-width: 140px; padding: 0 13px; overflow: hidden; border: 2px solid #fff; border-radius: 99px; background: #16181a; color: #fff; font: 600 .875rem/1 var(--text); white-space: nowrap; box-shadow: 0 1px 5px rgb(0 0 0 / .3); }
+.map-pin.is-driver { z-index: 3; } .is-old .map-pin.is-driver { background: #6a6f73; } .map-pin.is-home { width: 34px; height: 34px; padding: 0; background: var(--brand-l); color: var(--on-brand-l); } .map-pin .i { width: 18px; height: 18px; }
 @media (min-width: 700px) { .chat { inset: 0; width: 440px; height: min(640px, 88dvh); margin: auto; border-radius: 16px; overflow: hidden; } }
 
 .change-ask { margin: 10px 0; } .change-ask > li { padding: 10px 0; border-top: 1px solid var(--line); } .change-ask s { display: block; color: var(--ink-2); } .change-ask b { display: block; font-size: 1.0625rem; }
