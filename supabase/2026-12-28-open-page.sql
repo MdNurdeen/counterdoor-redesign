@@ -77,7 +77,7 @@ begin
   perform public.cd_require_pin(ctx.restaurant_id, 'owner');
   select * into r from public.restaurants where id = ctx.restaurant_id for update;
   if r.status = 'live' then return jsonb_build_object('ok', true, 'status', 'live'); end if;
-  if r.status <> 'setup' then raise exception 'This page cannot be opened right now. Contact CounterDoor support.'; end if;
+  if r.status <> 'setup' then raise exception 'This page cannot be opened right now. Contact PlateBy support.'; end if;
   select * into c from public.restaurant_config where restaurant_id = r.id;
   if coalesce(r.address, '') = '' then miss := miss || 'your address'::text; end if;
   if coalesce(r.phone, '') = '' then miss := miss || 'your phone number'::text; end if;
