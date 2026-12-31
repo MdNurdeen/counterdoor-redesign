@@ -2,7 +2,7 @@
    Never what was typed, who it is, or the page address. At most 5 a visit, each once. */
 (function () {
   "use strict";
-  var VERSION = "3.15.0", seen = {}, sent = 0;
+  var VERSION = "3.16.0", seen = {}, sent = 0;
   var app = /\/restaurant\//.test(location.pathname) ? "restaurant" : "order";
   function device() {
     var u = navigator.userAgent, os = /iPhone|iPad/.test(u) ? "iPhone or iPad" : /Android/.test(u) ? "Android" : /Mac/.test(u) ? "Mac" : /Windows/.test(u) ? "Windows" : "Other";

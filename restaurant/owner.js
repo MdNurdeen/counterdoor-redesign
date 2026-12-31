@@ -8,6 +8,8 @@ const OWNER_ICONS={
   tag:'<path d="M3 11V4h7l11 11-7 7zM7.5 8h.01"/>',
   percent:'<path d="M19 5 5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/>',
   bank:'<path d="M3 9.5 12 4l9 5.5zM5 10v8M10 10v8M14 10v8M19 10v8M3 21h18"/>',
+  tick:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  card:'<path d="M3 5h18v14H3zM3 10h18M7 15h4"/>',
   bag:'<path d="M5 8h14l1 13H4zM9 8V6a3 3 0 0 1 6 0v2"/>',
   cal:'<path d="M4 6h16v15H4zM4 11h16M8 3v5M16 3v5M9.5 14l5 4.5M14.5 14l-5 4.5"/>',
   pot:'<path d="M5 10h14v7a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3zM2 11h3M19 11h3M9 7c0-1.5 1-1.5 1-3M14 7c0-1.5 1-1.5 1-3"/>',
@@ -77,6 +79,7 @@ function ownerGroups(){
       ["details","store","Restaurant details",r.address||"Add your address",r.address?"":"todo"],
       ["pins","key","Passcodes",p.staff_set&&p.manager_set&&p.owner_set?"Staff, manager and owner":"Not all set"],
       ["device","screen","This device","Sound, light or dark"],
+      planRow(),
       ["account","user","Account",status().email||"Sign out"]]]];
 }
 const OWNER_PAGES={

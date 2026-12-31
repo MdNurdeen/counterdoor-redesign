@@ -24,8 +24,8 @@ Live: https://mdnurdeen.github.io/counterdoor-redesign/ and https://mdnurdeen.gi
 
 ## Server functions
 
-Readable source is in `supabase/functions/`. The four payment functions share `_shared/counterdoor.ts`; each is bundled into one file before it is deployed (`esbuild --bundle --format=esm`), so what runs on the server looks shorter than what is here. Bank setup: `payouts`. Each restaurant connects its own Stripe account and card payments go straight to it.
+Readable source is in `supabase/functions/`. The four payment functions share `_shared/counterdoor.ts`; each is bundled into one file before it is deployed (`esbuild --bundle --format=esm`), so what runs on the server looks shorter than what is here. The restaurant's own monthly plan: `plan` (price in the `plans` table; practice only until `live_ok` is on). Bank setup: `payouts`. Each restaurant connects its own Stripe account and card payments go straight to it.
 
 ## Releasing a change
 
-Change `3.15.0` everywhere it appears: `index.html`, `app.js` and `sw.js` in both folders. That is what makes phones pick up the new version.
+Change `3.16.0` everywhere it appears: `index.html`, `app.js` and `sw.js` in both folders. That is what makes phones pick up the new version.
