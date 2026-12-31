@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.15.0";
+const VERSION="v3.16.0";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -162,7 +162,7 @@ function render(){
   else if(S.screen==="waiting")r.innerHTML=viewWaiting();
   else if(S.screen==="setup")r.innerHTML=viewSetup();
   else if(S.screen==="lock")r.innerHTML=viewLock();
-  else{payReturn();r.innerHTML=viewApp();}
+  else{payReturn();planReturn();r.innerHTML=viewApp();}
   bind();
   restoreForm(cap);
   document.querySelectorAll("#root [data-keep]").forEach(el=>{if(tops[el.dataset.keep])el.scrollTop=tops[el.dataset.keep];});
@@ -696,6 +696,7 @@ function settingsBody(page){
       <input id="set-pin-${role}-again" type="password" inputmode="numeric" maxlength="${pinLen(role)}" autocomplete="new-password" placeholder="Type the same ${pinLen(role)} digits">${fieldErr("set-pin-"+role+"-again")}</div>`).join("")}
     <div class="savebar"><button class="btn btn-p btn-block" id="savePinsBtn" type="button">Save PIN changes</button></div>`;}
   if(page==="payments")return payoutsPage();
+  if(page==="plan"&&S.role==="owner")return planPage();
   if(page==="connections")return `<h2>Connections</h2>
     <div class="kv"><span>WhatsApp updates</span><span class="badge amber">Not connected</span></div>
     <p>Customers still see every update on their tracking page.</p>
@@ -2394,7 +2395,7 @@ function bind(){
   on("menuBack",()=>{S.nav="settings";render();window.scrollTo(0,0);});
   on("yourPageBtn",()=>{pageDraft=null;S.nav="yourpage";S.setPage="";S.error="";S.notice="";render();window.scrollTo(0,0);});
   if(S.nav==="yourpage")bindYourPage();
-  bindPayouts();
+  bindPayouts();bindPlan();
 }
 async function orderAct(act,id){
   const o=CD.getOrder(id);if(!o)return;

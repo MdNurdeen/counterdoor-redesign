@@ -1186,6 +1186,10 @@
     payouts(slug, action) {
       return request("/functions/v1/payouts", { method: "POST", wait: 30000, body: JSON.stringify({ slug, action }) });
     },
+    /* The restaurant's own plan with PlateBy. Every answer is checked with Stripe first. */
+    plan(slug, action) {
+      return request("/functions/v1/plan", { method: "POST", wait: 30000, body: JSON.stringify({ slug, action }) });
+    },
     ownerRecoveryStart() {
       return edge("owner-recovery", { action: "start" });
     },
