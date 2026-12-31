@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.11.0";
+const VERSION="v3.12.0";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -106,7 +106,8 @@ function route(){
   }
   else if(!S.role&&!reopenUnlocked()){S.screen="lock";}
   else{S.screen="app";}
-  if(CD.setOrdersEnabled)CD.setOrdersEnabled(S.screen==="app");
+  /* A locked tablet still has to ring, so orders are followed there too. The lock screen only says how many wait. */
+  if(CD.setOrdersEnabled)CD.setOrdersEnabled(S.screen==="app"||S.screen==="lock"||(S.screen==="setup"&&S.editingSetup));
   render();
 }
 function stateKey(){
@@ -559,6 +560,7 @@ function viewLock(){
   return `<div class="door lock"><div class="door-side">${brand()}
     <p class="door-name">${esc(r?r.name:"")}</p></div>
   <main class="door-main"><div class="narrow">
+  <div class="note note-amber" id="lockOrders" role="alert" style="margin-bottom:16px" hidden></div>
   <h1>Who is working?</h1>
   ${status().email?`<p class="hint">Signed in as ${esc(status().email)}</p>`:""}
   <div class="tabs">${tabs}</div>
@@ -1016,9 +1018,9 @@ function notYet(o){return isSched(o)&&startCookAt(o)>Date.now();}
    for a fresh one: a scheduled order past its time, or one waiting 10+ min. */
 function missed(o){
   if(!unaccepted(o)||isSched(o))return"";
-  if(o.scheduledFor){const at=new Date(o.scheduledFor).getTime();if(at<Date.now())return"Missed. It was due "+clock(at)+". Call the customer, or reject it to refund them.";}
+  if(o.scheduledFor){const at=new Date(o.scheduledFor).getTime();if(at<Date.now())return"Missed. It was due "+clock(at)+". The customer gets the money back.";}
   const w=Math.floor((Date.now()-new Date(o.placedAt).getTime())/60000);
-  return w>=10?"Waiting "+span(w).join(" ")+". Accept it now, or reject it to refund the customer.":"";
+  return w>=5?"Waiting "+span(w).join(" ")+". Not accepted within 15 minutes, it is cancelled and the customer gets the money back.":"";
 }
 function missNote(o){const m=missed(o);return m?`<p class="missed">${icon("warn")}<span>${esc(m)}</span></p>`:"";}
 function holdNote(o,line){return notYet(o)?`<p class="hold">${icon("clock")}<span>${esc(line||"Do not prepare yet")}</span></p>`:"";}
@@ -1031,11 +1033,10 @@ function queueAlert(o,type){
   alertQueue.push({id:o.id,type});stopBeeping();ring();showAlerts();
 }
 function checkAlerts(surfaceAll){
-  if(!S.role||S.screen!=="app")return;
+  if(!S.role||S.screen!=="app"){lockRing();return;}
   for(const o of orders()){
-    if(unaccepted(o)&&!asking(o)&&(surfaceAll||!seenOrders.has(alertKey(o)))){
-      seenOrders.add(alertKey(o));saveSet(seenKey,seenOrders);queueAlert(o,"new");
-    }
+    /* It rings until somebody accepts or declines it, whatever happened on screen before (Noor, Dec 31). */
+    if(unaccepted(o)&&!asking(o)&&alertHeld!==o.id&&!alertBusy)queueAlert(o,"new");
     if(o.status==="scheduled"&&o.acceptedAt&&startCookAt(o)<=Date.now()&&!startAlerted.has(o.id)){
       startAlerted.add(o.id);saveSet(startKey,startAlerted);queueAlert(o,"start");
     }
@@ -1043,7 +1044,15 @@ function checkAlerts(surfaceAll){
   checkAnswers();
   if(alertQueue.length)showAlerts();
 }
-function stopBeeping(){clearInterval(alertBeepTimer);alertBeepTimer=null;hushRing();}
+/* The lock screen, and the owner's setup pages: ring, and say how many wait, without showing the orders. */
+let lockTimer=null;
+function lockRing(){
+  const n=status().signedIn&&(S.screen==="lock"||(S.screen==="setup"&&S.editingSetup))?orders().filter(o=>unaccepted(o)&&!asking(o)).length:0,el=$("lockOrders");
+  if(el){const t=n?`${n} new order${n===1?" is":"s are"} waiting. Enter a PIN to open ${n===1?"it":"them"}.`:"";if(el.textContent!==t)el.textContent=t;el.hidden=!n;}
+  if(n&&!lockTimer){ring();lockTimer=setInterval(ring,RING_EVERY);}
+  else if(!n&&lockTimer){clearInterval(lockTimer);lockTimer=null;hushRing();}
+}
+function stopBeeping(){if(lockTimer){clearInterval(lockTimer);lockTimer=null;}clearInterval(alertBeepTimer);alertBeepTimer=null;hushRing();}
 function closeAlert(){stopBeeping();alertCurrent=null;alertHeld="";alertBusy=false;$("alertRoot").innerHTML="";}
 function alertWaiting(a){const o=CD.getOrder(a.id);
   return !!o&&(a.type==="start"?o.status==="scheduled":unaccepted(o)&&!asking(o));}
@@ -1410,9 +1419,10 @@ function bindAddressPicker(){
 /* ---------- Sheets ---------- */
 function closeSheet(){$("sheet").innerHTML="";S.chatOrderId=null;drvOpen=null;}
 function openSheet(html,kind){
-  $("sheet").innerHTML=`<div class="sheet-bg ${kind?"is-"+kind:""}" id="sheetBg"><div class="sheet" role="dialog" aria-modal="true"><button class="sheet-x" id="sheetX" type="button" aria-label="Close">${icon("x")}</button>${html}</div></div>`;
+  $("sheet").innerHTML=`<div class="sheet-bg ${kind?"is-"+kind:""}" id="sheetBg"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"><button class="sheet-x" id="sheetX" type="button" aria-label="Close">${icon("x")}</button>${html}</div></div>`;
   $("sheetBg").addEventListener("click",e=>{if(e.target.id==="sheetBg")dismissSheet();});
   $("sheetX").onclick=dismissSheet;
+  const h=$("sheet").querySelector("h2,h1,h3");if(h&&!h.id)h.id="sheetTitle";
 }
 const OPT_PRESETS={
   spice:{name:"Spice level",required:true,max_picks:1,choices:[
@@ -2042,7 +2052,7 @@ async function findAddress(typed){
   const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),10000);
   let feats;
   try{
-    const url="https://photon.komoot.io/api/?q="+encodeURIComponent(q)+"&limit=8&lang=en&lat=44.65&lon=-63.6&bbox=-66.5,43.3,-59.6,47.1";
+    const url="https://photon.komoot.io/api/?q="+encodeURIComponent(q)+"&limit=12&lang=en&bbox=-141,42,-52,72";  /* anywhere in Canada (it was only Nova Scotia until Dec 31) */
     const res=await fetch(url,{signal:ctl.signal});if(!res.ok)throw new Error("search");
     feats=((await res.json()).features||[]).filter(f=>f.geometry&&f.geometry.coordinates);
   }catch(e){throw new Error("map search");}finally{clearTimeout(timer);}
@@ -2053,11 +2063,15 @@ async function findAddress(typed){
   const town=f=>f.properties.city||f.properties.town||f.properties.village||f.properties.locality||"";
   const same=f=>{const w=words(street(f)).filter(x=>!KIND.test(x));return w.length>0&&w.every(x=>line.includes(x));};
   const inTown=f=>{const w=words(town(f));return w.length>0&&w.every(x=>all.includes(x));};
-  const hit=feats.filter(same).sort((a,b)=>inTown(b)-inTown(a));
+  const typedPostal=(typed.match(/\b([A-Za-z]\d[A-Za-z]) ?(\d[A-Za-z]\d)\b/)||[]).slice(1).join(" ").toUpperCase();
+  const inCode=f=>!!typedPostal&&String(f.properties.postcode||"").toUpperCase().slice(0,3)===typedPostal.slice(0,3);
+  const rank=f=>inCode(f)*2+inTown(f);
+  /* The same street is in many towns. Without the town or postal code, only one possible place will do. */
+  let hit=feats.filter(same).sort((a,b)=>rank(b)-rank(a));
+  if(hit.some(rank))hit=hit.filter(rank);else if(new Set(hit.map(f=>town(f)+f.properties.state)).size>1)return null;
   const exact=num&&hit.find(f=>String(f.properties.housenumber||"").toLowerCase()===num.toLowerCase());
   const f=exact||hit[0];if(!f)return null;
   const p=f.properties||{},[lng,lat]=f.geometry.coordinates;
-  const typedPostal=(typed.match(/\b([A-Za-z]\d[A-Za-z]) ?(\d[A-Za-z]\d)\b/)||[]).slice(1).join(" ").toUpperCase();
   const text=exact&&!hasUnit?[p.housenumber+" "+street(f),town(f),p.state,typedPostal||p.postcode].filter(Boolean).join(", "):typed;
   return {text,lat,lng,city:town(f),exact:!!exact};
 }
@@ -2080,7 +2094,7 @@ async function setupNext(){
     if(!pt&&(addr!==(savedR.address||"")||!hasPoint)){
       try{pt=await findAddress(addr);}
       catch(e){fieldFail("rAddress","The map search did not answer, so the address was not changed. Check the internet and try again.");}
-      if(!pt)fieldFail("rAddress","We could not find that street on the map. Check the spelling, or pick the address from the suggestions.");
+      if(!pt)fieldFail("rAddress","We could not find that address on the map. Add the town and postal code, or pick the address from the suggestions.");
       addr=pt.text;
     }
     if(!/\b[A-Za-z]\d[A-Za-z] ?\d[A-Za-z]\d\b/.test(addr))

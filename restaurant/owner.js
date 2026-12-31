@@ -9,6 +9,7 @@ const OWNER_ICONS={
   percent:'<path d="M19 5 5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/>',
   bank:'<path d="M3 9.5 12 4l9 5.5zM5 10v8M10 10v8M14 10v8M19 10v8M3 21h18"/>',
   bag:'<path d="M5 8h14l1 13H4zM9 8V6a3 3 0 0 1 6 0v2"/>',
+  cal:'<path d="M4 6h16v15H4zM4 11h16M8 3v5M16 3v5M9.5 14l5 4.5M14.5 14l-5 4.5"/>',
   pot:'<path d="M5 10h14v7a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3zM2 11h3M19 11h3M9 7c0-1.5 1-1.5 1-3M14 7c0-1.5 1-1.5 1-3"/>',
   undo:'<path d="M4 9h11a5 5 0 0 1 0 10H9M8 5 4 9l4 4"/>',
   store:'<path d="M4 10v10h16V10M3 10l2-6h14l2 6zM10 20v-5h4v5"/>',
@@ -27,6 +28,31 @@ function hoursText(h){
 function offersText(){const o=cfg().delivery_offers||{},t=[];
   if(o.free_over_cents)t.push("Free over "+oMoney(o.free_over_cents));if(o.free_within_km)t.push("Free within "+Number(o.free_within_km)+" km");if(o.off_cents)t.push(oMoney(o.off_cents)+" off");
   return t.join(", ")||"No offers";}
+/* One day at a time, saved at once: closed, or other hours. Days that have passed are dropped. */
+const isoToday=()=>new Date().toLocaleDateString("en-CA",{timeZone:(rest()||{}).timezone||"America/Halifax"});
+function daysOff(){const t=isoToday();return(Array.isArray(cfg().holiday_overrides)?cfg().holiday_overrides:[]).filter(h=>h&&/^\d{4}-\d\d-\d\d$/.test(h.date)&&h.date>=t).sort((a,b)=>a.date<b.date?-1:1);}
+const dayOffName=d=>new Date(d+"T12:00:00").toLocaleDateString("en-CA",{weekday:"short",month:"short",day:"numeric"});
+const dayOffHours=h=>h.closed?"Closed":h.always?"24 hours":hpTime(h.open)+" to "+hpTime(h.close);
+function daysOffText(){const l=daysOff();return l.length?dayOffName(l[0].date)+", "+dayOffHours(l[0]).toLowerCase()+(l.length>1?", and "+(l.length-1)+" more":""):"None planned";}
+function daysOffPage(){const l=daysOff(),t=isoToday();
+  return `${l.length?`<div class="card">${l.map((h,i)=>`<div class="hp-dish"><div class="row"><span class="grow"><b>${esc(dayOffName(h.date))}</b><br><span class="hint">${esc(dayOffHours(h))}</span></span><button class="quiet" data-off-del="${i}" type="button" aria-label="Remove ${esc(dayOffName(h.date))}">Remove</button></div></div>`).join("")}</div>`:""}
+    <div class="card"><h3>Add a day</h3>
+      <div class="field"><label for="offDate">Date</label><input id="offDate" type="date" min="${t}">${fieldErr("offDate")}</div>
+      <div class="field"><label for="offState">On this day</label><select id="offState"><option value="closed">Closed all day</option><option value="open">Other hours</option></select></div>
+      <div class="grid2" id="offTimes" hidden><div class="field"><label for="offOpen">Opens</label><input id="offOpen" type="time"></div><div class="field"><label for="offClose">Closes</label><input id="offClose" type="time"></div></div>${fieldErr("offClose")}
+      <button class="btn btn-p btn-block" id="offAdd" type="button" style="margin-top:14px">Add this day</button></div>`;}
+function bindDaysOff(){
+  const st=$("offState");if(!st)return;const show=()=>{$("offTimes").hidden=st.value!=="open";};st.onchange=show;show();setTimeout(show,0); /* again once the form has its old answers back */
+  const save=(l,say)=>guard(async()=>{await CD.updateRestaurantContent({holiday_overrides:l});S.notice=say;});
+  document.querySelectorAll("[data-off-del]").forEach(b=>b.onclick=()=>{const l=daysOff(),[x]=l.splice(+b.dataset.offDel,1);save(l,dayOffName(x.date)+" is back to normal hours.");});
+  $("offAdd").onclick=()=>guard(async()=>{
+    const date=$("offDate").value,open=$("offOpen").value,close=$("offClose").value,other=st.value==="open";
+    if(!date||date<isoToday())fieldFail("offDate","Pick a day from today on.");
+    if(other&&(!open||!close||open===close))fieldFail("offClose","Pick when you open and when you close.");
+    await CD.updateRestaurantContent({holiday_overrides:daysOff().filter(h=>h.date!==date).concat(other?{date,open,close}:{date,closed:true})});
+    S.notice=dayOffName(date)+(other?" has its own hours now.":" is closed now.");
+    setTimeout(()=>{if($("offDate")){$("offDate").value="";$("offState").value="closed";$("offOpen").value=$("offClose").value="";$("offTimes").hidden=true;}},0);});
+}
 /* [group, [id, icon, title, value now, "todo" when it needs the owner]] */
 function ownerGroups(){
   const c=cfg(),r=rest()||{},del=c.delivery_enabled!==false,pick=c.pickup_enabled!==false,fee=companyFee(),n=menuItems().length,p=S.pinStatus||{},off="Delivery is off";
@@ -40,6 +66,7 @@ function ownerGroups(){
     ["Taking orders",[
       ["types","bag","Pickup and delivery",pick&&del?"Both on":pick?"Pickup only":del?"Delivery only":"Both off"],
       ["hours","clock","Opening hours",hoursText(c.hours)],
+      ["daysoff","cal","Holidays and days off",daysOffText()],
       ["cook","pot","Cooking time",realPrep(c.prep_default_min,PREP_DEFAULT)+" minutes"],
       ["cancel","undo","Canceling scheduled orders","Until "+cutHours()+(cutHours()===1?" hour":" hours")+" before"],
       ["delivery","car","Delivery companies",c.delivery_connection_on?"Connected":"Not connected"]]],
@@ -71,6 +98,7 @@ const OWNER_PAGES={
     read:()=>{const pickup_enabled=$("set-swPickup").classList.contains("on"),delivery_enabled=$("set-swDelivery").classList.contains("on");
       if(!pickup_enabled&&!delivery_enabled)fieldFail("set-swDelivery","Turn on pickup, delivery, or both. To stop orders for a while, pause them on the Orders screen.");return{pickup_enabled,delivery_enabled};}},
   hours:{t:"Opening hours",s:"When customers can order.",body:()=>dayHours(),read:()=>readDayHours()},
+  daysoff:{t:"Holidays and days off",s:"Customers cannot order for a day you are closed.",body:()=>daysOffPage(),own:true},
   cook:{t:"Cooking time",s:"The time a new order starts with. Staff can change it for each order.",
     body:c=>oField("prepMin","Minutes",realPrep(c.prep_default_min,PREP_DEFAULT),"From 5 to 180.","1"),read:()=>({prep_default_min:Math.round(oNum("prepMin","Cooking time",PREP_MIN,PREP_MAX))})},
   cancel:{t:"Canceling scheduled orders",s:"Customers can cancel an order for later by themselves until this long before it. After that they have to message you. Once you accept an order, they cannot cancel it.",
@@ -97,6 +125,7 @@ function ownerPage(id){const p=OWNER_PAGES[id];if(!p)return"";
 const ownerRow=(shown)=>([id,ic,t,v,todo])=>`<button class="set-row o-row" ${id==="menu"?'id="menuPageBtn"':id==="yourpage"?'id="yourPageBtn"':`data-set-page="${id}"`} ${id===shown?'data-shown="1"':""} type="button">
     <span class="o-ic">${oIcon(ic)}</span><span class="grow"><b>${esc(t)}</b><span class="${todo?"o-todo":""}">${esc(v)}</span></span>${icon("chev")}</button>`;
 function bindOwner(){
+  bindDaysOff();
   const b=$("saveOwnerBtn");if(b)b.onclick=()=>guard(async()=>{await CD.updateRestaurantContent(OWNER_PAGES[S.setPage].read(cfg()));S.notice="Saved.";});
   const m=$("copyMon");if(m)m.onclick=()=>{const st=document.querySelector('.o-day[data-oday="mon"] select').value,o=$("set-open-mon").value,c=$("set-close-mon").value;
     document.querySelectorAll(".o-day").forEach(r=>{const s=r.querySelector("select");s.value=st;$("set-open-"+r.dataset.oday).value=o;$("set-close-"+r.dataset.oday).value=c;});};

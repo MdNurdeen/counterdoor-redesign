@@ -273,13 +273,18 @@ function restaurantWallToInstant(w) {
   t = guess - offsetAt(t); /* second pass settles daylight-saving edges */
   return new Date(t);
 }
-function isOpenNow(d) {
-  const now = d || restaurantNow(); const oc = openCloseHours(now);
-  if (!oc) return false;
-  if (oc.always) return true;
-  const h = now.getHours() + now.getMinutes()/60;
-  return oc.close > oc.open ? (h >= oc.open && h < oc.close) : (h >= oc.open || h < oc.close);
+/* The opening the restaurant is in right now: today's, or last night's when it runs past midnight. A day that closes at 2 a.m. is open
+   until 2 a.m. the next morning, and only then (problem list, Dec 31). The server uses the same rule. */
+function openSession(d) {
+  const now = d || restaurantNow(), h = now.getHours() + now.getMinutes() / 60, oc = openCloseHours(now);
+  const closing = (x, add) => { const c = new Date(now); c.setDate(c.getDate() + add); c.setHours(Math.floor(x.close), Math.round((x.close % 1) * 60), 0, 0); return c; };
+  if (oc && oc.always) return { oc, close: null };
+  if (oc && h >= oc.open && (oc.close <= oc.open || h < oc.close)) return { oc, close: closing(oc, oc.close <= oc.open ? 1 : 0) };
+  const before = new Date(now); before.setDate(before.getDate() - 1);
+  const last = openCloseHours(before);
+  return last && !last.always && last.close <= last.open && h < last.close ? { oc: last, close: closing(last, 0) } : null;
 }
+function isOpenNow(d) { return !!openSession(d); }
 function lunchAvailable(d) {
   const now = d || restaurantNow(), day = now.getDay();
   return RESTAURANT.lunch.days.includes(day) && isOpenNow(now) && now.getHours() < RESTAURANT.lunch.untilHour;
@@ -299,12 +304,8 @@ function asapProblem(now) {
   if (CD && CD.isPaused()) return "We are temporarily not taking ASAP orders — schedule for later, or check back soon.";
   if (!isOpenNow(now)) return closedStatusText(now);
   const promise = state.fulfilment === "pickup" ? RESTAURANT.pickupMinutes : RESTAURANT.deliveryMinutes[1];
-  const oc = openCloseHours(now); if (!oc) return closedStatusText(now);
-  if (oc.always) return "";
-  const close = new Date(now); close.setHours(Math.floor(oc.close), Math.round((oc.close % 1) * 60), 0, 0);
-  /* Closing at or after midnight (12 a.m., 1 a.m.) means tonight, not this morning. */
-  const h = now.getHours() + now.getMinutes() / 60;
-  if (oc.close <= oc.open && h >= oc.open) close.setDate(close.getDate() + 1);
+  const { oc, close } = openSession(now);
+  if (!close) return "";
   if (now.getTime() + promise * 60000 > close.getTime())
     return `Too late for as-soon-as-possible tonight \u2014 we close at ${oc.closeLabel} and ${state.fulfilment} takes about ${promise} minutes. Schedule for tomorrow instead.`;
   return "";
@@ -448,12 +449,6 @@ function updateLunchWarning() {
   const msg = lunchProblem();
   el.hidden = !msg; el.textContent = msg;
 }
-function lastOrderLabel() {
-  const promise = state.fulfilment === "pickup" ? RESTAURANT.pickupMinutes : RESTAURANT.deliveryMinutes[1];
-  const d = restaurantNow(); const oc = openCloseHours(d);
-  d.setHours(oc ? Math.floor(oc.close) : 22, oc ? Math.round((oc.close % 1) * 60) : 0, 0, 0);
-  return timeLabel(new Date(d.getTime() - promise * 60000));
-}
 function updateWhenUI() {
   const open = isOpenNow();
   const problem = asapProblem();
@@ -484,7 +479,7 @@ function refreshOpenState() {
     ? (asapProblem() ? "The kitchen is winding down. You can still schedule an order for tomorrow." : "")
     : "";
   const open = isOpenNow();
-  const ocNow = openCloseHours();
+  const ocNow = (openSession() || {}).oc;
   /* Before the restaurant's real data arrives, say nothing about hours (Muse, Dec 22:
      the empty placeholder read as "Closed"). */
   const status = !contentLoaded ? "Loading" : open ? (ocNow && ocNow.always ? "Open 24 hours" : `Open until ${ocNow ? ocNow.closeLabel : ""}`) : closedStatusText();
@@ -831,6 +826,12 @@ function roadKm(lat1, lon1, lat2, lon2) {
   const straight = Math.round(distanceKm(lat1, lon1, lat2, lon2) * 100); /* hundredths of a km */
   return Math.round(straight * 125 / 100) / 100;
 }
+/* A map point far closer than the postal area cannot be right, so the postal area counts. Country codes (a 0 in the middle) cover too
+   much ground to compare. The server does the same sum. */
+function pointKm(lat, lng, fsa) {
+  const km = roadKm(RESTAURANT.lat, RESTAURANT.lon, lat, lng), area = Number(POSTAL_KM[fsa]);
+  return area > 0 && String(fsa)[1] !== "0" && km < area - Math.max(5, area * 0.5) ? area : km;
+}
 function feeText(km) {
   const full = deliveryFeeForKm(km), food = state.cart.reduce((sum, l) => sum + l.unitCents * l.qty, 0);
   const off = deliveryOfferCents(km, food, full);
@@ -863,7 +864,8 @@ function estimateFromPostal() {
   const km = POSTAL_KM[postal.slice(0,3)];
   /* Unknown B-prefix = outside the area we serve, never a free pass:
      no fee is invented and checkout blocks delivery (audit 1). */
-  state.deliveryOutsideArea = postal.length >= 3 && km == null;
+  /* The table only covers the restaurant's own part of the country: a code from anywhere else is not known, so the map point decides. */
+  state.deliveryOutsideArea = postal.length >= 3 && km == null && Object.keys(POSTAL_KM).some((k) => k[0] === postal[0]);
   if (addr && km != null) setDeliveryDistance(km, true);
   else if (state.deliveryDistanceEstimated) setDeliveryDistance(null, false);
   else renderCart();
@@ -2127,7 +2129,7 @@ async function findTypedAddress() {
   const [lng, lat] = hit.geometry.coordinates;
   state.deliveryPoint = { lat, lng, text, fsa: postal.slice(0, 3) };
   note.textContent = "Address found on the map."; note.className = "field-note status-success";
-  setDeliveryDistance(roadKm(RESTAURANT.lat, RESTAURANT.lon, lat, lng), false);
+  setDeliveryDistance(pointKm(lat, lng, postal.slice(0, 3)), false);
 }
 $("postalInput").addEventListener("input", () => { if ($("postalInput").value.replace(/[^A-Za-z0-9]/g, "").length === 6) findTypedAddress(); });
 ["addressInput", "postalInput"].forEach((id) => $(id).addEventListener("change", findTypedAddress));
@@ -2286,11 +2288,14 @@ function renderTrackingRecap(o) {
   const open = !["cancelled", "rejected", "expired", "delivered", "noshow"].includes(o.status);
   const whenTxt = !open || o.status === "delivery" ? "" : ready && !isNaN(ready)
     ? (o.fulfilment === "delivery" ? `Food ready about ${timeLabel(ready)}, then a driver brings it.` : `Ready for pickup about ${timeLabel(ready)}.`)
+    : o.acceptBy && o.status !== "awaiting_payment" ? `If the restaurant does not accept by ${timeLabel(restaurantNow(new Date(o.acceptBy)))}, the order is cancelled and you get all your money back.`
     : "The time shows here once the restaurant accepts your order.";
-  /* The one time the kitchen has promised leads the screen. It is never a guess of the driver's arrival. */
-  const eta = o.status === "preparing" && ready && !isNaN(ready);
+  /* The one time that matters leads the screen: when the kitchen promised the food, then when the driver's own route says it arrives. */
+  const coming = o.status === "delivery" && o.arrivesAt && new Date(o.arrivesAt) > Date.now() - 60000 ? restaurantNow(new Date(o.arrivesAt)) : null;
+  const eta = !!coming || (o.status === "preparing" && ready && !isNaN(ready));
   $("trackingEta").hidden = !eta;
-  if (eta) { $("trackingEtaLabel").textContent = o.fulfilment === "delivery" ? "Food ready about" : "Ready for pickup about"; $("trackingEtaTime").textContent = timeLabel(ready); }
+  if (coming) { $("trackingEtaLabel").textContent = "Arriving about"; $("trackingEtaTime").textContent = timeLabel(coming); }
+  else if (eta) { $("trackingEtaLabel").textContent = o.fulfilment === "delivery" ? "Food ready about" : "Ready for pickup about"; $("trackingEtaTime").textContent = timeLabel(ready); }
   const call = $("trackingCall"); if (call) { call.href = RESTAURANT.phoneHref || "#"; call.hidden = !RESTAURANT.phoneHref; }
   const head = (o.fulfilment === "delivery" && addr ? `<div class="total-row"><span>Delivering to</span><span>${esc(addr)}</span></div>` : "") +
     (whenTxt && !eta ? `<p class="recap-when">${esc(whenTxt)}</p>` : "");
@@ -2332,8 +2337,8 @@ function syncTrackingFromEngine() {
     ["cancelled", "rejected"].includes(o.status);
   $("trackingStatus").textContent = refundPending
     ? (o.status === "rejected"
-        ? "The restaurant could not take this order and the refund is recorded, but it could not be sent to your card yet. The restaurant can retry it — call them if it does not arrive in a few days."
-        : "Your order is cancelled and the refund is recorded, but it could not be sent to your card yet. The restaurant can retry it — call them if it does not arrive in a few days.")
+        ? "The restaurant could not take this order and the refund is recorded, but it has not reached your card yet. We keep trying by ourselves. Call the restaurant if it does not arrive in a few days."
+        : "Your order is cancelled and the refund is recorded, but it has not reached your card yet. We keep trying by ourselves. Call the restaurant if it does not arrive in a few days.")
     : refundFailed
       ? "Your order is cancelled, but the refund could not be sent to your card. Please call the restaurant so they can fix it."
       : o.syncError
@@ -2670,7 +2675,7 @@ function pickSuggestion(i) {
   if (coords && coords.length === 2)
     { state.deliveryPoint = { lat: coords[1], lng: coords[0], text: $("addressInput").value.trim(),
         fsa: String(p.postcode || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 3) };
-      setDeliveryDistance(roadKm(RESTAURANT.lat, RESTAURANT.lon, coords[1], coords[0]), false); }
+      setDeliveryDistance(pointKm(coords[1], coords[0], state.deliveryPoint.fsa), false); }
   else estimateFromPostal();
   /* Picking a suggestion revalidates immediately: a stale
      outside-area error never survives a valid pick (audit B5). */
@@ -2688,7 +2693,7 @@ async function fetchSuggestions(q) {
   if (addressAbort) addressAbort.abort();
   addressAbort = new AbortController();
   try {
-    const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${HALIFAX.lat}&lon=${HALIFAX.lon}&limit=6&lang=en&bbox=-141,42,-52,72`;
+    const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${RESTAURANT.lat || HALIFAX.lat}&lon=${RESTAURANT.lon || HALIFAX.lon}&limit=6&lang=en&bbox=-141,42,-52,72`;
     const res = await fetch(url, { signal: addressAbort.signal });
     if (!res.ok) throw new Error("geocode " + res.status);
     const data = await res.json();
@@ -3541,7 +3546,7 @@ function detailsSnapshot() {
 function restorePickedDistance() {
   const pt = state.deliveryPoint;
   if (!pt || RESTAURANT.lat == null || RESTAURANT.lon == null) return;
-  setDeliveryDistance(roadKm(RESTAURANT.lat, RESTAURANT.lon, pt.lat, pt.lng), false);
+  setDeliveryDistance(pointKm(pt.lat, pt.lng, pt.fsa), false);
 }
 ["scheduleInput", "scheduleDay"].forEach((id) => { const el = $(id); if (el) el.addEventListener("change", saveDraft); });
 document.querySelectorAll("[data-when], [name='fulfilment']").forEach((el) => el.addEventListener("click", saveDraft));
