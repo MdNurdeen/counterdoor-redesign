@@ -365,4 +365,5 @@ input[type="time"] { -webkit-appearance: none; appearance: none; min-width: 0; m
 .o-day:not(:has(option[value="open"]:checked)) .o-times { display: none; }
 
 .link-card .btn-row { display: flex; gap: 8px; margin-top: 10px; } .link-card .btn-row > * { flex: 1; } .link-card > .btn-block { margin-top: 10px; } .link-card > label { display: block; margin: 12px 0 4px; font-weight: 600; } .link-card [aria-disabled="true"] { opacity: .5; pointer-events: none; }
-#menuScanBtn { margin-bottom: 12px; }
+#menuScanBtn { margin: 0 6px 12px 0; }
+.opt-sizes { flex-wrap: wrap; } .opt-sizes label { display: grid; gap: 2px; font-size: .875rem; } .opt-sizes input { width: 84px; } #halfBtn { margin-bottom: 12px; }

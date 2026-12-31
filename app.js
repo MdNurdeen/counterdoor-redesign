@@ -111,11 +111,11 @@ function applyShelf(shelf) {
   (shelf.options || []).forEach((o) => {
     (optionsByItem[o.item_id] = optionsByItem[o.item_id] || []).push({
       id: o.id, label: o.name, type: (o.max_picks || 1) > 1 ? "multi" : "single",
-      required: !!o.required,
+      required: !!o.required, max: o.max_picks || 1,
       defaultChoiceId: (() => { const ch=(o.choices||[]); const d=ch.findIndex(x=>x.default||/medium/i.test(x.name||x.label||"")); return d>=0 ? (ch[d].id||String(d)) : null; })(),
       choices: (o.choices || []).map((ch, idx) => ({
         id: ch.id || String(idx), label: ch.name || ch.label || "",
-        priceCents: ch.price_cents || 0 })),
+        priceCents: ch.price_cents || 0, bySize: ch.by_size || null, half: ch.half || "" })),
     });
   });
   const itemsByGroup = {};
@@ -883,13 +883,26 @@ function refreshMoneyConfig() {
   lastConfigRefreshAt = now;
   return CD.syncNow().catch(() => {});
 }
+/* What the picked choices add, the same way the server works it out (cd_options_cents): a topping can cost more on a
+   bigger size, and two pizza halves are charged once ("max" = the dearer half, "avg" = half of each). */
+function choiceCents(c, labels) {
+  const size = c.bySize && Object.keys(c.bySize).find((k) => labels.includes(k));
+  return size != null ? Number(c.bySize[size]) || 0 : c.priceCents;
+}
+function optionsCents(item, labels) {
+  let sum = 0; const max = [], avg = [];
+  (item.options || []).forEach((g) => g.choices.forEach((c) => { if (!labels.includes(c.label)) return;
+    const n = choiceCents(c, labels); if (c.half === "max") max.push(n); else if (c.half === "avg") avg.push(n); else sum += n; }));
+  return sum + (max.length ? Math.max(...max) : 0) + (avg.length ? Math.ceil(avg.reduce((a, b) => a + b, 0) / avg.length) : 0);
+}
 /* A dish with its choices at today's prices; null when a choice is gone or a needed one is missing. */
 function priceToday(item, detail) {
-  const labels = String(detail || "").split(", ").filter(Boolean); let cents = item.priceCents;
+  const labels = String(detail || "").replace(/(^|, )Note: .*$/, "").split(", ").filter(Boolean);
+  const cents = item.priceCents + optionsCents(item, labels);
   for (const group of item.options || []) {
     const hit = group.choices.filter((c) => labels.includes(c.label));
     if (group.required && !hit.length) return null;
-    hit.forEach((c) => { cents += c.priceCents; labels.splice(labels.indexOf(c.label), 1); });
+    hit.forEach((c) => labels.splice(labels.indexOf(c.label), 1));
   }
   return labels.length ? null : cents;
 }
@@ -1064,14 +1077,14 @@ let modalItem = null, modalQty = 1, lastFocus = null, modalReturnToCart = false;
    choice and no default (pop flavour) still open the dialog. */
 function quickAddSelection(item) {
   if (!item.options || !item.options.length) return { detail: "", unitCents: item.priceCents };
-  const labels = []; let extra = 0;
+  const labels = [];
   for (const group of item.options) {
     if (!group.required) continue;
     const choice = group.choices.find((c) => c.id === group.defaultChoiceId);
     if (!choice) return null;
-    labels.push(choice.label); extra += choice.priceCents;
+    labels.push(choice.label);
   }
-  return { detail: labels.join(", "), unitCents: item.priceCents + extra };
+  return { detail: labels.join(", "), unitCents: item.priceCents + optionsCents(item, labels) };
 }
 function quickAdd(item) {
   if (itemUnavailable(item)) { openItem(item); return false; }
@@ -1124,7 +1137,7 @@ function openItem(item) {
             <input type="${group.type === "single" ? "radio" : "checkbox"}"
               name="opt-${esc(group.id)}" value="${esc(c.id)}" data-price="${c.priceCents}" data-label="${esc(c.label)}"
               ${group.type === "single" && (group.defaultChoiceId != null ? c.id === group.defaultChoiceId : idx === 0) ? "checked" : ""}>
-            ${esc(c.label)}
+            ${esc(c.half ? c.label.replace(group.label + ": ", "") : c.label)}
           </span>
           <span class="option-price">${c.priceCents ? "+" + money(c.priceCents) : ""}</span>
         </label>`).join("")}
@@ -1142,13 +1155,21 @@ function openItem(item) {
 }
 function modalSelection() {
   const chosen = [...document.querySelectorAll("#itemModalBody input:checked")];
-  const extra = chosen.reduce((s, el) => s + Number(el.dataset.price || 0), 0);
-  const labels = chosen.map((el) => el.dataset.label);
+  const labels = chosen.map((el) => el.dataset.label), extra = optionsCents(modalItem, labels);
   const note = (($("itemNote") && $("itemNote").value.trim()) || "").slice(0, 120);
   if (note) labels.push("Note: " + note);
   return { unitCents: modalItem.priceCents + extra, detail: labels.join(", ") };
 }
+/* Prices that change with the size follow the size that is picked. A pizza half shows its full price. */
+function syncChoicePrices() {
+  const labels = [...document.querySelectorAll("#itemModalBody input:checked")].map((el) => el.dataset.label);
+  (modalItem.options || []).forEach((g) => g.choices.forEach((c) => { if (!c.bySize && !c.half) return;
+    const el = document.querySelector(`#itemModalBody [data-group="${CSS.escape(g.id)}"] input[value="${CSS.escape(c.id)}"]`); if (!el) return;
+    const n = choiceCents(c, labels);
+    el.closest(".option-row").querySelector(".option-price").textContent = c.half ? money(modalItem.priceCents + n) : n ? "+" + money(n) : ""; }));
+}
 function updateModalButton() {
+  syncChoicePrices();
   const sel = modalSelection();
   $("addToCartButton").textContent = `Add for ${money(sel.unitCents * modalQty)}`;
   $("addToCartButton").setAttribute("aria-label", `Add to cart, ${money(sel.unitCents * modalQty)}`);
@@ -1489,7 +1510,7 @@ function renderOrderAgain() {
         if (item && !itemUnavailable(item)) {
           const price = priceToday(item, l.detail);
           if (price == null) { skipped.push(item.name); return; }
-          addLine(item, l.qty, String(l.detail || "").slice(0, 160), price);
+          addLine(item, l.qty, String(l.detail || "").slice(0, 600), price);
           added += 1;
         } else if (item) skipped.push(item.name);
       });
@@ -1754,12 +1775,22 @@ $("cartBar").addEventListener("click", openCart);
 $("closeCart").addEventListener("click", closeCart);
 $("closeItemModal").addEventListener("click", closeItemModal);
 $("itemBackdrop").addEventListener("click", (e) => { if (e.target === e.currentTarget) closeItemModal(); });
-$("itemModalBody").addEventListener("change", updateModalButton);
+$("itemModalBody").addEventListener("change", (e) => {
+  /* "Pick up to 3" stops at 3 here. Before, the order was refused at payment. */
+  const set = e.target.closest && e.target.closest(".option-group"), g = set && (modalItem.options || []).find((x) => x.id === set.dataset.group);
+  if (g && g.type === "multi" && e.target.checked && set.querySelectorAll("input:checked").length > g.max) {
+    e.target.checked = false; showToast(`${g.label}: you can pick up to ${g.max}.`); }
+  updateModalButton();
+});
 $("itemModalBody").addEventListener("input", updateModalButton);
 $("qtyMinus").addEventListener("click", () => { modalQty = Math.max(1, modalQty - 1); $("qtyValue").textContent = modalQty; updateModalButton(); });
 $("qtyPlus").addEventListener("click", () => { modalQty = Math.min(MAX_QTY, modalQty + 1); $("qtyValue").textContent = modalQty; updateModalButton(); });
 $("addToCartButton").addEventListener("click", () => {
   const sel = modalSelection(), item = modalItem, qty = modalQty;
+  const missing = (item.options || []).find((g) => g.required && !document.querySelector(`#itemModalBody [data-group="${CSS.escape(g.id)}"] input:checked`));
+  if (missing) { showToast(`Choose ${missing.label} first.`);
+    document.querySelector(`#itemModalBody [data-group="${CSS.escape(missing.id)}"]`).scrollIntoView({ block: "center" }); return; }
+  if (sel.detail.length > 600) { showToast("That is too many choices for one dish. Remove a few, or shorten the note."); return; }
   const backToCart = modalReturnToCart;
   closeItemModal();
   addLine(item, qty, sel.detail, sel.unitCents);
@@ -3072,14 +3103,14 @@ function restoreCart() {
     const merged = new Map();
     saved.cart.filter((l) => findItem(l.itemId) && l.qty > 0 && !findItem(l.itemId).soldOut)
       .forEach((l) => {
-        const k = l.itemId + "|" + String(l.detail || "").slice(0, 160);
+        const k = l.itemId + "|" + String(l.detail || "").slice(0, 600);
         if (merged.has(k)) merged.get(k).qty += Number(l.qty) || 0;
         else merged.set(k, { ...l });
       });
     state.cart = [...merged.values()]
       .map((l) => { const item = findItem(l.itemId);
         const extra = Math.min(2000, Math.max(0, (Number(l.unitCents) || item.priceCents) - item.priceCents));
-        const detail = String(l.detail || "").slice(0, 160);
+        const detail = String(l.detail || "").slice(0, 600);
         return { key: item.id + "|" + detail, itemId: item.id, name: item.name,
           unitCents: priceToday(item, detail) ?? item.priceCents + extra,
           qty: Math.min(MAX_QTY, Math.max(1, Math.floor(l.qty) || 1)),

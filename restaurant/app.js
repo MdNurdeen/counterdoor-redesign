@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.5.9";
+const VERSION="v3.6.0";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -738,7 +738,7 @@ function itemOptions(item){
   return sh.options.filter(o=>o.item_id===item.id).map(o=>({
     name:o.name,required:!!o.required,max_picks:o.max_picks||1,
     choices:(o.choices||[]).map(c=>({name:c.name||c.label||"",
-      price_cents:c.price_cents||0}))}));
+      price_cents:c.price_cents||0,...(c.by_size?{by_size:c.by_size}:{}),...(c.half?{half:c.half}:{})}))}));
 }
 const STATUS_LABEL={awaiting_payment:"Awaiting payment",new:"New order",scheduled:"Scheduled",
   preparing:"Preparing",ready:"Ready",delivery:"On its way",delivered:"Delivered",
@@ -784,7 +784,7 @@ function viewMenu(){
   <div class="page-top"><div><h1>Menu</h1><p class="sub">${off?off+" sold out right now. ":""}Switch a dish off when it runs out.</p></div>
     ${S.role==="owner"?`<button class="btn btn-p" id="addItemDailyBtn" type="button">${icon("plus")}Add a dish</button>`:""}</div>
   ${S.role==="owner"?(S.menuScan||HP.busy||HP.rows||HP.sources.length?`${helperMenuCard()}<button class="quiet" id="menuScanClose" type="button" ${HP.busy?"disabled":""}>Close</button>`
-    :`<button class="btn btn-s" id="menuScanBtn" type="button">Scan a menu or website</button>`):""}
+    :`<button class="btn btn-s" id="menuScanBtn" type="button">Scan a menu or website</button>${halfSections().some(x=>/pizza/i.test(x.g.name))?` <button class="btn btn-s" id="halfBtn" type="button">Half-and-half pizza</button>`:""}`):""}
   <div class="search">${icon("search")}<input id="menuSearch" type="search" placeholder="Find a dish" aria-label="Find a dish" value="${esc(S.menuSearch)}"></div>
   ${groups.map(g=>section(g.name,items.filter(i=>i.group_id===g.id&&match(i)))).join("")}
   ${section("Menu",items.filter(i=>!gname[i.group_id]&&match(i)))}
@@ -1425,9 +1425,18 @@ const OPT_PRESETS={
     {name:"Coke",price_cents:0},{name:"Diet Coke",price_cents:0},{name:"Sprite",price_cents:0},{name:"Ginger ale",price_cents:0}]},
   drink:{name:"Drink size",required:true,max_picks:1,choices:[
     {name:"Regular",price_cents:0},{name:"Large",price_cents:100}]},
-  extras:{name:"Extras",required:false,max_picks:99,choices:[
+  extras:{name:"Extras",required:false,max_picks:50,choices:[
     {name:"Extra cheese",price_cents:150},{name:"Extra sauce",price_cents:75}]}};
+/* A topping can cost more on a bigger pizza: the sizes come from the dish's own size group. */
+const sizeGroupOf=d=>d.find(g=>/size/i.test(g.name)&&g.max_picks===1&&g.choices.filter(c=>c.name.trim()).length>1);
+/* What picked choices add: the same rule as the server's cd_options_cents. */
+function picksCents(groups,labels){let sum=0;const max=[],avg=[];
+  groups.forEach(g=>g.choices.forEach(c=>{if(!labels.includes(c.name))return;const z=c.by_size&&Object.keys(c.by_size).find(k=>labels.includes(k)),n=z!=null?c.by_size[z]:c.price_cents||0;
+    if(c.half==="max")max.push(n);else if(c.half==="avg")avg.push(n);else sum+=n;}));
+  return sum+(max.length?Math.max(...max):0)+(avg.length?Math.ceil(avg.reduce((a,b)=>a+b,0)/avg.length):0);}
+const sizeNamesOf=d=>{const g=sizeGroupOf(d);return g?g.choices.map(c=>c.name.trim()).filter(Boolean):[];};
 function optEditorHtml(){
+  const sizes=sizeNamesOf(optDraft),sg=sizeGroupOf(optDraft);
   return `<div class="opts"><h3>Choices for this dish</h3>
   <p class="hint">Spice, sizes, flavours, extras. The customer picks on the ordering page.</p>
   <div class="chips">
@@ -1443,26 +1452,32 @@ function optEditorHtml(){
         <button class="btn btn-s" data-opt-del="${gi}" type="button">Remove</button></div>
       <div class="opt-row"><label class="tick"><input data-opt-required="${gi}" type="checkbox" ${g.required?"checked":""}> Required</label>
         <select data-opt-pick="${gi}" aria-label="How many can the customer pick">
-          ${[1,2,3,4,5,99].map(n=>`<option value="${n}" ${g.max_picks===n?"selected":""}>${n===1?"Pick one":n===99?"Pick many":"Pick up to "+n}</option>`).join("")}
-          ${![1,2,3,4,5,99].includes(g.max_picks)?`<option value="${g.max_picks}" selected>Pick up to ${g.max_picks}</option>`:""}</select></div>
+          ${[1,2,3,4,5,50].map(n=>`<option value="${n}" ${g.max_picks===n?"selected":""}>${n===1?"Pick one":n===50?"Pick many":"Pick up to "+n}</option>`).join("")}
+          ${![1,2,3,4,5,50].includes(g.max_picks)?`<option value="${g.max_picks}" selected>Pick up to ${g.max_picks}</option>`:""}</select></div>
       ${g.choices.map((c,ci)=>`<div class="opt-row">
         <input data-choice-name="${gi}:${ci}" type="text" value="${esc(c.name)}" placeholder="Choice" aria-label="Choice name">
-        <input class="opt-price" data-choice-price="${gi}:${ci}" type="number" step="0.01" min="0" inputmode="decimal" value="${(c.price_cents/100).toFixed(2)}" aria-label="Extra price in dollars">
-        <button class="btn btn-s" data-choice-del="${gi}:${ci}" type="button" aria-label="Remove choice">${icon("x")}</button></div>`).join("")}
+        ${g!==sg&&sizes.length&&(g.bySize||c.by_size)?"":`<input class="opt-price" data-choice-price="${gi}:${ci}" type="number" step="0.01" min="0" inputmode="decimal" value="${(c.price_cents/100).toFixed(2)}" aria-label="Extra price in dollars">`}
+        <button class="btn btn-s" data-choice-del="${gi}:${ci}" type="button" aria-label="Remove choice">${icon("x")}</button></div>
+        ${g!==sg&&sizes.length&&(g.bySize||c.by_size)?`<div class="opt-row opt-sizes">${sizes.map((z,zi)=>`<label>${esc(z)}<input data-choice-size="${gi}:${ci}:${zi}" type="number" step="0.01" min="0" inputmode="decimal" value="${(((c.by_size||{})[z]!=null?c.by_size[z]:c.price_cents)/100).toFixed(2)}"></label>`).join("")}</div>`:""}`).join("")}
+      ${g!==sg&&sizes.length&&!g.choices.some(c=>c.half)?`<label class="tick"><input data-opt-bysize="${gi}" type="checkbox" ${g.bySize||g.choices.some(c=>c.by_size)?"checked":""}> Price changes with the size</label>`:""}
       <button class="quiet" data-choice-add="${gi}" type="button">Add a choice</button>
     </div>`).join("")}</div></div>`;
 }
 function bindOptEditor(reopen){
+  document.querySelectorAll("[data-opt-bysize]").forEach(b=>b.onchange=()=>{read();const g=optDraft[+b.dataset.optBysize];g.bySize=b.checked;if(!b.checked)g.choices.forEach(c=>{delete c.by_size;});reopen();});
   const read=()=>{
     document.querySelectorAll("[data-opt-name]").forEach(el=>optDraft[+el.dataset.optName].name=el.value);
     document.querySelectorAll("[data-opt-required]").forEach(el=>optDraft[+el.dataset.optRequired].required=el.checked);
     document.querySelectorAll("[data-opt-pick]").forEach(el=>optDraft[+el.dataset.optPick].max_picks=+el.value);
     document.querySelectorAll("[data-choice-name]").forEach(el=>{
-      const[gi,ci]=el.dataset.choiceName.split(":").map(Number);optDraft[gi].choices[ci].name=el.value;});
+      const[gi,ci]=el.dataset.choiceName.split(":").map(Number);optDraft[gi].choices[ci].name=noComma(el.value);});
     document.querySelectorAll("[data-choice-price]").forEach(el=>{
       const[gi,ci]=el.dataset.choicePrice.split(":").map(Number);
       const v=el.value.trim()===""?0:strictMoneyCents(el.value);
       optDraft[gi].choices[ci].price_cents=v==null?-1:v;});
+    const sizes=sizeNamesOf(optDraft);if(sizes.length)document.querySelectorAll("[data-choice-size]").forEach(el=>{
+      const[gi,ci,zi]=el.dataset.choiceSize.split(":").map(Number),c=optDraft[gi].choices[ci],v=el.value.trim()===""?0:strictMoneyCents(el.value);
+      if(!c.half||!c.by_size||zi===0)c.by_size={...(zi===0?{}:c.by_size)};c.by_size[sizes[zi]]=v==null?-1:v;});
   };
   document.querySelectorAll("[data-preset]").forEach(b=>b.onclick=()=>{
     read();const preset=OPT_PRESETS[b.dataset.preset];
@@ -1479,6 +1494,46 @@ function bindOptEditor(reopen){
     read();const[gi,ci]=b.dataset.choiceDel.split(":").map(Number);
     optDraft[gi].choices.splice(ci,1);reopen();});
   return read;
+}
+const noComma=n=>String(n||"").trim().replace(/\s*,\s*/g," / ");
+/* ---------- half-and-half pizza ----------
+   Built from the pizzas of one section, at their real prices. The dish's price is the cheapest pizza; each half adds what
+   its pizza costs above that, for the size picked. Made again after a price change, it replaces the old one. */
+const HALF_KEY="half-and-half";
+function halfSections(){return menuGroups().map(g=>({g,...halfPlan(menuItems().filter(i=>i.group_id===g.id&&i.client_key!==HALF_KEY))})).filter(x=>x.pizzas.length>1);}
+function halfPlan(items){
+  const full=items.map(i=>{const sg=sizeGroupOf(itemOptions(i));return{i,sizes:sg?Object.fromEntries(sg.choices.map(c=>[c.name,i.price_cents+c.price_cents])):null};});
+  const key=x=>x.sizes?Object.keys(x.sizes).join("|"):"",count={};full.forEach(x=>{count[key(x)]=(count[key(x)]||0)+1;});
+  const best=Object.keys(count).sort((a,b)=>count[b]-count[a]||b.length-a.length)[0]||"";
+  const pizzas=full.filter(x=>key(x)===best);
+  return{pizzas,sizes:best?best.split("|"):[],left:full.filter(x=>key(x)!==best).map(x=>x.i.name)};
+}
+function halfDish(plan,rule){
+  const {pizzas,sizes}=plan,all=pizzas.flatMap(x=>sizes.length?sizes.map(z=>x.sizes[z]):[x.i.price_cents]),base=Math.min(...all);
+  const side=t=>pizzas.map(x=>({name:t+": "+noComma(x.i.name),in_stock:true,half:rule,
+    ...(sizes.length?{price_cents:0,by_size:Object.fromEntries(sizes.map(z=>[z,x.sizes[z]-base]))}:{price_cents:x.i.price_cents-base})}));
+  const pick=(name,choices,n)=>({name,required:true,min_picks:1,max_picks:1,sort_order:n,choices});
+  return{price_cents:base,options:[...(sizes.length?[pick("Size",sizes.map(z=>({name:z,price_cents:0,in_stock:true})),0)]:[]),pick("First half",side("First half"),1),pick("Second half",side("Second half"),2)]};
+}
+function halfSheet(){
+  const list=halfSections(),old=menuItems().find(i=>i.client_key===HALF_KEY);
+  const first=list.find(x=>/pizza/i.test(x.g.name))||list[0];
+  openSheet(`<h2>${old?"Update half-and-half":"Half-and-half pizza"}</h2>
+    <p class="sub">Customers pick a size and a pizza for each half. Prices come from your menu, so do this again after you change a pizza price.</p>
+    <div class="field"><label for="halfGroup">Pizzas from</label><select id="halfGroup">${list.map(x=>`<option value="${esc(x.g.id)}" ${x===first?"selected":""}>${esc(x.g.name)}, ${x.pizzas.length} pizzas</option>`).join("")}</select></div>
+    <div class="field"><label for="halfRule">What the customer pays</label><select id="halfRule"><option value="max">The price of the dearer half</option><option value="avg">Half the price of each</option></select></div>
+    <p class="hint" id="halfNote"></p><div id="sheetError"></div>
+    <button class="btn btn-p btn-block" id="halfSave" type="button">${old?"Update it":"Add to my menu"}</button><button class="quiet btn-block" id="sheetClose" type="button">Close</button>`,"small");
+  const plan=()=>list.find(x=>x.g.id===$("halfGroup").value);
+  const note=()=>{const p=plan();$("halfNote").textContent=(p.sizes.length?"Sizes: "+p.sizes.join(", ")+". ":"One size. ")+(p.left.length?"Left out, because their sizes are different: "+p.left.join(", ")+".":"");};note();
+  $("halfGroup").onchange=note;$("sheetClose").onclick=closeSheet;
+  $("halfSave").onclick=async()=>{const p=plan(),b=$("halfSave");b.disabled=true;
+    try{if(p.pizzas.length>50)throw new Error("Pick a section with 50 pizzas or fewer.");
+      const d=halfDish(p,$("halfRule").value);
+      await CD.upsertMenuItem({id:old?old.id:undefined,client_key:HALF_KEY,group_id:p.g.id,name:old?old.name:"Half and half pizza",description:old?old.description||"":"Two pizzas in one. Pick one for each half.",
+        price_cents:d.price_cents,photo_url:old?old.photo_url||"":"",is_offer:false,offer:{},tags:old?old.tags||[]:[],allergen_tags:old?old.allergen_tags||[]:[],in_stock:old?!!old.in_stock:true,sort_order:old?old.sort_order||0:menuItems().length,options:d.options});
+      closeSheet();toast(old?"Half-and-half updated.":"Half-and-half added.");render();}
+    catch(e){b.disabled=false;$("sheetError").innerHTML=`<div class="note note-err" role="alert">${esc(plain(e))}</div>`;}};
 }
 let eiKeep=null;
 function itemSheet(item,keepDraft){
@@ -1561,14 +1616,20 @@ function itemSheet(item,keepDraft){
           throw new Error("Give every option group a title, or remove the group.");
         if(g.name.trim()&&!g.choices.some(c=>c.name.trim()))
           throw new Error("Option group “"+g.name.trim()+"” needs at least one choice.");
-        if(g.choices.some(c=>c.price_cents<0))
+        if(g.choices.some(c=>c.price_cents<0||Object.values(c.by_size||{}).some(v=>v<0)))
           throw new Error("Option prices must be $0 or more, like 1.50.");
       }
+      /* The order lists choices by name, so two choices on one dish cannot share a name, and a comma would split one. */
+      const used=new Set(),sizesNow=sizeNamesOf(optDraft);
+      optDraft.forEach(g=>g.choices.forEach(c=>{c.name=noComma(c.name);const k=c.name.toLowerCase();if(!k)return;
+        if(used.has(k))throw new Error("Type a different name for “"+c.name+"”. It is on this dish twice.");used.add(k);
+        /* A size that was renamed or removed leaves no old price behind. */
+        if(c.by_size){const b={};sizesNow.forEach(z=>{b[z]=c.by_size[z]!=null?c.by_size[z]:c.price_cents|0;});if(sizesNow.length)c.by_size=b;else delete c.by_size;}}));
       const options=optDraft.filter(g=>g.name.trim()).map((g,i)=>({
         name:g.name.trim(),required:!!g.required,
-        min_picks:g.required?1:0,max_picks:g.max_picks||1,sort_order:i,
+        min_picks:g.required?1:0,max_picks:Math.min(50,g.max_picks||1),sort_order:i,
         choices:g.choices.filter(c=>c.name.trim()).map(c=>({
-          name:c.name.trim(),price_cents:Math.max(0,c.price_cents|0),in_stock:true}))}));
+          name:c.name.trim(),price_cents:Math.max(0,c.price_cents|0),in_stock:true,...(c.by_size?{by_size:c.by_size}:{}),...(c.half?{half:c.half}:{})}))}));
       const isOffer=$("eiOffer").classList.contains("on");
       const offer={...(item?item.offer||{}:{}),
         label:$("eiOfferLabel").value.trim(),badge:$("eiOfferBadge").value.trim()||"Deal"};
@@ -2198,6 +2259,7 @@ function bind(){
   on("addItemDailyBtn",()=>itemSheet(null));
   /* The scan was only in sign-up, so a menu that stopped half way could never be finished (Noor, Dec 31). */
   if(S.nav==="menu"&&S.role==="owner"){bindHelper();
+    on("halfBtn",halfSheet);
     on("menuScanBtn",()=>{S.menuScan=true;HP.error="";S.notice="";render();});
     on("menuScanClose",()=>{S.menuScan=false;HP.rows=null;HP.sources=[];HP.error="";render();});}
   on("saveTodayBtn",()=>{

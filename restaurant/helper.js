@@ -46,6 +46,8 @@ const HelperCore=(()=>{
       groups.push({name:"Size",required:true,min_picks:1,max_picks:1,sort_order:0,choices:row.sizes.map(z=>({name:z.name,price_cents:z.cents-cents,in_stock:true}))});}
     row.options.forEach(o=>groups.push({name:o.name,required:!!o.required,min_picks:o.required?1:0,max_picks:Math.max(1,Math.min(o.max||1,o.choices.length)),sort_order:groups.length,
       choices:o.choices.map(c=>({name:c.name,price_cents:c.cents||0,in_stock:true}))}));
+    /* The order lists choices by name: no commas inside one, and no name twice on a dish. */
+    const used=new Set();groups.forEach(g=>g.choices.forEach(c=>{c.name=c.name.trim().replace(/\s*,\s*/g," / ").slice(0,80);if(used.has(c.name.toLowerCase()))c.name=(g.name.replace(/,/g,"")+": "+c.name).slice(0,80);used.add(c.name.toLowerCase());}));
     return{name:row.name,description:row.description,cents,options:groups};
   }
   const waiting=rows=>rows.filter(r=>r.keep&&(!r.ok||!(r.cents>0)));
@@ -107,7 +109,7 @@ function helperReview(){
       ${r.keep&&!r.asks?r.sizes.length>1?`<p>${price(r)}</p>${r.ok?"":r.sizes.every(z=>z.cents>0)?`<button class="btn btn-s" data-hp-ok="${n}" type="button">These prices are right</button>`:`<p class="err">A size price could not be read. Leave this one out and add it yourself.</p>`}`
         :`<div class="row"><label class="hp-price">$ <input data-hp-price="${n}" type="text" inputmode="decimal" value="${r.cents?(r.cents/100).toFixed(2):""}" aria-label="Price of ${esc(r.name)}"></label>${r.ok?"":r.cents?`<button class="btn btn-s" data-hp-ok="${n}" type="button">Price is right</button>`:`<span class="err">Type the price</span>`}</div>`:""}
       ${r.twice?`<p class="hint">${esc(r.twice)} lists this name more than once at different prices, so we kept each one. Leave one out if it is a mistake.</p>`:""}
-      ${r.odd?`<p class="hint">${r.layout==="half_and_half"?"Half-and-half cannot be ordered online yet.":"This one does not fit a normal dish."} ${r.keep?"It will be added as a simple dish.":"It is left out for now."}</p>`:r.note?`<p class="hint">${esc(r.note)}</p>`:""}
+      ${r.odd?`<p class="hint">${r.layout==="half_and_half"?"Leave this out. After your pizzas are added, tap Half-and-half pizza on the Menu page.":"This one does not fit a normal dish."} ${r.keep?"It will be added as a simple dish.":"It is left out for now."}</p>`:r.note?`<p class="hint">${esc(r.note)}</p>`:""}
       ${r.options.length?`<p class="hint">${r.options.map(o=>esc(o.name)+": "+o.choices.map(c=>esc(c.name)+(c.cents?" +"+money(c.cents):"")).join(", ")).join("<br>")}</p>`:""}</div>`;};
   const need=rows.filter(r=>r.keep&&(HelperCore.waiting([r]).length||r.picked!=null)),rest_=rows.filter(r=>!need.includes(r)),secs=[...new Set(rest_.map(r=>r.section))];
   return `<div class="card hp"><h2>Check your menu</h2>

@@ -128,7 +128,7 @@ function orderAgain(o) {
     if (!item || itemUnavailable(item)) { out.push(i.name); return; }
     const price = priceToday(item, i.opt);
     if (price == null) { changed.push(i.name); return; }
-    addLine(item, i.qty, i.opt.slice(0, 160), price);
+    addLine(item, i.qty, i.opt.slice(0, 600), price);
   });
   const parts = [];
   if (out.length) parts.push(`${out.join(", ")} ${out.length === 1 ? "is" : "are"} not available right now.`);

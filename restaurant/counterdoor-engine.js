@@ -910,7 +910,7 @@
             itemId: String(l.itemId || ""), name: String(l.name || "").slice(0, 120),
             qty: Math.max(1, Math.min(20, Number(l.qty) || 1)),
             priceCents: Math.max(0, Math.round(Number(l.priceCents) || 0)),
-            opt: String(l.opt || l.detail || "").slice(0, 160),
+            opt: String(l.opt || l.detail || "").slice(0, 600),
           })),
           foodCents: Math.max(0, Math.round(input.foodCents || 0)),
           discountCents: Math.max(0, Math.round(input.discountCents || 0)),

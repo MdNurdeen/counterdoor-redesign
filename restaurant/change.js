@@ -61,7 +61,7 @@ function changeEditor(o,lineId,root,done){
   const was=d.ops[lineId],e=chgEdit={op:"",qty:Math.max(1,i.qty-1),to:"",price:"",opts:{},out:d.out[lineId]!==false,...(was?{...was,price:was.op==="price"?(was.price_cents/100).toFixed(2):"",keep:was.op!=="swap"||was.price_cents===i.priceCents}:{keep:true})};
   const dishes=menuItems().filter(m=>m.in_stock!==false&&!m.archived_at&&m.client_key&&m.client_key!==i.itemId);
   const groupsOf=m=>itemOptions(m).filter(g=>g.required&&g.choices.length);
-  const menuPrice=m=>m.price_cents+groupsOf(m).reduce((s,g)=>{const c=g.choices.find(x=>x.name===e.opts[g.name]);return s+(c?c.price_cents:0);},0);
+  const menuPrice=m=>m.price_cents+picksCents(groupsOf(m),groupsOf(m).map(g=>e.opts[g.name]));
   const setDish=key=>{e.to=key;const m=dishes.find(x=>x.client_key===key),old=String(i.opt||"").split(", ");e.opts={};
     if(m)groupsOf(m).forEach(g=>{e.opts[g.name]=(g.choices.find(c=>old.includes(c.name))||g.choices[0]).name;});};
   if(was&&was.op==="swap"){setDish(was.to);Object.assign(e.opts,was.opts||{});}
