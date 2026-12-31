@@ -366,7 +366,9 @@
     s.orders.sort((a, b) => String(a.placedAt).localeCompare(String(b.placedAt)));
   }
 
+  let lastRefresh = 0;
   async function refresh() {
+    lastRefresh = Date.now();
     const before = stableStringify(load());
     const hadMembership = !!membership;
     const prevOrdersError = ordersError;
@@ -1217,7 +1219,18 @@
   };
 
   track(refresh()).catch(() => {});
-  setInterval(() => { track(refresh()).catch(() => {}); }, CONFIG.pollMs);
+  /* How often to ask again: every few seconds while an order is on its way, twice a minute while only reading the menu, and not at
+     all when nobody is looking at the page. Prices, stock and hours are checked again on the server when an order is placed. */
+  const DONE = ["delivered", "cancelled", "rejected", "noshow"];
+  const waiting = () => { const s = load(); return (s.orders || []).some((o) => s.tokens && s.tokens[o.id] && !DONE.includes(o.status)
+    && Date.now() - new Date(o.placedAt || 0).getTime() < 2 * 864e5); };
+  setInterval(() => {
+    const hidden = global.document && document.hidden, busy = waiting();
+    const every = busy ? (hidden ? 60000 : 0) : hidden ? Infinity : lastError ? 10000 : 30000;
+    if (Date.now() - lastRefresh >= every) track(refresh()).catch(() => {});
+  }, CONFIG.pollMs);
+  if (global.document) document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && Date.now() - lastRefresh > 5000) track(refresh()).catch(() => {}); });
   if (global.addEventListener)
     global.addEventListener("online", () => track(refresh()).catch(() => {}));
   global.CounterDoorEngine = Engine;

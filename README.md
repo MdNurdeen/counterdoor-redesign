@@ -28,4 +28,4 @@ Readable source is in `supabase/functions/`. The four payment functions share `_
 
 ## Releasing a change
 
-Change `3.17.1` everywhere it appears: `index.html`, `app.js` and `sw.js` in both folders. That is what makes phones pick up the new version.
+Change `3.17.2` everywhere it appears: `index.html`, `app.js` and `sw.js` in both folders. That is what makes phones pick up the new version.
