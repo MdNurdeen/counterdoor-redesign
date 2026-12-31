@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.13.0";
+const VERSION="v3.14.0";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -170,8 +170,7 @@ function render(){
   S.lastKey=stateKey();
 }
 function brand(sub){
-  return `<div class="brand-row"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" class="mark-bg"/><path d="M18 40V16h28v24" fill="none" class="mark-line" stroke-width="7"/><path d="M10 44h44v8H10z" class="mark-fill"/></svg>
-    <span class="brand-name">CounterDoor</span>${sub?`<span class="brand-sub">${esc(sub)}</span>`:""}</div>`;
+  return `<div class="brand-row"><svg class="brand-logo" viewBox="9 -3 477 136" role="img" aria-label="PlateBy"><path fill="currentColor" fill-rule="evenodd" d="M9.7 100V0H43a36 36 0 0 1 0 72H32.7V100ZM32.7 16A21.5 21.5 0 1 1 32.7 56z"/><path fill="none" stroke="currentColor" stroke-width="3" d="M29.5 28A13.6 13.6 0 1 1 29.5 44"/><path fill="currentColor" d="M83.7 100V-2.8H105.3V100ZM146.9 101.4Q137.4 101.4 129.9 96.7Q122.5 92.1 118.2 84Q113.9 75.9 113.9 65.6Q113.9 55.2 118.2 47.2Q122.5 39.1 129.9 34.4Q137.4 29.8 146.9 29.8Q153.8 29.8 159.4 32.4Q165 35.1 168.5 39.9Q172.1 44.6 172.5 50.7V80.5Q172.1 86.5 168.6 91.3Q165.1 96 159.5 98.7Q153.8 101.4 146.9 101.4ZM151.3 81.9Q158.2 81.9 162.4 77.3Q166.7 72.7 166.7 65.6Q166.7 60.8 164.8 57.1Q162.9 53.4 159.4 51.4Q155.9 49.3 151.4 49.3Q146.9 49.3 143.4 51.4Q139.9 53.4 137.9 57.1Q135.8 60.8 135.8 65.6Q135.8 70.2 137.8 73.9Q139.8 77.6 143.3 79.8Q146.9 81.9 151.3 81.9ZM165.8 100V81.4L169.1 64.7L165.8 48V31.2H187.1V100ZM209.7 100V2.7H231.3V100ZM194.1 49.6V31.2H246.9V49.6ZM287.9 101.6Q276.7 101.6 268 97Q259.3 92.3 254.3 84.1Q249.4 75.9 249.4 65.6Q249.4 55.2 254.3 47.1Q259.1 39 267.5 34.3Q275.9 29.6 286.4 29.6Q296.6 29.6 304.3 34Q312.1 38.4 316.6 46.2Q321.1 54 321.1 64Q321.1 65.9 320.8 67.9Q320.6 70 320.1 72.7L260.7 72.8V57.9L310.9 57.8L301.5 64Q301.4 58.1 299.7 54.2Q298 50.3 294.6 48.2Q291.3 46.2 286.5 46.2Q281.4 46.2 277.6 48.5Q273.9 50.9 271.8 55.1Q269.8 59.4 269.8 65.4Q269.8 71.5 272 75.8Q274.2 80.2 278.2 82.5Q282.2 84.8 287.8 84.8Q292.9 84.8 297 83.1Q301.1 81.3 304.2 77.8L316.1 89.7Q311 95.6 303.8 98.6Q296.6 101.6 287.9 101.6ZM348 100V82.7H371.5Q378 82.7 381.7 78.9Q385.4 75.1 385.4 69.5Q385.4 65.7 383.7 62.8Q382 59.8 379 58.1Q375.9 56.4 371.5 56.4H348V39.5H369.7Q375.2 39.5 378.6 36.8Q382 34 382 28.3Q382 22.8 378.6 20Q375.2 17.3 369.7 17.3H348V0H373.9Q383.6 0 390.3 3.5Q397 7.1 400.6 13Q404.1 19 404.1 26.2Q404.1 35.4 398.1 41.8Q392.2 48.2 380.6 50.6L381.2 43.1Q393.8 45.5 400.6 52.8Q407.5 60.2 407.5 71Q407.5 79.2 403.5 85.8Q399.4 92.3 391.9 96.2Q384.3 100 373.6 100ZM331 100V0H353V100ZM438.6 100.3 410.2 31.2H433.6L451.6 86H443L461.4 31.2H484.8L455.3 100.3ZM420.9 129 441.6 84.4 455.3 100.3 443.1 129Z"/></svg>${sub?`<span class="brand-sub">${esc(sub)}</span>`:""}</div>`;
 }
 /* First-time setup only. After that, sign out lives in the owner’s Settings. */
 function accountRow(){
@@ -186,7 +185,7 @@ function okNote(){return !S.error&&S.notice?`<div class="note note-ok">${esc(S.n
 function viewAuth(){
   const create=S.authMode==="create";
   return `<div class="door"><div class="door-side">${brand()}
-    <p class="door-line">Orders, menu and money for your restaurant, on one counter.</p></div>
+    <p class="door-line">Orders, menu and money for your restaurant, in one place.</p></div>
   <main class="door-main"><div class="narrow">
   <h1>${create?"Create your account":"Log in"}</h1>
   <p class="sub">${create?"Then set up your restaurant in six short steps.":"Use your restaurant account."}</p>
@@ -206,7 +205,7 @@ function viewAuth(){
   ${S.linkExpired?`<button class="btn btn-s btn-block" id="resendBtn" type="button">Resend confirmation email</button>
   <p class="hint">For a password reset link, type your email above and tap Forgot password.</p>`:""}
   ${create?"":`<button class="quiet" id="forgotBtn" type="button">Forgot password?</button>`}</div>
-  <footer>CounterDoor restaurant app ${VERSION}</footer></div></main></div>`;
+  <footer>PlateBy restaurant app ${VERSION}</footer></div></main></div>`;
 }
 function googleG(){return `<svg width="19" height="19" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>`;}
 function viewRecovery(){
@@ -217,7 +216,7 @@ function viewRecovery(){
     <div class="pw-wrap"><input id="newPassword" type="password" autocomplete="new-password" placeholder="New password">
     <button class="pw-show" data-show-pw="newPassword" type="button">Show</button></div>${fieldErr("newPassword")}</div>
   <button class="btn btn-p btn-block" id="savePasswordBtn" type="button">Save new password</button>
-  <footer>CounterDoor restaurant app ${VERSION}</footer></div>`;
+  <footer>PlateBy restaurant app ${VERSION}</footer></div>`;
 }
 function viewWaiting(){
   const r=rest();
@@ -226,7 +225,7 @@ function viewWaiting(){
   <div class="card"><h2>Setup is not finished yet</h2>
   <p>The owner needs to finish setup and create the staff PINs before this device can open the order app. This screen checks again on its own.</p>
   <button class="btn btn-p btn-block" id="waitingRetryBtn" type="button">Check again</button></div>
-  <footer>CounterDoor restaurant app ${VERSION}</footer></div>`;
+  <footer>PlateBy restaurant app ${VERSION}</footer></div>`;
 }
 
 /* ---------- 2–7 · Setup cards ---------- */
@@ -901,7 +900,7 @@ function viewSettings(){
     <button class="btn btn-s set-lock" id="lockBtn" type="button">${icon("lock")}Lock</button></div>
     ${owner?ownerGroups().map(([g,rows])=>`<h2 class="o-group">${g}</h2>${rows.map(ownerRow(shown)).join("")}`).join("")
       :row("menu","Menu","Dishes, prices, sold out")+pages.map(([id,t,d])=>row(id,t,d)).join("")}
-    <footer>CounterDoor ${VERSION}</footer></div>
+    <footer>PlateBy ${VERSION}</footer></div>
   <section class="set-page ${["menu","yourpage"].includes(shown)?"is-wide":""}">${shown==="menu"?viewMenu():shown==="yourpage"?viewYourPage():`<button class="quiet set-back" data-set-page="" type="button">${icon("left")}More</button>${settingsBody(shown)}`}</section>
   </div>`;
 }

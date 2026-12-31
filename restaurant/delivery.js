@@ -3,7 +3,7 @@
    signed-in session the engine keeps (the engine refreshes it every few
    seconds), the same project and the same publishable key.
    The private delivery key never reaches this device: finding, connecting
-   and ranking companies go through CounterDoor's delivery-settings server
+   and ranking companies go through PlateBy's delivery-settings server
    function, which checks the owner PIN first. */
 (function (global) {
   "use strict";

@@ -1,5 +1,5 @@
 /* Bank and payouts. The owner connects their own Stripe account on Stripe's pages; this app only ever learns how far it is.
-   Bank numbers, ID and passwords never touch CounterDoor. */
+   Bank numbers, ID and passwords never touch PlateBy. */
 const pay={state:"",live:false,err:"",busy:"",asked:0};
 const PAY_WORDS={
   none:["Bank not connected","amber","Connect your bank","Your bank is not connected","Set it up with Stripe, the card payment company. Have your bank details and ID ready."],

@@ -57,7 +57,7 @@
     else return; /* invalid values ignored, theme unchanged */
     apply();
   });
-  /* "Not you?" / sign-out clears every CounterDoor key incl. theme:
+  /* "Not you?" / sign-out clears every PlateBy key incl. theme:
      fall back to Auto immediately instead of keeping a stale choice. */
   window.addEventListener("counterdoor-device-cleared", apply);
   document.addEventListener("DOMContentLoaded", function () {

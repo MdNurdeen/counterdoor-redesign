@@ -1,5 +1,5 @@
 "use strict";
-/* CounterDoor shared platform engine — customer page + restaurant app.
+/* PlateBy shared platform engine — customer page + restaurant app.
    One data layer, same sync API for every caller. Remote only: Supabase
    RPCs + Edge Functions. Server recomputes all money; customers
    order/track by tracking token; restaurant writes need a signed-in
@@ -509,7 +509,7 @@
      cancel system refunds) via member-refund execute_pending.
      Idempotent server-side, so this is also the Retry refund path.
      Never creates a refund or sends an amount. */
-  const REFUND_NOT_SENT = "The refund is recorded, but it could not be sent to the customer's card yet. Open the order and tap Retry refund in a few minutes, or contact CounterDoor support.";
+  const REFUND_NOT_SENT = "The refund is recorded, but it could not be sent to the customer's card yet. Open the order and tap Retry refund in a few minutes, or contact PlateBy support.";
   async function executePendingRefunds(uuid, trackingToken, failMessage) {
     const body = trackingToken
       ? { order_id: uuid, tracking_token: trackingToken, execute_pending: true }
@@ -634,7 +634,7 @@
       const hadSession = !!getSession();
       if (hadSession) { try { rpc("member_pin_lock", {}).catch(() => {}); } catch (e) {} }
       setSession(null); membership = null; lastError = ""; ordersError = ""; lastSyncAt = 0; ordersEnabled = !CONFIG.restaurantApp;
-      /* S8: explicit sign-out clears every CounterDoor key on this
+      /* S8: explicit sign-out clears every PlateBy key on this
          origin, including legacy shared session/cache keys. */
       try {
         const kill = [];
