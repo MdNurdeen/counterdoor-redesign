@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.8.0";
+const VERSION="v3.9.0";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -1284,7 +1284,6 @@ function viewYourPage(){
   <div class="page-top"><div><h1>Your ordering page</h1><p class="sub">Nothing changes for customers until you publish.</p></div></div>
   ${linkCard("orderLink2")}
   <div class="yp"><div class="yp-preview" data-type="${esc(d.font)}" aria-label="Preview">
-      ${d.header?`<div class="yp-bar">${d.logo?`<img src="${esc(photoSrc(d.logo))}" alt="">`:""}<b>${esc(r.name||"Restaurant")}</b><span>Cart</span></div>`:""}
       <div class="yp-place">${hero?`<img src="${esc(hero)}" alt="">`:""}<b>${esc(r.name||"Restaurant")}</b></div>
       <div class="yp-tabs">${d.groups.map((g,i)=>`<span ${i===0?`style="border-color:${esc(d.primary)}"`:""}>${esc(g.name)}</span>`).join("")}</div>
       <div class="yp-cart ${d.cartSide==="left"?"is-left":""}"><span style="background:${esc(d.primary)};color:${ink}">View cart</span></div>
@@ -1302,8 +1301,7 @@ function viewYourPage(){
     <div class="field"><label for="pageFont">Lettering</label>
       <select id="pageFont">${FONTS.map(([v,l])=>`<option value="${esc(v)}" ${d.font===v?"selected":""}>${l}</option>`).join("")}</select></div></section>
   <section><h2>Layout</h2>
-    ${switchRow("pageHeader","Show the top bar","Turn it off when ordering sits inside your own website.",d.header)}
-    <div class="field"><label for="cartSide">Cart button side</label>
+    <div class="field"><label for="cartSide">Order side on tablets and computers</label>
       <select id="cartSide"><option value="right" ${d.cartSide==="right"?"selected":""}>Right</option>
       <option value="left" ${d.cartSide==="left"?"selected":""}>Left</option></select></div></section>
   <section><h2>Menu sections</h2>
@@ -1322,7 +1320,6 @@ function bindYourPage(){
   document.querySelectorAll("[data-colour]").forEach(b=>b.onclick=()=>{d.primary=b.dataset.colour;rerender();});
   const cc=$("customColour");if(cc)cc.oninput=()=>{d.primary=cc.value;};
   const pf=$("pageFont");if(pf)pf.onchange=()=>{d.font=pf.value;rerender();};
-  const ph=$("pageHeader");if(ph)ph.onclick=()=>{d.header=!d.header;rerender();};
   const cs=$("cartSide");if(cs)cs.onchange=()=>{d.cartSide=cs.value;rerender();};
   document.querySelectorAll("[data-group-name]").forEach(inp=>inp.oninput=()=>{
     d.groups[+inp.dataset.groupName].name=inp.value;});
