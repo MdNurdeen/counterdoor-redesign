@@ -1175,11 +1175,12 @@ function openItem(item, line) {
   document.querySelector(".modal-scroll").scrollTop = 0;
   /* Several long lists, like Veg, Meat and Cheese, take turns behind their names. */
   const long = (item.options || []).filter((g) => g.type === "multi" && g.choices.length > 3), tabbed = long.length > 1 ? long : [];
+  const front = (had && tabbed.find((g) => g.choices.some((c) => had.includes(c.label)))) || tabbed[0]; /* changing a dish opens where its extras are */
   const short = (g) => { const all = tabbed.map((x) => x.label.split(":")[0]); return tabbed.length && all.every((x) => x === all[0]) && g.label.includes(":") ? g.label.split(":").slice(1).join(":").trim() : g.label; };
-  const tabs = tabbed.length ? `<h3 class="tabs-title">${/topping/i.test(tabbed[0].label) ? "Add toppings" : "Add extras"}</h3><div class="option-tabs" role="group" aria-label="Kinds of extras">${tabbed.map((g, i) => `<button type="button" data-option-tab="${esc(g.id)}" aria-pressed="${i === 0}">${esc(short(g))} <span class="tab-price"></span><span class="tab-count"></span></button>`).join("")}</div>` : "";
+  const tabs = tabbed.length ? `<h3 class="tabs-title">${/topping/i.test(tabbed[0].label) ? "Add toppings" : "Add extras"}</h3><div class="option-tabs" role="group" aria-label="Kinds of extras">${tabbed.map((g) => `<button type="button" data-option-tab="${esc(g.id)}" aria-pressed="${g === front}">${esc(short(g))} <span class="tab-price"></span><span class="tab-count"></span></button>`).join("")}</div>` : "";
   $("itemModalBody").innerHTML =
     `<p id="itemModalDesc">${esc(item.desc)}</p>${item.dealLabel || item.meta ? `<p class="modal-deal-line">${esc([item.dealLabel, item.meta].filter(Boolean).join(" \u00b7 "))}</p>` : ""}${modalTags ? `<p class="item-tags">${modalTags}</p>` : ""}` + (item.options || []).map((group) => `${group === tabbed[0] ? tabs : ""}
-    <fieldset class="option-group${isSizeGroup(group) && group.choices.length <= 4 ? ` is-tiles tiles-${group.choices.length}` : " is-chips"}${tabbed.includes(group) ? " is-tabbed" : ""}" data-group="${esc(group.id)}"${tabbed.includes(group) && group !== tabbed[0] ? " hidden" : ""}>
+    <fieldset class="option-group${isSizeGroup(group) && group.choices.length <= 4 ? ` is-tiles tiles-${group.choices.length}` : " is-chips"}${tabbed.includes(group) ? " is-tabbed" : ""}" data-group="${esc(group.id)}"${tabbed.includes(group) && group !== front ? " hidden" : ""}>
       <legend>${esc(group.label.replace(/^Extra Toppings: /i, "Extra toppings: "))}<span class="option-each"></span><span class="option-rule${group.required ? " is-needed" : ""}">${group.required ? "" : group.type === "multi" && group.max < group.choices.length ? `Up to ${group.max}` : ""}</span></legend>
       <div class="option-list">
       ${group.choices.map((c, idx) => `
