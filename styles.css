@@ -493,3 +493,22 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, te
 .schedule-pair { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 10px; }
 .schedule-pair[hidden] { display: none; }
 .schedule-pair > .field-hint, .schedule-pair > .field-error { grid-column: 1 / -1; }
+
+/* ---------- choosing a dish (Dec 31): what is needed is said first, long lists stay folded ---------- */
+.option-group > legend { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }
+.option-rule { flex: none; padding: 3px 8px; border-radius: 99px; background: var(--wash); color: var(--ink-2); font-size: .8125rem; font-weight: 500; }
+.option-rule.is-needed { background: var(--ink); color: var(--ground); }
+.option-group.is-missing > legend { color: var(--stop, #b3261e); } .option-group.is-missing .option-rule { background: var(--stop, #b3261e); color: #fff; }
+.option-group > details > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; color: var(--ink-2); cursor: pointer; list-style: none; border-bottom: 1px solid var(--line); }
+.option-group > details > summary::-webkit-details-marker { display: none; }
+.option-group > details > summary::after { content: ""; width: 9px; height: 9px; margin: -4px 4px 0 0; flex: none; border: solid var(--ink-2); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.option-group > details[open] > summary::after { transform: rotate(-135deg); margin-top: 4px; }
+.option-count { margin-left: auto; color: var(--ink); font-weight: 600; }
+.btn-primary.is-waiting { background: var(--wash); color: var(--ink); border: 1px solid var(--edge); }
+.line-edit { min-height: 36px; margin-top: 2px; font-size: .9375rem; }
+/* No photo: a clean row of text, not a big grey letter. */
+.grid-row > .menu-item.no-photo, .grid-small > .menu-item.no-photo { grid-template-columns: minmax(0, 1fr) 44px; min-height: 72px; }
+.is-row.no-photo > .item-photo, .is-small.no-photo > .item-photo { display: none; }
+.no-photo:not(.is-deal) > .add-wrap { right: 0; bottom: auto; top: 50%; transform: translateY(-50%); }
+.no-photo:not(.is-deal) > .item-body { padding-right: 8px; } .no-photo:not(.is-deal):has(.row-stepper) > .item-body { padding-right: 56px; }
+@media (max-width: 699px) { .modal.no-photo .modal-media { display: none; } .modal.no-photo .modal-text { padding-top: 20px; } .modal.no-photo .modal-head { padding-right: 56px; } }

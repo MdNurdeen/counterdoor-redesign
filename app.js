@@ -112,7 +112,8 @@ function applyShelf(shelf) {
     (optionsByItem[o.item_id] = optionsByItem[o.item_id] || []).push({
       id: o.id, label: o.name, type: (o.max_picks || 1) > 1 ? "multi" : "single",
       required: !!o.required, max: o.max_picks || 1,
-      defaultChoiceId: (() => { const ch=(o.choices||[]); const d=ch.findIndex(x=>x.default||/medium/i.test(x.name||x.label||"")); return d>=0 ? (ch[d].id||String(d)) : null; })(),
+      defaultChoiceId: (() => { const ch=(o.choices||[]); /* Only spice has a safe middle. "Medium" is also a pizza size: it was added without asking (Noor, Dec 31). */
+        const d=ch.findIndex(x=>x.default||(/spic|heat/i.test(o.name||"")&&/medium/i.test(x.name||x.label||""))); return d>=0 ? (ch[d].id||String(d)) : null; })(),
       choices: (o.choices || []).map((ch, idx) => ({
         id: ch.id || String(idx), label: ch.name || ch.label || "",
         priceCents: ch.price_cents || 0, bySize: ch.by_size || null, half: ch.half || "" })),
@@ -616,6 +617,21 @@ function highlight(text) {
 function photoPlaceholder(name) {
   return `<span class="photo-placeholder" aria-hidden="true">${esc((name || "·").trim().slice(0, 1).toUpperCase())}</span>`;
 }
+const hasChoices = (item) => !!(item.options && item.options.length);
+/* The group that sets the price: its choices show the full price of the dish ("Small $14.00"), not "+$3.00". */
+const isSizeGroup = (g) => g.type === "single" && g.required && /size/i.test(g.label);
+const pricedSize = (item) => (item.options || []).find((g) => isSizeGroup(g) && new Set(g.choices.map((c) => c.priceCents)).size > 1);
+const isHalves = (item) => (item.options || []).some((g) => g.choices.some((c) => c.half));
+function priceFrom(item) {
+  const g = pricedSize(item), low = item.priceCents + (g ? Math.min(...g.choices.map((c) => c.priceCents)) : 0);
+  return (g || isHalves(item) ? "From " : "") + money(low);
+}
+/* What the customer will be asked, said on the menu so the choice is no surprise. */
+function choiceHint(item) {
+  const g = (item.options || []).find(isSizeGroup);
+  if (isHalves(item)) return "Pick two halves";
+  return g ? `${g.choices.length} sizes` : "";
+}
 function itemQty(itemId) {
   return state.cart.filter((l) => l.itemId === itemId).reduce((n, l) => n + l.qty, 0);
 }
@@ -628,7 +644,7 @@ function addControl(item) {
       <span aria-live="polite">${qty}</span>
       <button type="button" data-row-inc="${esc(item.id)}" aria-label="Add one more ${esc(item.name)}">+</button>
     </span>`;
-  return `<button type="button" class="add-button" data-add="${esc(item.id)}" aria-label="Add ${esc(item.name)} to cart">
+  return `<button type="button" class="add-button" data-add="${esc(item.id)}" aria-label="${hasChoices(item) ? `Choose options for ${esc(item.name)}` : `Add ${esc(item.name)} to cart`}">
       <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
     </button>`;
 }
@@ -654,12 +670,12 @@ function itemCard(item, isDeal, shape) {
     : item.badge || "";
   const tags = (item.tags || []).map((t) => esc(formatTag(t))).join(", ");
   const note = item.isOffer ? item.meta : item.desc;
-  return `<article class="menu-item is-${kind}${item.soldOut ? " sold-out" : ""}${item.image ? "" : " no-photo"}" data-item="${esc(item.id)}" tabindex="0" aria-label="${esc(item.name)}, ${money(item.priceCents)}${item.soldOut ? ", sold out" : ". Open for details."}">
+  return `<article class="menu-item is-${kind}${item.soldOut ? " sold-out" : ""}${item.image ? "" : " no-photo"}" data-item="${esc(item.id)}" tabindex="0" aria-label="${esc(item.name)}, ${priceFrom(item)}${item.soldOut ? ", sold out" : ". Open for details."}">
     <div class="item-photo">${photoTag(item, SHAPE_SIZES[kind], kind === "deal")}</div>
     <div class="item-body">
       <h3 class="item-name">${highlight(item.name)}</h3>
       ${label && !item.soldOut ? `<p class="deal-label">${esc(label)}</p>` : ""}
-      <p class="item-facts"><span class="item-price">${money(item.priceCents)}</span>${item.soldOut ? "<span>Sold out</span>" : tags ? `<span>${tags}</span>` : ""}</p>
+      <p class="item-facts"><span class="item-price">${priceFrom(item)}</span>${choiceHint(item) && !item.soldOut ? `<span>${choiceHint(item)}</span>` : ""}${item.soldOut ? "<span>Sold out</span>" : tags ? `<span>${tags}</span>` : ""}</p>
       ${note ? `<p class="item-desc">${highlight(note)}</p>` : ""}
     </div>
     <div class="add-wrap" data-add-wrap="${esc(item.id)}">${addControl(item)}</div>
@@ -946,6 +962,7 @@ function renderCart() {
       <div class="cart-line-body">
         <div class="cart-line-name">${esc(l.name)}</div>
         ${l.detail ? `<div class="cart-line-detail">${esc(l.detail)}</div>` : ""}
+        ${hasChoices(findItem(l.itemId) || {}) ? `<button type="button" class="text-button line-edit" data-edit-line="${esc(l.key)}" aria-label="Change ${esc(l.name)}">Edit</button>` : ""}
       </div>
       <div class="cart-line-side">
         <span class="cart-line-price">${money(l.unitCents * l.qty)}</span>
@@ -1070,6 +1087,7 @@ function renderCart() {
 }
 
 /* ---------- item modal ---------- */
+let modalEdit = null; /* the cart line being changed */
 let modalItem = null, modalQty = 1, lastFocus = null, modalReturnToCart = false;
 /* One-tap Add: dishes whose required choices all have a sensible default
    (spice = Medium) add straight from the menu row. Tapping the dish itself
@@ -1087,7 +1105,8 @@ function quickAddSelection(item) {
   return { detail: labels.join(", "), unitCents: item.priceCents + optionsCents(item, labels) };
 }
 function quickAdd(item) {
-  if (itemUnavailable(item)) { openItem(item); return false; }
+  /* A dish with anything to choose always opens, so nobody gets a size or a spice they did not see. */
+  if (itemUnavailable(item) || hasChoices(item)) { openItem(item); return false; }
   const sel = quickAddSelection(item);
   if (!sel) { openItem(item); return false; }
   addLine(item, 1, sel.detail, sel.unitCents);
@@ -1107,17 +1126,18 @@ function closeItemModal() {
   document.body.classList.remove("no-scroll");
   if (lastFocus && lastFocus.focus) lastFocus.focus();
 }
-function openItem(item) {
+function openItem(item, line) {
   const un = itemUnavailable(item);
   if (un === "soldout") { showToast(`${item.name} is sold out today — the rest of the menu is available.`); announce(`${item.name} is sold out today.`); return; }
   /* Tapping a deal opens its detail (contents, offer, quantity) — it
      never silently quick-adds a bundle. Only the Add button quick-adds. */
   /* A tap on a dish always shows the dish. Only an Add button adds. */
-  modalItem = item; modalQty = 1;
+  modalItem = item; modalEdit = line || null; modalQty = line ? line.qty : 1;
+  const had = line ? String(line.detail || "").replace(/(^|, )Note: .*$/, "").split(", ") : null, hadNote = line ? (String(line.detail || "").match(/(?:^|, )Note: (.*)$/) || [])[1] || "" : "";
   modalReturnToCart = state.view === "cart";
   $("itemModalTitle").textContent = item.name;
-  $("itemModalPrice").textContent = money(item.priceCents);
-  $("qtyValue").textContent = "1";
+  $("itemModalPrice").textContent = priceFrom(item);
+  $("qtyValue").textContent = modalQty;
   const pairs = allItems().filter((x) => x.id !== item.id && x.upsell && !x.soldOut).slice(0, 3);
   const hasSpiceChoice = (item.options || []).some((g) => /spice/i.test(g.label));
   const modalTags = (item.tags || [])
@@ -1130,20 +1150,22 @@ function openItem(item) {
   $("itemModalBody").innerHTML =
     `<p id="itemModalDesc">${esc(item.desc)}</p>${item.dealLabel || item.meta ? `<p class="modal-deal-line">${esc([item.dealLabel, item.meta].filter(Boolean).join(" \u00b7 "))}</p>` : ""}${modalTags ? `<p class="item-tags">${modalTags}</p>` : ""}` + (item.options || []).map((group) => `
     <fieldset class="option-group" data-group="${esc(group.id)}">
-      <legend>${esc(group.label)}${group.required ? "" : " (optional)"}</legend>
+      <legend>${esc(group.label.replace(/^Extra Toppings: /i, "Extra toppings: "))}<span class="option-rule${group.required ? " is-needed" : ""}">${group.required ? "Choose one" : group.type === "multi" && group.max < group.choices.length ? `Up to ${group.max}` : "Optional"}</span></legend>
+      ${group.type === "multi" && group.choices.length > 4 ? `<details ${had && group.choices.some((c) => had.includes(c.label)) ? "open" : ""}><summary><span>${group.choices.length} to choose from</span><span class="option-count"></span></summary>` : ""}
       ${group.choices.map((c, idx) => `
         <label class="option-row">
           <span class="option-left">
             <input type="${group.type === "single" ? "radio" : "checkbox"}"
               name="opt-${esc(group.id)}" value="${esc(c.id)}" data-price="${c.priceCents}" data-label="${esc(c.label)}"
-              ${group.type === "single" && (group.defaultChoiceId != null ? c.id === group.defaultChoiceId : idx === 0) ? "checked" : ""}>
+              ${(had ? had.includes(c.label) : group.type === "single" && group.choices.length === 1 && group.required || c.id === group.defaultChoiceId) ? "checked" : ""}>
             ${esc(c.half ? c.label.replace(group.label + ": ", "") : c.label)}
           </span>
           <span class="option-price">${c.priceCents ? "+" + money(c.priceCents) : ""}</span>
-        </label>`).join("")}
+        </label>`).join("")}${group.type === "multi" && group.choices.length > 4 ? "</details>" : ""}
     </fieldset>`).join("") +
     `<label class="field float-field"><input type="text" id="itemNote" maxlength="120" placeholder="Note for the kitchen (optional)" aria-label="Note for the kitchen, optional"><span class="float-label" aria-hidden="true">Kitchen note</span></label>`;
-  if (pairs.length) $("itemModalBody").insertAdjacentHTML("beforeend",
+  if (hadNote) $("itemNote").value = hadNote;
+  if (pairs.length && !line) $("itemModalBody").insertAdjacentHTML("beforeend",
     `<div class="pairs-well"><h3>Goes well with this</h3><div class="pairs-row">` +
     pairs.map((x) => `<button type="button" class="pair-chip" data-pair="${esc(x.id)}">${esc(x.name)} \u00b7 ${money(x.priceCents)}</button>`).join("") +
     `</div></div>`);
@@ -1160,19 +1182,28 @@ function modalSelection() {
   if (note) labels.push("Note: " + note);
   return { unitCents: modalItem.priceCents + extra, detail: labels.join(", ") };
 }
+function missingGroup() {
+  return (modalItem.options || []).find((g) => g.required && !document.querySelector(`#itemModalBody [data-group="${CSS.escape(g.id)}"] input:checked`));
+}
 /* Prices that change with the size follow the size that is picked. A pizza half shows its full price. */
 function syncChoicePrices() {
   const labels = [...document.querySelectorAll("#itemModalBody input:checked")].map((el) => el.dataset.label);
-  (modalItem.options || []).forEach((g) => g.choices.forEach((c) => { if (!c.bySize && !c.half) return;
+  const size = pricedSize(modalItem), halves = isHalves(modalItem), anySize = (modalItem.options || []).find(isSizeGroup), sized = !anySize || anySize.choices.some((c) => labels.includes(c.label));
+  (modalItem.options || []).forEach((g) => { const set = document.querySelector(`#itemModalBody [data-group="${CSS.escape(g.id)}"]`), count = set && set.querySelector(".option-count"), n = g.choices.filter((c) => labels.includes(c.label)).length;
+    if (count) count.textContent = n ? `${n} picked` : ""; if (set && n) set.classList.remove("is-missing"); });
+  (modalItem.options || []).forEach((g) => g.choices.forEach((c) => { if (!c.bySize && !c.half && g !== size) return;
     const el = document.querySelector(`#itemModalBody [data-group="${CSS.escape(g.id)}"] input[value="${CSS.escape(c.id)}"]`); if (!el) return;
-    const n = choiceCents(c, labels);
-    el.closest(".option-row").querySelector(".option-price").textContent = c.half ? money(modalItem.priceCents + n) : n ? "+" + money(n) : ""; }));
+    const n = choiceCents(c, labels), low = c.bySize && !sized ? Math.min(...Object.values(c.bySize).map(Number)) : n;
+    el.closest(".option-row").querySelector(".option-price").textContent = g === size && !halves ? money(modalItem.priceCents + n)
+      : c.half ? (sized ? "" : "from ") + money(modalItem.priceCents + low) : !sized && c.bySize ? `from +${money(low)}` : n ? "+" + money(n) : ""; }));
 }
 function updateModalButton() {
   syncChoicePrices();
-  const sel = modalSelection();
-  $("addToCartButton").textContent = `Add for ${money(sel.unitCents * modalQty)}`;
-  $("addToCartButton").setAttribute("aria-label", `Add to cart, ${money(sel.unitCents * modalQty)}`);
+  const sel = modalSelection(), missing = missingGroup();
+  /* The button says what is still needed. Tapping it goes there. */
+  const say = missing ? `Choose ${/size/i.test(missing.label) ? "a size" : missing.label.toLowerCase()}` : `${modalEdit ? "Update" : "Add"} for ${money(sel.unitCents * modalQty)}`;
+  $("addToCartButton").textContent = say; $("addToCartButton").setAttribute("aria-label", say); $("addToCartButton").classList.toggle("is-waiting", !!missing);
+  $("itemModalPrice").textContent = missing ? priceFrom(modalItem) : money(sel.unitCents);
 }
 function flashAdded(itemId) {
   const btn = document.querySelector(`[data-add="${CSS.escape(itemId)}"]`);
@@ -1599,7 +1630,8 @@ document.addEventListener("click", (e) => {
     const article = rowInc.closest(".menu-item");
     const lines = state.cart.filter((l) => l.itemId === item.id);
     const last = lines[lines.length - 1];
-    if (last) addLine(item, 1, last.detail, last.unitCents); // same spice/extras, no dialog
+    if (hasChoices(item)) { openItem(item); return; } /* the next one can be a different size */
+    if (last) addLine(item, 1, last.detail, last.unitCents);
     else quickAdd(item);
     const next = article && article.querySelector("[data-row-inc]");
     if (next) next.focus({ preventScroll: true });
@@ -1631,6 +1663,8 @@ document.addEventListener("click", (e) => {
     }
     return;
   }
+  const change = e.target.closest("[data-edit-line]");
+  if (change) { const l = state.cart.find((x) => x.key === change.dataset.editLine), it = l && findItem(l.itemId); if (it) openItem(it, l); return; }
   const inc = e.target.closest("[data-inc]"), dec = e.target.closest("[data-dec]");
   if (inc || dec) {
     const btn = inc || dec;
@@ -1787,12 +1821,19 @@ $("qtyMinus").addEventListener("click", () => { modalQty = Math.max(1, modalQty 
 $("qtyPlus").addEventListener("click", () => { modalQty = Math.min(MAX_QTY, modalQty + 1); $("qtyValue").textContent = modalQty; updateModalButton(); });
 $("addToCartButton").addEventListener("click", () => {
   const sel = modalSelection(), item = modalItem, qty = modalQty;
-  const missing = (item.options || []).find((g) => g.required && !document.querySelector(`#itemModalBody [data-group="${CSS.escape(g.id)}"] input:checked`));
-  if (missing) { showToast(`Choose ${missing.label} first.`);
-    document.querySelector(`#itemModalBody [data-group="${CSS.escape(missing.id)}"]`).scrollIntoView({ block: "center" }); return; }
+  const missing = missingGroup();
+  if (missing) { const set = document.querySelector(`#itemModalBody [data-group="${CSS.escape(missing.id)}"]`);
+    set.classList.add("is-missing"); set.scrollIntoView({ block: "center" }); set.querySelector("input").focus({ preventScroll: true }); announce(`Choose ${missing.label}.`); return; }
   if (sel.detail.length > 600) { showToast("That is too many choices for one dish. Remove a few, or shorten the note."); return; }
   const backToCart = modalReturnToCart;
+  const edit = modalEdit && state.cart.includes(modalEdit) ? modalEdit : null;
   closeItemModal();
+  if (edit) { /* changed in place; joins a line that is already the same */
+    const key = item.id + "|" + sel.detail, twin = state.cart.find((l) => l !== edit && l.key === key);
+    if (twin) { twin.qty = Math.min(MAX_QTY, twin.qty + qty); state.cart = state.cart.filter((l) => l !== edit); }
+    else Object.assign(edit, { key, detail: sel.detail, unitCents: sel.unitCents, qty });
+    renderCart(); announce(`${item.name} changed.`); return;
+  }
   addLine(item, qty, sel.detail, sel.unitCents);
   /* From the menu: stay on the menu (cart bar updates) so adding the next
      dish needs no extra tap. From the cart page (upsell): stay there. */
