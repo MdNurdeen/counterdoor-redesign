@@ -2,8 +2,8 @@
    Caches are shared by every site on this address, so this worker only ever
    removes its own old caches. */
 const PREFIX = "counterdoor-kitchen-";
-const CACHE = PREFIX + "3.7.0";
-const SHELL = ["./", "index.html", "app.css", "app.js", "helper.js", "owner.js", "look.js", "counterdoor-engine.js", "delivery.js", "change.js", "board.js",
+const CACHE = PREFIX + "3.8.0";
+const SHELL = ["./", "index.html", "app.css", "app.js", "helper.js", "owner.js", "look.js", "counterdoor-engine.js", "delivery.js", "alerts.js", "change.js", "board.js",
   "maplibre/maplibre-gl.css", "maplibre/maplibre-gl-csp.js", "maplibre/maplibre-gl-csp-worker.js",
   "../fonts/geist-latin.woff2", "manifest.webmanifest",
   "icon.svg", "icon-192.png", "favicon-32.png"];
@@ -26,3 +26,13 @@ self.addEventListener("fetch", (e) => {
       (e.request.mode === "navigate" ? cache.match("./", { ignoreSearch: true }) : Response.error());
   }));
 });
+/* A new order while the app is closed. The app rings by itself when it is on screen, so the notification is quiet then. */
+self.addEventListener("push", (e) => e.waitUntil((async () => {
+  let d = {}; try { d = e.data.json(); } catch (x) {}
+  const open = (await self.clients.matchAll({ type: "window", includeUncontrolled: true })).some((c) => c.visibilityState === "visible" && c.url.startsWith(self.registration.scope));
+  await self.registration.showNotification(String(d.title || "New order").slice(0, 80), { body: String(d.body || "Open the app to see it.").slice(0, 160), tag: String(d.tag || "order").slice(0, 80),
+    renotify: true, requireInteraction: true, silent: open, icon: "icon-192.png", badge: "favicon-32.png", ...(open ? {} : { vibrate: [400, 150, 400, 150, 400] }) });
+})()));
+self.addEventListener("notificationclick", (e) => { e.notification.close(); e.waitUntil((async () => {
+  const mine = (await self.clients.matchAll({ type: "window", includeUncontrolled: true })).find((c) => c.url.startsWith(self.registration.scope));
+  if (mine) return mine.focus(); return self.clients.openWindow(self.registration.scope); })()); });
