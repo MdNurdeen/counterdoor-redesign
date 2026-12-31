@@ -74,7 +74,7 @@ function ownerGroups(){
       ["delivery","car","Delivery companies",c.delivery_connection_on?"Connected":"Not connected"]]],
     ["Your menu and page",[
       ["menu","menu","Menu",n+(n===1?" dish":" dishes"),n?"":"todo"],
-      ["yourpage","link","Your ordering page","Link, logo, color, sections"]]],
+      ["yourpage","link","Your ordering page","Link, poster, logo, color"]]],
     ["Restaurant and app",[
       ["details","store","Restaurant details",r.address||"Add your address",r.address?"":"todo"],
       ["pins","key","Passcodes",p.staff_set&&p.manager_set&&p.owner_set?"Staff, manager and owner":"Not all set"],
