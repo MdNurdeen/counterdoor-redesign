@@ -1,5 +1,5 @@
 "use strict";
-/* CounterDoor customer ordering — database-fed restaurant shelf.
+/* PlateBy customer ordering — database-fed restaurant shelf.
    Orders, stock and config come from the shared engine
    (counterdoor-engine.js) against the live database. Checkout asks
    name + phone only (phone verification is off, Noor Dec 18). Card payment is
@@ -1625,7 +1625,7 @@ function renderOrderAgain() {
     $("notYouButton").onclick = () => {
       if (!window.confirm("Remove your name, address and past orders from this phone? This cannot be undone.")) return;
       /* Full device clear (audit S8/M25): session, caches, cart,
-         details, tokens, theme — every CounterDoor key. */
+         details, tokens, theme — every PlateBy key. */
       clearAllDeviceData();
       state.cart = []; currentOrderId = null;
       ["nameInput","phoneInput","addressInput","unitInput","postalInput","notesInput"]
@@ -2887,7 +2887,7 @@ function paymentConfigured() {
 function paymentIsTest() {
   return !!(CD && CD.config && /^pk_test/.test(CD.config.stripePublishableKey || ""));
 }
-/* The restaurant's own Stripe account. Without one, test payments use CounterDoor's; real cards are never taken. */
+/* The restaurant's own Stripe account. Without one, test payments use PlateBy's; real cards are never taken. */
 function payAccount() {
   const p = (CD && CD.getConfig && CD.getConfig().pay) || {};
   return p[paymentIsTest() ? "test" : "live"] || null;

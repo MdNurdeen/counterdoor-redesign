@@ -1,4 +1,4 @@
-# CounterDoor, redesigned
+# PlateBy, redesigned
 
 Two apps on one engine, in plain HTML, CSS and JavaScript. There is no build step.
 
@@ -28,4 +28,4 @@ Readable source is in `supabase/functions/`. The four payment functions share `_
 
 ## Releasing a change
 
-Change `3.13.0` everywhere it appears: `index.html`, `app.js` and `sw.js` in both folders. That is what makes phones pick up the new version.
+Change `3.14.0` everywhere it appears: `index.html`, `app.js` and `sw.js` in both folders. That is what makes phones pick up the new version.

@@ -1,5 +1,5 @@
 "use strict";
-/* CounterDoor shared platform engine — customer page + restaurant app.
+/* PlateBy shared platform engine — customer page + restaurant app.
    One data layer, same sync API for every caller. Remote only: Supabase
    RPCs + Edge Functions. Server recomputes all money; customers
    order/track by tracking token; restaurant writes need a signed-in
@@ -169,7 +169,7 @@
     state.aliases = {}; state.tokens = {}; state.uuids = {};
     return state;
   }
-  /* Sign-out / "Not you?" (audit S8 + M25): every CounterDoor key on
+  /* Sign-out / "Not you?" (audit S8 + M25): every PlateBy key on
      this origin goes, legacy names included — session, caches, cart,
      saved details, tracking tokens, message markers, theme. */
   function clearAllDeviceKeys() {
@@ -560,7 +560,7 @@
      cancel system refunds) via member-refund execute_pending.
      Idempotent server-side, so this is also the Retry refund path.
      Never creates a refund or sends an amount. */
-  const REFUND_NOT_SENT = "The refund is recorded, but it could not be sent to the customer's card yet. Open the order and tap Retry refund in a few minutes, or contact CounterDoor support.";
+  const REFUND_NOT_SENT = "The refund is recorded, but it could not be sent to the customer's card yet. Open the order and tap Retry refund in a few minutes, or contact PlateBy support.";
   async function executePendingRefunds(uuid, trackingToken, failMessage) {
     const body = trackingToken
       ? { order_id: uuid, tracking_token: trackingToken, execute_pending: true }
@@ -660,7 +660,7 @@
     },
     signOut() {
       membership = null;
-      /* Session, orders, tokens and every other CounterDoor key on
+      /* Session, orders, tokens and every other PlateBy key on
          this origin leave the device together (audit S8). */
       clearAllDeviceKeys();
       notifyListeners();

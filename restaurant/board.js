@@ -126,7 +126,7 @@ function orderHtml(o){
     ${holdNote(o,"Do not prepare yet. Start cooking "+fmtTime(startCookAt(o))+".")}${missNote(o)}
     ${askedBox(o)}
     ${rs==="pending"?`<div class="note note-amber">This refund is recorded but has not reached the customer's card yet.${canSendBack()?` <button class="btn btn-s btn-block" id="retryRefundBtn" type="button">Try the refund again</button>`:" A manager or owner can try it again from this order."}</div>`:""}
-    ${rs==="failed"?`<div class="note note-err">The refund could not be sent to the customer's card.${canSendBack()&&refundLeft(o)>0?" Send it again under More, or contact CounterDoor support.":" Contact CounterDoor support."}</div>`:""}
+    ${rs==="failed"?`<div class="note note-err">The refund could not be sent to the customer's card.${canSendBack()&&refundLeft(o)>0?" Send it again under More, or contact PlateBy support.":" Contact PlateBy support."}</div>`:""}
     ${sub?`<div class="note ${sub.state==="pending"?"note-amber":"note-info"}">Substitute for ${esc(sub.item)}: ${esc(sub.proposal)}. ${sub.state==="pending"?"Waiting for the customer. If there is no reply in 5 minutes, call them.":"The customer "+esc(sub.state)+" it."}</div>`:""}
     ${changeLines(o)}
     ${o.notes?`<p class="tic-line">Note: ${esc(o.notes)}</p>`:""}
@@ -382,7 +382,7 @@ function drawRoad(){
   const label=(m.getStyle().layers.find(l=>l.type==="symbol")||{}).id,look={"line-cap":"round","line-join":"round"};
   m.addSource("road",{type:"geojson",data});
   m.addLayer({id:"road-edge",type:"line",source:"road",layout:look,paint:{"line-color":"#ffffff","line-width":5}},label);
-  m.addLayer({id:"road",type:"line",source:"road",layout:look,paint:{"line-color":"#1f4d3a","line-width":2.5}},label);
+  m.addLayer({id:"road",type:"line",source:"road",layout:look,paint:{"line-color":"#7a1f4b","line-width":2.5}},label);
 }
 function drawTurns(o){
   const box=dlv.el&&dlv.el.querySelector("#dlvTurns"),q=dlv.road,d=dlvNow[o.uuid];if(!box)return;

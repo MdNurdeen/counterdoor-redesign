@@ -16,7 +16,7 @@ window.CounterDoorConfig = { restaurantApp: true };
     var dark = pick === "dark" || (pick === "auto" && mq.matches);
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     var m = document.querySelector('meta[name="theme-color"]');
-    if (m) m.content = dark ? "#151715" : "#ffffff";
+    if (m) m.content = dark ? "#171416" : "#ffffff";
   }
   apply();
   mq.addEventListener("change", apply);
