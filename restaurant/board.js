@@ -382,7 +382,7 @@ function drawRoad(){
   const label=(m.getStyle().layers.find(l=>l.type==="symbol")||{}).id,look={"line-cap":"round","line-join":"round"};
   m.addSource("road",{type:"geojson",data});
   m.addLayer({id:"road-edge",type:"line",source:"road",layout:look,paint:{"line-color":"#ffffff","line-width":5}},label);
-  m.addLayer({id:"road",type:"line",source:"road",layout:look,paint:{"line-color":"#7a1f4b","line-width":2.5}},label);
+  m.addLayer({id:"road",type:"line",source:"road",layout:look,paint:{"line-color":"#2a1408","line-width":2.5}},label);
 }
 function drawTurns(o){
   const box=dlv.el&&dlv.el.querySelector("#dlvTurns"),q=dlv.road,d=dlvNow[o.uuid];if(!box)return;

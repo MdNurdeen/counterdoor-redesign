@@ -6,9 +6,9 @@
 
 :root, [data-theme="light"] {
   color-scheme: light;
-  --ground: #ffffff; --sheet: #ffffff; --soft: #f5f3f4; --press: #ebe7e9; --line: #e3dfe1; --edge: #8b8488;
-  --ink: #181416; --ink-2: #5d5559; --msg: #ffc83d; --drv: #10203a; --on-drv: #ffffff;
-  --later: #d6d6d1; --on-later: #171714; --go: #7a1f4b; --on-go: #ffffff; --go-text: #7a1f4b; --go-wash: #f6e4ec;
+  --ground: #ffffff; --sheet: #ffffff; --soft: #f6f3ef; --press: #ece7e0; --line: #e5dfd6; --edge: #8b847b;
+  --ink: #1c1510; --ink-2: #60564d; --msg: #8cc4ff; --drv: #10203a; --on-drv: #ffffff;
+  --later: #d6d6d1; --on-later: #171714; --go: #f4a51c; --on-go: #2a1408; --go-text: #854600; --go-wash: #fff0d3; --logo: #2a1408;
   --late: #c84e00; --on-late: #ffffff; --late-text: #a03e00; --late-wash: #ffe9d8;
   --ready: #17704a; --on-ready: #ffffff; --ready-text: #17704a; --ready-wash: #ddf1e6;
   --stop: #b3261e; --on-stop: #ffffff; --stop-text: #b3261e; --stop-wash: #fbe4e2;
@@ -16,10 +16,10 @@
 }
 [data-theme="dark"] {
   color-scheme: dark;
-  --ground: #171416; --sheet: #1d191b; --soft: #231f21; --press: #312b2e; --line: #393236; --edge: #8c8388;
-  --ink: #f5f1f3; --ink-2: #bbb1b6; --msg: #ffc83d; --drv: #c9d6ee; --on-drv: #10203a;
-  --go: #a13a6c; --on-go: #ffffff; --go-text: #f0a8c6; --go-wash: #401c2d;
-  --late: #ff9d57; --on-late: #221000; --late-text: #ffb27c; --late-wash: #45270f;
+  --ground: #171411; --sheet: #1e1a16; --soft: #25201b; --press: #332c25; --line: #3b332b; --edge: #8f867b;
+  --ink: #f7f2ec; --ink-2: #beb4a9; --msg: #8cc4ff; --drv: #c9d6ee; --on-drv: #10203a;
+  --go: #f4a51c; --on-go: #2a1408; --go-text: #ffc561; --go-wash: #3d2a0c; --logo: #f4a51c;
+  --late: #ff8552; --on-late: #221000; --late-text: #ffb27c; --late-wash: #45270f;
   --ready: #76d3a4; --on-ready: #06200f; --ready-text: #8adcb2; --ready-wash: #173a29;
   --stop: #ff948a; --on-stop: #2a0603; --stop-text: #ff9f96; --stop-wash: #4a1f1b;
   --shade: rgb(0 0 0 / .66);
@@ -109,7 +109,7 @@ input[type="range"] { width: 100%; height: 44px; accent-color: var(--go); }
 .toast > button { min-height: 44px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---------- signed out, setup and PIN: a door in two halves ---------- */
-.brand-row { display: flex; align-items: center; gap: 12px; } .brand-logo { height: 34px; width: auto; margin-bottom: -6px; color: var(--go-text); }
+.brand-row { display: flex; align-items: center; gap: 12px; } .brand-logo { height: 34px; width: auto; margin-bottom: -6px; color: var(--logo); }
 
 .wrap { max-width: 480px; margin: 0 auto; padding: calc(28px + var(--top)) var(--pad) 40px; } .wrap > h1, .wrap > .card { margin-top: 24px; } .wrap .btn-block { margin-top: 18px; }
 .door { min-height: 100dvh; display: flex; flex-direction: column; }
@@ -172,7 +172,7 @@ input[type="range"] { width: 100%; height: 44px; accent-color: var(--go); }
 /* the driver, live on the map */
 #dlvBox:not(:empty) { margin-bottom: 8px; } .dlv-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; } .dlv-head > b { font-size: 1rem; font-weight: 600; } .dlv-head.is-bad > b { color: var(--stop-text); } .is-live, .is-old { flex: none; font-size: .875rem; color: var(--ink-2); } .is-live::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--ready); } .is-old { color: var(--late-text); }
 .map { position: relative; height: 240px; overflow: hidden; border-radius: 14px; background: #e8eae6; color: #141713; } .map.is-big { height: calc(100dvh - 250px); min-height: 320px; } .map > .map-in { position: absolute; inset: 0; width: 100%; height: 100%; } .map-big { position: absolute; z-index: 3; top: 8px; right: 8px; min-height: 44px; padding: 0 14px; border-radius: 12px; background: #fff; font-size: .875rem; font-weight: 600; } .map-off { position: absolute; z-index: 2; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center; font-size: .875rem; }
-.mk { display: grid; place-items: center; height: 30px; padding: 0 11px; border: 2px solid #fff; border-radius: 99px; background: #10203a; color: #fff; font: 600 .875rem/1 var(--text); white-space: nowrap; box-shadow: 0 1px 4px rgb(0 0 0 / .25); } .mk.is-driver { z-index: 3; } .mk.is-home { width: 32px; height: 32px; padding: 0; border-radius: 10px; background: #7a1f4b; } .mk.is-home > .i { width: 17px; height: 17px; } .mk.is-to { width: 18px; height: 18px; padding: 0; background: #ffb21a; }
+.mk { display: grid; place-items: center; height: 30px; padding: 0 11px; border: 2px solid #fff; border-radius: 99px; background: #10203a; color: #fff; font: 600 .875rem/1 var(--text); white-space: nowrap; box-shadow: 0 1px 4px rgb(0 0 0 / .25); } .mk.is-driver { z-index: 3; } .mk.is-home { width: 32px; height: 32px; padding: 0; border-radius: 10px; background: #2a1408; } .mk.is-home > .i { width: 17px; height: 17px; } .mk.is-to { width: 18px; height: 18px; padding: 0; background: #ffb21a; }
 .dlv-by { margin-top: 8px; } #dlvFoot > .btn, #dlvFoot > .note { margin-top: 10px; } #dlvFoot .note > .btn { margin-top: 10px; } .map .maplibregl-ctrl-attrib { font: 400 .6875rem/1.4 var(--text); }
 
 /* history */
