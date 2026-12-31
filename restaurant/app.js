@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.8.0";
+const VERSION="v3.8.1";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -786,6 +786,7 @@ function viewMenu(){
     ${S.role==="owner"?`<button class="btn btn-p" id="addItemDailyBtn" type="button">${icon("plus")}Add a dish</button>`:""}</div>
   ${S.role==="owner"?(S.menuScan||HP.busy||HP.rows||HP.sources.length?`${helperMenuCard()}<button class="quiet" id="menuScanClose" type="button" ${HP.busy?"disabled":""}>Close</button>`
     :`<button class="btn btn-s" id="menuScanBtn" type="button">Scan a menu or website</button>${menuItems().length?` <button class="btn btn-s" id="photoBtn" type="button">Match my photos</button>`:""}${halfSections().some(x=>/pizza/i.test(x.g.name))?` <button class="btn btn-s" id="halfBtn" type="button">Half-and-half pizza</button>`:""}`):""}
+  ${S.role==="owner"&&!HP.busy&&!HP.rows?toppingBanner():""}
   <div class="search">${icon("search")}<input id="menuSearch" type="search" placeholder="Find a dish" aria-label="Find a dish" value="${esc(S.menuSearch)}"></div>
   ${groups.map(g=>section(g.name,items.filter(i=>i.group_id===g.id&&match(i)))).join("")}
   ${section("Menu",items.filter(i=>!gname[i.group_id]&&match(i)))}
@@ -1502,13 +1503,14 @@ const noComma=n=>String(n||"").trim().replace(/\s*,\s*/g," / ");
    on the specialty pizzas). Prices by size only go to a dish that has the very same sizes, so a price is never guessed. */
 const sameWord=s=>String(s||"").trim().toLowerCase();
 function copyGroups(item){const d=itemOptions(item),sg=sizeGroupOf(d);return d.filter(g=>g!==sg&&g.name&&!g.choices.some(c=>c.half));}
-function copyOnto(item,groups){
+function copyOnto(item,groups,flat){
   const have=itemOptions(item),sizes=sizeNamesOf(have),out=have.slice(),used=new Set(have.flatMap(g=>g.choices.map(c=>sameWord(c.name))));let why="";
   for(const g of groups){
     if(have.some(h=>sameWord(h.name)===sameWord(g.name))){why=why||"already has them";continue;}
     const choices=[];let fits=true;
     for(const c of g.choices){const n={name:used.has(sameWord(c.name))?(noComma(g.name)+": "+c.name).slice(0,80):c.name,price_cents:c.price_cents||0};
-      if(c.by_size){const b={};for(const z of sizes){const k=Object.keys(c.by_size).find(x=>sameWord(x)===sameWord(z));if(k==null)fits=false;else b[z]=c.by_size[k];}
+      if(c.by_size&&!sizes.length&&flat){const k=Object.keys(c.by_size).find(x=>sameWord(x)===sameWord(flat));if(k==null)fits=false;else n.price_cents=c.by_size[k];}
+      else if(c.by_size){const b={};for(const z of sizes){const k=Object.keys(c.by_size).find(x=>sameWord(x)===sameWord(z));if(k==null)fits=false;else b[z]=c.by_size[k];}
         if(!sizes.length)fits=false;n.by_size=b;}
       choices.push(n);}
     if(!fits){why="has different sizes";continue;}
@@ -1518,34 +1520,52 @@ function copyOnto(item,groups){
 }
 const saveGroups=d=>d.map((g,i)=>({name:g.name,required:!!g.required,min_picks:g.required?1:0,max_picks:Math.min(50,g.max_picks||1),sort_order:i,
   choices:g.choices.map(c=>({name:c.name,price_cents:c.price_cents||0,in_stock:true,...(c.by_size?{by_size:c.by_size}:{}),...(c.half?{half:c.half}:{})}))}));
+const copyWord=item=>copyGroups(item).some(g=>/topping/i.test(g.name))?"toppings":"choices";
+/* Pizzas with no toppings although another pizza has them. The owner is told on the Menu page and adds them in one go. */
+const TOP_NO="counterdoor-toppings-no";
+function toppingGap(){
+  const pz=menuGroups().filter(g=>/pizza/i.test(g.name)),all=menuItems().filter(i=>i.client_key&&pz.some(g=>g.id===i.group_id)&&!itemOptions(i).some(o=>o.choices.some(c=>c.half)));
+  const from=all.map(i=>({i,n:copyGroups(i).filter(g=>/topping/i.test(g.name)).length})).filter(x=>x.n).sort((a,b)=>b.n-a.n)[0];if(!from)return null;
+  const none=all.filter(i=>!copyGroups(i).some(g=>/topping/i.test(g.name))),key=none.map(i=>i.id).sort().join();
+  let no="";try{no=localStorage.getItem(TOP_NO)||"";}catch(e){}
+  return none.length&&no!==key?{from:from.i,none,key}:null;
+}
+function toppingBanner(){const t=toppingGap();if(!t)return"";const n=t.none.length;
+  return `<div class="banner banner-amber"><span><b>${n} pizza${n===1?" has":"s have"} no extra toppings.</b> Customers can add toppings to ${esc(t.from.name)}, but not to ${n===1?esc(t.none[0].name):"these"}.</span>
+    <span class="banner-acts"><button class="quiet" id="topAdd" type="button">Add toppings</button><button class="quiet" id="topNo" type="button">Leave as is</button></span></div>`;}
+/* The same list of toppings or other choices, put on more dishes. */
 function copySheet(item){
-  const mine=copyGroups(item),pick=new Set(mine.map((_,i)=>i)),on=new Set();let busy="",error="",first=true;
+  const mine=copyGroups(item),pick=new Set(mine.map((_,i)=>i)),on=new Set();let busy="",error="",first=true,flat="";const word=copyWord(item);
+  const sizesOf=[...new Set(mine.flatMap(g=>g.choices.flatMap(c=>Object.keys(c.by_size||{}))))],pz=menuGroups().filter(g=>/pizza/i.test(g.name)).map(g=>g.id),oneSize=i=>!sizeNamesOf(itemOptions(i)).length;
   const draw=()=>{
-    const groups=mine.filter((_,i)=>pick.has(i)),secs=menuGroups().map(g=>({g,rows:menuItems().filter(i=>i.group_id===g.id&&i.id!==item.id&&!itemOptions(i).some(o=>o.choices.some(c=>c.half))).map(i=>({i,r:copyOnto(i,groups)}))})).filter(s=>s.rows.length);
+    const groups=mine.filter((_,i)=>pick.has(i)),secs=menuGroups().filter(g=>word!=="toppings"||!pz.includes(item.group_id)||pz.includes(g.id)).map(g=>({g,rows:menuItems().filter(i=>i.group_id===g.id&&i.id!==item.id&&!itemOptions(i).some(o=>o.choices.some(c=>c.half))).map(i=>({i,r:copyOnto(i,groups,flat)}))})).filter(s=>s.rows.length);
     if(first){first=false;const home=(menuGroups().find(g=>g.id===item.group_id)||{}).name||"";if(/pizza/i.test(home))secs.filter(s=>/pizza/i.test(s.g.name)).forEach(s=>s.rows.forEach(x=>{if(x.r.options)on.add(x.i.id);}));}
     const n=secs.reduce((a,s)=>a+s.rows.filter(x=>x.r.options&&on.has(x.i.id)).length,0),bg=document.querySelector("#sheet .sheet"),at=bg?bg.scrollTop:0;
     const left=w=>secs.reduce((a,s)=>a+s.rows.filter(x=>x.r.why===w).length,0);
-    openSheet(`<h2>Copy choices</h2><p class="sub">From ${esc(item.name)}. The dishes keep what they already have.</p>
+    openSheet(`<h2>${word==="toppings"?"Add toppings":"Add these choices to more dishes"}</h2><p class="sub">Customers will get the same ${word} as on ${esc(item.name)}, at the same prices.</p>
       ${mine.map((g,i)=>`<label class="tick"><input type="checkbox" data-copy-group="${i}" ${pick.has(i)?"checked":""} ${busy?"disabled":""}> ${esc(g.name)}, ${g.choices.length} choices</label>`).join("")}
-      <h3>To these dishes</h3>
+      ${sizesOf.length&&menuItems().some(i=>pz.includes(i.group_id)&&oneSize(i))?`<div class="field"><label for="copyFlat">Pizzas that come in one size</label><select id="copyFlat" ${busy?"disabled":""}><option value="">Leave them out</option>${sizesOf.map(z=>`<option value="${esc(z)}" ${z===flat?"selected":""}>Charge the ${esc(z)} topping prices</option>`).join("")}</select></div>`:""}
+      <h3 style="margin-top:20px">Which ${word==="toppings"&&pz.includes(item.group_id)?"pizzas":"dishes"}</h3>
       ${secs.map(s=>{const ok=s.rows.filter(x=>x.r.options);return !ok.length?"":`<div class="menu-group">${esc(s.g.name)}${ok.length>1?` <button class="quiet" data-copy-all="${esc(s.g.id)}" type="button" ${busy?"disabled":""}>${ok.every(x=>on.has(x.i.id))?"None":"All"}</button>`:""}</div>
         ${ok.map(x=>`<label class="tick"><input type="checkbox" data-copy-to="${esc(x.i.id)}" ${on.has(x.i.id)?"checked":""} ${busy?"disabled":""}> ${esc(x.i.name)}</label>`).join("")}`;}).join("")}
-      ${left("already has them")?`<p class="hint">${left("already has them")} already ${left("already has them")===1?"has":"have"} these choices.</p>`:""}${left("has different sizes")?`<p class="hint">${left("has different sizes")} other dishes are not shown, because these prices need the same sizes.</p>`:""}
+      ${left("already has them")?`<p class="hint">${left("already has them")} already ${left("already has them")===1?"has":"have"} them.</p>`:""}${left("has different sizes")?`<p class="hint">${left("has different sizes")} other dishes are not shown, because they do not come in these sizes.</p>`:""}
       ${error?`<div class="note note-err" role="alert">${esc(error)}</div>`:""}${busy?`<p class="hp-busy" role="status"><i></i>${esc(busy)}</p>`:""}
-      <button class="btn btn-p btn-block" id="copyGo" type="button" ${busy||!n?"disabled":""}>Copy to ${n} dish${n===1?"":"es"}</button><button class="quiet btn-block" id="copyClose" type="button" ${busy?"disabled":""}>Close</button>`,"side");
+      <button class="btn btn-p btn-block" id="copyGo" type="button" ${busy||!n?"disabled":""}>Add to ${n} dish${n===1?"":"es"}</button><button class="quiet btn-block" id="copyClose" type="button" ${busy?"disabled":""}>Close</button>`,"side");
     const now=document.querySelector("#sheet .sheet");if(now)now.scrollTop=at;
     const each=(k,f)=>document.querySelectorAll(`[data-copy-${k}]`).forEach(b=>b.onclick=()=>{f(b.getAttribute("data-copy-"+k));draw();});
     each("group",v=>pick.has(+v)?pick.delete(+v):pick.add(+v));each("to",v=>on.has(v)?on.delete(v):on.add(v));
     each("all",v=>{const ok=secs.find(s=>s.g.id===v).rows.filter(x=>x.r.options),all=ok.every(x=>on.has(x.i.id));ok.forEach(x=>all?on.delete(x.i.id):on.add(x.i.id));});
+    const fl=$("copyFlat");if(fl)fl.onchange=()=>{const had=flat;flat=fl.value;
+      menuItems().filter(oneSize).forEach(i=>{if(!flat)on.delete(i.id);else if(!had&&pz.includes(i.group_id)&&i.id!==item.id&&copyOnto(i,mine,flat).options)on.add(i.id);});draw();};
     $("copyClose").onclick=closeSheet;
     $("copyGo").onclick=async()=>{
       const todo=secs.flatMap(s=>s.rows).filter(x=>x.r.options&&on.has(x.i.id));let done=0;error="";
-      try{for(const x of todo){busy=`Copying ${done+1} of ${todo.length}`;draw();const i=x.i;
+      try{for(const x of todo){busy=`Adding ${done+1} of ${todo.length}`;draw();const i=x.i;
         await CD.upsertMenuItem({id:i.id,client_key:i.client_key,group_id:i.group_id,name:i.name,description:i.description||"",price_cents:i.price_cents,photo_url:i.photo_url||"",is_offer:!!i.is_offer,offer:i.offer||{},
           tags:i.tags||[],allergen_tags:i.allergen_tags||[],in_stock:i.in_stock!==false,sort_order:i.sort_order||0,options:saveGroups(x.r.options)},true);done++;on.delete(i.id);}}
       catch(e){error=`${done} done. `+plain(e);}
       busy="";await CD.syncNow().catch(()=>{});if(error){draw();return;}
-      closeSheet();toast(`Copied to ${done} dish${done===1?"":"es"}.`);render();};
+      closeSheet();toast(`Added to ${done} dish${done===1?"":"es"}.`);render();};
   };
   draw();
 }
@@ -1641,7 +1661,7 @@ function itemSheet(item,keepDraft){
   </div>
   <div id="eiError"></div>
   ${optEditorHtml()}
-  ${item&&copyGroups(item).length&&menuItems().length>1?`<button class="btn btn-s btn-block" id="eiCopy" type="button">Copy choices to other dishes</button><p class="hint">Copies the choices saved on this dish, like toppings. Save first if you changed them.</p>`:""}
+  ${item&&copyGroups(item).length&&menuItems().length>1?`<button class="btn btn-s btn-block" id="eiCopy" type="button">Put these ${copyWord(item)} on other dishes</button><p class="hint">Saves typing the same list again. Save first if you changed it.</p>`:""}
   <button class="btn btn-p btn-block" id="eiSave" type="button">Save item</button>
   ${item?`<button class="btn btn-s btn-block" id="eiArchive" type="button">Remove from menu</button>`:""}
   <button class="quiet btn-block" id="eiClose" type="button">Close</button>`,"side");
@@ -2320,6 +2340,8 @@ function bind(){
   /* The scan was only in sign-up, so a menu that stopped half way could never be finished (Noor, Dec 31). */
   if(S.nav==="menu"&&S.role==="owner"){bindHelper();
     on("halfBtn",halfSheet);
+    on("topAdd",()=>{const t=toppingGap();if(t)copySheet(t.from);});
+    on("topNo",()=>{const t=toppingGap();if(t)try{localStorage.setItem(TOP_NO,t.key);}catch(e){}render();});
     on("photoBtn",photoMatchSheet);
     on("menuScanBtn",()=>{S.menuScan=true;HP.error="";S.notice="";render();});
     on("menuScanClose",()=>{S.menuScan=false;HP.rows=null;HP.sources=[];HP.error="";render();});}
