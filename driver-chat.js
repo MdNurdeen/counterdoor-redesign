@@ -80,15 +80,17 @@
     try { if (document.hidden && "Notification" in window && Notification.permission === "granted" && navigator.serviceWorker)
       navigator.serviceWorker.ready.then((r) => r.showNotification("Driver on the way", { body: msg, tag: "driver-" + x.o.id })).catch(() => {}); } catch (e) {}
   }
+  const map = (track) => { const m = window.CounterDoorDriverMap; if (m) m.show(track || null, forOrder); };
   async function load() {
     const x = order();
-    if (!x) { chat = null; forOrder = null; if ($("driverSheet").open) $("driverSheet").close(); draw(); return; }
-    if (forOrder !== x.o.id) { chat = null; forOrder = x.o.id; }
+    if (!x) { chat = null; forOrder = null; map(null); if ($("driverSheet").open) $("driverSheet").close(); draw(); return; }
+    if (forOrder !== x.o.id) { chat = null; forOrder = x.o.id; map(null); }
     /* No driver can be on it before the kitchen accepts, or after it is done. */
+    if (!["ready", "delivery"].includes(x.o.status)) map(null);
     if (!["preparing", "ready", "delivery", "delivered"].includes(x.o.status) || busy || document.hidden) return draw();
     if (x.o.status === "delivered" && chat && !chat.open) return draw();
     busy = true;
-    try { const c = await rpc("driver_chat_by_token", { p_token: x.token, p_seen: $("driverSheet").open }); if (forOrder === x.o.id) chat = c; }
+    try { const c = await rpc("driver_chat_by_token", { p_token: x.token, p_seen: $("driverSheet").open }); if (forOrder === x.o.id) { chat = c; map(["ready", "delivery"].includes(x.o.status) ? c && c.track : null); } }
     catch (e) { /* the last known chat stays; the next check tries again */ }
     busy = false; draw();
   }
