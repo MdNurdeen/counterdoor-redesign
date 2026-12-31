@@ -805,6 +805,15 @@
       }
       return CONFIG.supabaseUrl + "/storage/v1/object/public/counterdoor-images/" + name;
     },
+    pushSave(p) { return rpc("member_push_save", { p }); },
+    authNow() { return (getSession() || {}).access_token || null; },
+    /* Signing out clears the session at once, so this call carries the sign-in it had. */
+    async pushRemove(endpoint, token) {
+      const r = await fetch(CONFIG.supabaseUrl + "/rest/v1/rpc/member_push_remove", { method: "POST", keepalive: true, body: JSON.stringify({ p_endpoint: endpoint }),
+        headers: { apikey: CONFIG.anonKey, Authorization: token ? "Bearer " + token : await authHeader(), "Content-Type": "application/json" } });
+      if (!r.ok) throw new Error("not removed"); },
+    async pushKey() { const r = await request("/functions/v1/order-alert", { method: "POST", body: JSON.stringify({ action: "key" }) }); return r.key; },
+    async pushTest(endpoint) { const r = await request("/functions/v1/order-alert", { method: "POST", body: JSON.stringify({ action: "test", endpoint }) }); if (!r || !r.ok) throw new Error("not sent"); },
     async preview() { return (await rpc("member_preview", {})).token; },
     async openPage() { const out = await rpc("member_open_page", {}); await refresh(); save(load(), false, true); return out; },
     async setLink(slug) { const out = await rpc("member_set_link", { p_slug: slug }); membership = null; await fetchMembership(); await refresh(); save(load(), false, true); return out; },

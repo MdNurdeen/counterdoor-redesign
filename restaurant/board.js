@@ -77,7 +77,7 @@ function viewOrders(){
   const groups=[["Waiting for an answer",o=>urgency(o)[0]===0&&asking(o),""],["Accept now",o=>urgency(o)[0]===0&&!asking(o),""],["Cooking",o=>urgency(o)[0]===1,""],["Later",o=>urgency(o)[0]===2,"Do not prepare these yet."]];
   const live=all.filter(o=>laneOf(o)==="live"),part=(id,title,x,note)=>`<section data-lane="${id}"><h2>${title} <span>${x.length}</span></h2>${note?`<p class="lane-note">${note}</p>`:""}${x.map(orderRow).join("")}</section>`;
   const lane=(id,title,none)=>{const x=all.filter(o=>laneOf(o)===id);return x.length?part(id,title,x):`<section data-lane="${id}"><h2>${title} <span>0</span></h2><p class="none">${none}</p></section>`;};
-  return `<div class="board" data-tab="${tab}"><div class="col" data-keep="in">${pageNotes()}${kitchenBar()}
+  return `<div class="board" data-tab="${tab}"><div class="col" data-keep="in">${pageNotes()}${alertsBanner()}${kitchenBar()}
     <div class="lanes" role="group" aria-label="Which orders">${LANES.map(([id,label])=>{const x=all.filter(o=>laneOf(o)===id),late=x.some(o=>timeFace(o).tone==="late"),msg=x.some(o=>unreadCount(o)+driverUnread(o)>0);
       return `<button class="${tab===id?"on":""}" data-order-tab="${id}" type="button" aria-pressed="${tab===id}">${label}<b class="${late?"is-late":""}">${x.length}</b>${msg?`<i aria-label="New message"></i>`:""}</button>`;}).join("")}</div>
     ${status().ordersCapped?`<div class="banner banner-amber">Showing the newest 100 orders. Older orders may not appear in History or Money yet.</div>`:""}

@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.7.1";
+const VERSION="v3.8.0";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -122,7 +122,7 @@ function captureForm(){
     if(document.activeElement===el)focus=el.id;});
   /* A1: switch + day-pill state is form state. Capturing it before
      any re-render is what makes Pause/pickup/delivery/hours persist. */
-  document.querySelectorAll('#root [role="switch"][id]').forEach(el=>switches[el.id]=el.classList.contains("on"));
+  document.querySelectorAll('#root [role="switch"][id]:not(#alertsSw)').forEach(el=>switches[el.id]=el.classList.contains("on"));
   document.querySelectorAll("#root [data-day],#root [data-always-day],#root [data-set-day],#root [data-set-always-day],#root [data-pause-mins]").forEach(el=>{
     const k=el.dataset.day?"day:"+el.dataset.day:el.dataset.alwaysDay?"always:"+el.dataset.alwaysDay
       :el.dataset.setDay?"setday:"+el.dataset.setDay:el.dataset.setAlwaysDay?"setalways:"+el.dataset.setAlwaysDay
@@ -711,6 +711,7 @@ function settingsBody(page){
     <button class="btn btn-s btn-block" id="signOutBtn2" type="button">Sign out</button>`
     :`<p>To hand the tablet over, use Lock. Only the owner can sign this device out.</p>`}`;
   return `<h2>This device</h2>
+    ${alertsSetting()}
     ${switchRow("soundMute","Mute the new-order sound","The full-screen alert still shows.",sp.muted)}
     <div class="field"><label for="soundVolume">Alert volume</label>
       <select id="soundVolume">
@@ -1965,6 +1966,8 @@ function signOut(){
   dropUnlock();
   if(CD.pinLock)CD.pinLock();
   clearPrivateUi();
+  /* Orders of this restaurant stop showing on this device. The server is told while the sign-in still works. */
+  const token=CD.authNow?CD.authNow():null;alertsOff(token);
   CD.signOut();S.role=null;S.entry="";S.pinStatus=null;S.nav="orders";S.authMode="login";
   S.editingSetup=false;S.error="";S.notice="";route();
 }
@@ -2200,6 +2203,7 @@ function bind(){
     el.setAttribute("aria-checked",el.classList.contains("on"));
     if(id.endsWith("swDelivery")){const card=$(id.startsWith("set-")?"set-deliveryCard":"deliveryCard");
       if(card)card.hidden=!el.classList.contains("on");}}));
+  bindAlerts();
   on("soundMute",()=>{const el=$("soundMute");el.classList.toggle("on");
     el.setAttribute("aria-checked",el.classList.contains("on"));
     saveSoundPrefs({muted:el.classList.contains("on")});});
@@ -2492,5 +2496,5 @@ setInterval(()=>{
     const busy=(ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName))||document.querySelector("#sheet .sheet");
     if(!busy&&S.screen==="app"&&S.nav==="orders"&&!document.querySelector(".takeover"))render();},15000);
   if("serviceWorker" in navigator&&location.protocol.startsWith("http"))
-    navigator.serviceWorker.register("sw.js").catch(()=>{});
+    navigator.serviceWorker.register("sw.js").then(()=>{const go=()=>{if(status().signedIn&&status().memberRole)alertsCheck();else setTimeout(go,3000);};go();}).catch(()=>{});
 })();
