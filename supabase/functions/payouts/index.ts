@@ -10,7 +10,7 @@ const ORIGINS = ["https://mdnurdeen.github.io"];
 const APP = "https://mdnurdeen.github.io/counterdoor-redesign/restaurant/";
 const EVENTS = ["account.updated", "payment_intent.succeeded", "payment_intent.payment_failed", "payment_intent.canceled", "charge.refunded",
   "refund.created", "refund.updated", "refund.failed", "charge.dispute.created", "charge.dispute.updated", "charge.dispute.closed"];
-const NOT_OPEN = "Bank setup is not open yet. CounterDoor has to finish its own sign-up with Stripe first.";
+const NOT_OPEN = "Bank setup is not open yet. PlateBy has to finish its own sign-up with Stripe first.";
 
 function serviceKey(env: Env): string {
   try { const p = JSON.parse(env.SUPABASE_SECRET_KEYS || ""); const v = p.default || Object.values(p)[0]; if (v) return String(v); } catch { /* older key */ }

@@ -151,7 +151,7 @@ export function notConfigured(
   return json({
     ok: false,
     error: "owner_recovery_not_configured",
-    message: "Owner PIN recovery texting is not set up yet. Contact CounterDoor support.",
+    message: "Owner PIN recovery texting is not set up yet. Contact PlateBy support.",
   }, 503);
 }
 
@@ -434,7 +434,7 @@ export function whatsappUpdateBody(
   // restaurant. Restaurant-owned sender later: restaurant name only.
   const name = restaurant?.sender_scope === "restaurant"
     ? restaurantName
-    : `CounterDoor for ${restaurantName}`;
+    : `PlateBy for ${restaurantName}`;
   const num = order.order_number;
   switch (kind) {
     case "verification_success":
@@ -452,7 +452,7 @@ export function whatsappUpdateBody(
       return `${name}: order ${num} delivered. Enjoy your meal.${proof}`;
     }
     case "payment_link":
-      return `${name}: pay ${money(order.total_cents)} for order ${num} here: ${url} This link expires in 30 minutes. Card details are handled by Stripe and are not saved on CounterDoor servers.`;
+      return `${name}: pay ${money(order.total_cents)} for order ${num} here: ${url} This link expires in 30 minutes. Card details are handled by Stripe and are not saved on PlateBy servers.`;
     default:
       return `${name}: update on order ${num}.`;
   }
@@ -794,7 +794,7 @@ export async function handleCreatePaymentIntent(
     currency: "cad",
     "automatic_payment_methods[enabled]": "true",
     "automatic_payment_methods[allow_redirects]": "never",
-    description: `CounterDoor order ${order.order_number}`,
+    description: `PlateBy order ${order.order_number}`,
     "metadata[order_id]": order.id,
     "metadata[restaurant_id]": order.restaurant_id,
     "metadata[order_number]": order.order_number,
@@ -1292,7 +1292,7 @@ export async function handleStripeWebhook(
 // Stripe itself reports failed/canceled is marked 'failed'.
 // Returns { ok, executed, failed } plainly; ok=false when failed > 0.
 export const REFUND_RECORDED_NOT_SENT =
-  "The refund is recorded, but it could not be sent to the customer's card yet. Open the order and tap Retry refund in a few minutes, or contact CounterDoor support.";
+  "The refund is recorded, but it could not be sent to the customer's card yet. Open the order and tap Retry refund in a few minutes, or contact PlateBy support.";
 function publishableKey(env: Env): string {
   const raw = env.SUPABASE_PUBLISHABLE_KEYS;
   if (raw) {
@@ -1700,7 +1700,7 @@ async function ownerContext(
   const phone = normalizePhone(rest0?.owner_phone || "");
   if (!phone) {
     return json({ ok: false, error: "no_owner_phone",
-      message: "No owner recovery phone is on file yet. Sign in as Owner and add it in Settings, or contact CounterDoor support." }, 409);
+      message: "No owner recovery phone is on file yet. Sign in as Owner and add it in Settings, or contact PlateBy support." }, 409);
   }
   return { userId: who.userId, restaurantId: owner.restaurant_id, phone };
 }
@@ -1851,7 +1851,7 @@ function whatsappRpcError(e: unknown): Response {
     return json({
       ok: false,
       error: "whatsapp_self_number",
-      message: "That is the CounterDoor WhatsApp number itself, so it cannot verify itself by sending a message to itself. Use a separate owner or customer mobile number.",
+      message: "That is the PlateBy WhatsApp number itself, so it cannot verify itself by sending a message to itself. Use a separate owner or customer mobile number.",
     }, 400);
   }
   if (/whatsapp_consent_required/.test(msg)) {
@@ -1934,8 +1934,8 @@ export async function handleWhatsAppVerify(
       ? `Verify my ${restaurantName} order: ${code}. ` +
         `I agree to essential WhatsApp order updates from ${restaurantName}. ` +
         "Reply STOP to opt out."
-      : `Verify my ${restaurantName} order via CounterDoor: ${code}. ` +
-        `I agree to essential WhatsApp order updates from CounterDoor for ${restaurantName}. ` +
+      : `Verify my ${restaurantName} order via PlateBy: ${code}. ` +
+        `I agree to essential WhatsApp order updates from PlateBy for ${restaurantName}. ` +
         "Reply STOP to opt out.";
     const displayDigits = String(created.display_phone_number || "")
       .replace(/[^0-9]/g, "");
@@ -2153,7 +2153,7 @@ function whatsappTemplateParams(row: any): string[] {
   const payload = row.payload || {};
   const restaurantName = String(row.restaurant_name || payload.restaurant_name || "the restaurant");
   const restaurant = row.sender_scope === "restaurant"
-    ? restaurantName : `CounterDoor for ${restaurantName}`;
+    ? restaurantName : `PlateBy for ${restaurantName}`;
   const order = whatsappRowOrder(row);
   const url = String(payload.url || "");
   if (row.kind === "payment_link") {

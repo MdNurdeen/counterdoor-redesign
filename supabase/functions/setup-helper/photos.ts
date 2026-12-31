@@ -12,7 +12,7 @@ export function mayFetch(u: string, site: string, image: boolean) {
 async function get(u: string, site: string, image: boolean, max: number, f: typeof fetch) {
   for (let hop = 0; hop < 4; hop++) {
     if (!mayFetch(u, site, image)) return null;
-    const r = await f(u, { redirect: "manual", signal: AbortSignal.timeout(8000), headers: { "user-agent": "Mozilla/5.0 (compatible; CounterDoor menu setup)", accept: image ? "image/webp,image/jpeg,image/png" : "text/html" } });
+    const r = await f(u, { redirect: "manual", signal: AbortSignal.timeout(8000), headers: { "user-agent": "Mozilla/5.0 (compatible; PlateBy menu setup)", accept: image ? "image/webp,image/jpeg,image/png" : "text/html" } });
     if (r.status >= 300 && r.status < 400) { await r.body?.cancel(); const to = r.headers.get("location"); if (!to) return null; u = new URL(to, u).href; continue; }
     if (!r.ok || !r.body) { await r.body?.cancel(); return null; }
     const parts: Uint8Array[] = []; let n = 0; const rd = r.body.getReader();

@@ -103,7 +103,7 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
     const account: string | null = await db(d, "rpc/cd_pay_account", "POST", { p_restaurant: o.restaurant_id, p_live: live }) || null;
     if (live && !account) return no("This restaurant can't take card payments yet. Please call the restaurant.");
     const pi = await stripe(d, "POST", "payment_intents", { amount: String(owed), currency: "cad", "automatic_payment_methods[enabled]": "true",
-      "automatic_payment_methods[allow_redirects]": "never", description: `CounterDoor order ${o.order_number}, change`,
+      "automatic_payment_methods[allow_redirects]": "never", description: `PlateBy order ${o.order_number}, change`,
       "metadata[change_order_id]": o.id, "metadata[change_id]": req_.id, "metadata[order_number]": o.order_number }, `counterdoor-extra-${req_.id}`, account);
     if (!pi.ok || !pi.data?.client_secret) return no("The payment could not be started. Nothing was charged. Try again.", 502);
     // Recorded before the card can be charged. If this fails the customer never gets the payment form.
