@@ -4,7 +4,7 @@ create table if not exists public.plans (
   code text primary key, name text not null, cents integer not null check (cents between 100 and 100000),
   trial_days integer not null default 0 check (trial_days between 0 and 365),
   live_ok boolean not null default false);      -- false = practice only, even with a live Stripe key
-insert into public.plans (code, name, cents) values ('main', 'PlateBy', 6900) on conflict do nothing;
+insert into public.plans (code, name, cents, trial_days) values ('main', 'PlateBy', 6900, 30) on conflict do nothing;
 create table if not exists public.restaurant_plans (
   restaurant_id uuid not null references public.restaurants(id) on delete cascade, live boolean not null,
   customer text not null check (customer ~ '^cus_[A-Za-z0-9]+$'),
