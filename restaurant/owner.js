@@ -77,7 +77,7 @@ function ownerGroups(){
       ["yourpage","link","Your ordering page","Link, poster, logo, color"]]],
     ["Restaurant and app",[
       ["details","store","Restaurant details",r.address||"Add your address",r.address?"":"todo"],
-      ["pins","key","Passcodes",p.staff_set&&p.manager_set&&p.owner_set?"Staff, manager and owner":"Not all set"],
+      ["pins","key","PINs",p.staff_set&&p.manager_set&&p.owner_set?"Staff, manager and owner":"Not all set"],
       ["device","screen","This device","Sound, light or dark"],
       planRow(),
       ["account","user","Account",status().email||"Sign out"]]]];

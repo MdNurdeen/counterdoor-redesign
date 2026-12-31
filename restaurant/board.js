@@ -81,7 +81,6 @@ function viewOrders(){
   return `<div class="board" data-tab="${tab}"><div class="col" data-keep="in">${pageNotes()}${alertsBanner()}${kitchenBar()}
     <div class="lanes" role="group" aria-label="Which orders">${LANES.map(([id,label])=>{const x=all.filter(o=>laneOf(o)===id),late=x.some(o=>timeFace(o).tone==="late"),msg=x.some(o=>unreadCount(o)+driverUnread(o)>0);
       return `<button class="${tab===id?"on":""}" data-order-tab="${id}" type="button" aria-pressed="${tab===id}">${label}<b class="${late?"is-late":""}">${x.length}</b>${msg?`<i aria-label="New message"></i>`:""}</button>`;}).join("")}</div>
-    ${status().ordersCapped?`<div class="banner banner-amber">Showing the newest 100 orders. Older orders may not appear in History or Money yet.</div>`:""}
     ${live.length?groups.map(([t,fn,note])=>{const x=live.filter(fn);return x.length?part("live",t,x,note):"";}).join(""):`<section data-lane="live"><h2>Cooking <span>0</span></h2><p class="none">Nothing to cook. New orders open here with a sound.</p></section>`}
     ${waiting.length?`<section class="unpaid" data-lane="live"><h2>Not paid yet <span>${waiting.length}</span></h2><p class="lane-note">Do not prepare these. They expire on their own.</p>
       ${waiting.map(o=>`<div class="kv"><span>${esc(o.customer||"Customer")}, ${esc(o.id)}, ${money(o.totalCents)}</span>

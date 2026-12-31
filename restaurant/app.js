@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.18.0";
+const VERSION="v3.19.0";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -12,7 +12,7 @@ if(CD&&CD.listOrders&&CD.getOrder){
 }
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const money=c=>"$"+(Math.max(0,Math.round(c||0))/100).toFixed(2);
+const money=c=>"$"+(Math.max(0,Math.round(c||0))/100).toFixed(2).replace(/\B(?=(\d{3})+\.)/g,",");
 const ICONS={
   bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0"/>',
   orders:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>',
@@ -264,9 +264,7 @@ function identityFields(){
       <p class="hint" id="addrHint">Pick a suggestion to pin your location for delivery distance, or type it yourself. Address search © OpenStreetMap contributors.</p>${fieldErr("rAddress")}</div>
     <div class="field"><label for="rPhone">Restaurant phone</label>
       <input id="rPhone" type="tel" autocomplete="tel" inputmode="tel" placeholder="902-555-0100" value="${esc(r.phone||"")}">${fieldErr("rPhone")}</div>
-    <div class="grid2 stack">
-      <div class="field"><label for="rLogo">Logo link <span class="hint">optional</span></label>
-        <input id="rLogo" type="url" placeholder="https://…" value="${esc(cfg().logo_url||"")}">${fieldErr("rLogo")}</div>
+    <div>
       <div class="field"><label for="rGst">GST/HST number <span class="hint">optional</span></label>
         <input id="rGst" type="text" placeholder="Add later if unsure" value="${esc(sh.gst_hst||"")}">${fieldErr("rGst")}</div>
     </div>
@@ -274,17 +272,16 @@ function identityFields(){
 }
 function setupIdentity(){
   const noRest=!status().memberRole;
+  const find=helperFindCard(),form=!find||S.typeSelf;
   return `<h1>Your restaurant</h1>
-  <p class="sub">The basics customers see. Logo and GST/HST can wait.</p>
-  ${helperFindCard()}
-  <h2 style="margin-top:32px">Your details</h2><p class="sub">We fill these in when we find your restaurant. You can also type them.</p>
-  ${identityFields()}
+  ${find}
+  ${form?`${find?`<h2 style="margin-top:32px">Your details</h2>`:""}${identityFields()}`:`<button class="btn btn-s btn-block" id="typeSelf" style="margin-top:12px" type="button">Type it myself</button>`}
   ${noRest?`<div class="note note-info">Joining a restaurant that already exists?
     <button class="quiet" id="inviteToggle" type="button">Use an invite code</button></div>
     ${S.inviteMode?`<div class="card"><div class="field"><label for="inviteCode">Invite code</label>
       <input id="inviteCode" type="text" autocapitalize="characters" spellcheck="false" placeholder="CD-XXXXX-XXXXX"></div>
       <button class="btn btn-s btn-block" id="inviteBtn" type="button">Join with invite code</button></div>`:""}`:""}
-  ${setupNav("Save and continue")}`;
+  ${form?setupNav("Save and continue"):""}`;
 }
 /* What sign-up shows first: saved hours, else what the helper found, else every day open with no times yet. */
 function setupHoursNow(){const h=cfg().hours||{};return Object.keys(h).length?h:helperHours()||{};}
@@ -314,7 +311,7 @@ function setupMenu(){
   }).join("");
   const ungrouped=items.filter(i=>!gname[i.group_id]);
   return `<h1>Your menu</h1>
-  <p class="sub">Items and prices are enough to start. Add a photo now or later — no photo means a clean placeholder, never another dish's picture.</p>
+  <p class="sub">Dishes and prices are enough to start. Photos can wait.</p>
   ${helperMenuCard()}
   <div class="card">
     ${items.length?`<p><b>${items.length} item${items.length===1?"":"s"}</b> on the menu.</p>
@@ -692,12 +689,12 @@ function settingsBody(page){
   if(page==="details")return `<h2>Restaurant details</h2>${identityFields()}<div class="savebar"><button class="btn btn-p btn-block" id="saveDetailsBtn" type="button">Save details</button></div>`;
   if(S.role==="owner"&&OWNER_PAGES[page])return ownerPage(page);
   if(page==="pins"){const roles=S.role==="owner"?["staff","manager","owner"]:["staff"];
-    return `<h2>${S.role==="owner"?"PINs":"Staff PIN"}</h2><p class="sub">Leave a box blank to keep that PIN. PINs are never shown.</p>
-    ${roles.map(role=>`<div class="field"><label for="set-pin-${role}">New ${ROLE_LABEL[role].toLowerCase()} PIN</label>
+    return `<h2>${S.role==="owner"?"PINs":"Staff PIN"}</h2><p class="sub">Each person's PIN opens only what they need.</p>
+    ${roles.map(role=>roles.length>1&&S.pinOpen!==role?`<button class="set-row pin-row" data-pin-open="${role}" type="button" aria-expanded="false"><span class="grow"><b>${ROLE_LABEL[role]}</b><span class="s">${(S.pinStatus||{})[role+"_set"]?"PIN is set":"No PIN yet"}</span></span><span>Change</span></button>`:`<div class="field"><label for="set-pin-${role}">New ${ROLE_LABEL[role].toLowerCase()} PIN</label>
       <input id="set-pin-${role}" type="password" inputmode="numeric" maxlength="${pinLen(role)}" autocomplete="new-password" placeholder="${pinLen(role)} digits">${fieldErr("set-pin-"+role)}</div>
       <div class="field"><label for="set-pin-${role}-again">${ROLE_LABEL[role]} PIN again</label>
       <input id="set-pin-${role}-again" type="password" inputmode="numeric" maxlength="${pinLen(role)}" autocomplete="new-password" placeholder="Type the same ${pinLen(role)} digits">${fieldErr("set-pin-"+role+"-again")}</div>`).join("")}
-    <div class="savebar"><button class="btn btn-p btn-block" id="savePinsBtn" type="button">Save PIN changes</button></div>`;}
+    ${roles.length===1||S.pinOpen?`<div class="savebar"><button class="btn btn-p btn-block" id="savePinsBtn" type="button">Save the new PIN</button></div>`:""}`;}
   if(page==="payments")return payoutsPage();
   if(page==="plan"&&S.role==="owner")return planPage();
   if(page==="connections")return `<h2>Connections</h2>
@@ -825,26 +822,32 @@ function viewMoney(){
   const list=moneyOrders();
   const inRange=orders().filter(o=>o.placedAt&&new Date(o.placedAt).getTime()>=from);
   /* What was first paid, plus anything paid later for a changed dish. Money sent back is in refunds. */
-  const food=list.reduce((s,o)=>s+(o.foodCents||0)-(o.discountCents||0)+(o.extraFoodCents||0),0);
-  const tax=list.reduce((s,o)=>s+(o.taxCents||0)+(o.extraCents||0)-(o.extraFoodCents||0),0);
-  const fees=list.reduce((s,o)=>s+(o.feeCents||0)+(o.tipCents||0),0);
-  const paidTotal=list.reduce((s,o)=>s+(o.totalCents||0)+(o.extraCents||0),0);
+  let food=list.reduce((s,o)=>s+(o.foodCents||0)-(o.discountCents||0)+(o.extraFoodCents||0),0);
+  let tax=list.reduce((s,o)=>s+(o.taxCents||0)+(o.extraCents||0)-(o.extraFoodCents||0),0);
+  let fees=list.reduce((s,o)=>s+(o.feeCents||0)+(o.tipCents||0),0);
+  let paidTotal=list.reduce((s,o)=>s+(o.totalCents||0)+(o.extraCents||0),0);
   /* Refunds count from every order in range, not only delivered. */
-  const refunds=inRange.reduce((s,o)=>s+(o.refund?o.refund.amountCents:0),0);
+  let refunds=inRange.reduce((s,o)=>s+(o.refund?o.refund.amountCents:0),0);
   /* Delivery the restaurant paid on top of what customers paid (offers, or another company's price), from
      the server; it comes off what comes to you. Kept delivery money adds to it. */
   const cov=S.covered&&S.covered.key===S.moneyRange+":"+from?S.covered:null;
   if(!cov)loadCovered(from);
+  /* More than the newest 100 orders in this time: the totals come from the server, which counts every order. */
+  const many=status().ordersCapped&&from<status().ordersFrom,srv=many?S.srvMoney&&S.srvMoney.key===S.moneyRange+":"+from?S.srvMoney:null:null;
+  if(many&&(!srv||Date.now()-srv.at>60000))loadMoneyTotals(from);
   const covered=cov?cov.covered_cents||0:0,kept=cov?cov.kept_cents||0:0;
+  let n=list.length;if(srv&&!srv.failed){food=srv.food;tax=srv.tax;fees=srv.fees;paidTotal=srv.paid;refunds=srv.refunds;n=srv.orders;}
   const net=Math.max(0,food+tax-refunds-covered+kept);
   const counts={};list.forEach(o=>(o.items||[]).forEach(i=>counts[i.name]=(counts[i.name]||0)+i.qty));
-  const top=Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,5);
+  const top=srv&&!srv.failed?srv.top:Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,5);
   const line=(k,v,cls)=>`<div class="kv ${cls||""}"><span>${k}</span><span>${v}</span></div>`;
-  return `<div class="page-top"><h1>Money</h1><div class="tabs">${[["today","Today"],["week","7 days"],["month","30 days"]].map(([id,label])=>
-    `<button class="tab ${S.moneyRange===id?"on":""}" data-money-range="${id}" type="button" aria-pressed="${S.moneyRange===id}">${label}</button>`).join("")}</div></div>
-  <div class="money">
+  const head=`<div class="page-top"><h1>Money</h1><div class="tabs">${[["today","Today"],["week","7 days"],["month","30 days"]].map(([id,label])=>
+    `<button class="tab ${S.moneyRange===id?"on":""}" data-money-range="${id}" type="button" aria-pressed="${S.moneyRange===id}">${label}</button>`).join("")}</div></div>`;
+  if(many&&!srv)return head+`<p class="empty" role="status">Adding up your orders…</p>`;
+  if(srv&&srv.failed)return head+`<div class="note note-err" role="alert">The totals could not be loaded. ${esc(srv.failed)}</div><button class="btn btn-s" id="moneyAgain" type="button">Try again</button>`;
+  return head+`<div class="money">
   <section><p class="money-label">Comes to you, before bank fees</p><p class="money-big">${money(net)}</p>
-    <p class="money-sub">${list.length?`${list.length} finished order${list.length===1?"":"s"}, ${money(Math.round(paidTotal/list.length))} each on average`:"No finished orders in this time."}</p>
+    <p class="money-sub">${n?`${n} finished order${n===1?"":"s"}, ${money(Math.round(paidTotal/n))} each on average`:"No finished orders in this time."}</p>
     ${line("Food",money(food))}${line("Tax collected",money(tax))}${line("Sent back to customers",(refunds?"−":"")+money(refunds))}
     ${covered?line("Delivery you covered","−"+money(covered)):""}${kept?line("Delivery fees you kept",money(kept)):""}
     ${line("Comes to you",money(net),"kv-total")}
@@ -858,6 +861,12 @@ function viewMoney(){
     <button class="btn btn-s" data-set-page="payments" type="button">Payments and bank</button></section>`
   :`<section><p class="hint">Payouts and bank details are for the owner only.</p></section>`}
   </div></div>`;
+}
+let moneyBusy=false;
+function loadMoneyTotals(from){
+  if(moneyBusy)return;moneyBusy=true;const key=S.moneyRange+":"+from;
+  CD.money(new Date(from).toISOString()).then(r=>{S.srvMoney=Object.assign({key,at:Date.now()},r);},e=>{if(!(S.srvMoney&&S.srvMoney.key===key&&!S.srvMoney.failed))S.srvMoney={key,at:Date.now(),failed:plain(e)};else S.srvMoney.at=Date.now();})
+    .finally(()=>{moneyBusy=false;if(S.screen==="app"&&S.nav==="money")render();});
 }
 let coveredBusy=false;
 function loadCovered(from){
@@ -875,7 +884,8 @@ function viewHistory(){
     :f==="refunded"?!!(o.refund&&o.refund.amountCents>0)
     :f==="complaints"?!!((o.rating&&o.rating<=2)||(o.ratingComment&&o.ratingComment.trim()))
     :f==="low"?!!(o.rating&&o.rating<=3):true;
-  const list=orders().filter(o=>o.status==="delivered"||isGone(o))
+  const fresh=orders(),ids=new Set(fresh.map(o=>o.id)),past=(S.older||[]).filter(o=>!ids.has(o.id)).sort((a,b)=>String(a.placedAt).localeCompare(String(b.placedAt)));
+  const list=past.concat(fresh).filter(o=>o.status==="delivered"||isGone(o))
     .filter(inFilter)
     .filter(o=>!q||[o.id,o.customer,o.phone,o.address].join(" ").toLowerCase().includes(q))
     .slice().reverse();
@@ -884,8 +894,8 @@ function viewHistory(){
   <div class="search">${icon("search")}<input id="historySearch" type="search" placeholder="Name, order, phone or address" aria-label="Search past orders" value="${esc(S.historySearch)}"></div>
   <div class="chips">${chips.map(([id,label])=>
     `<button class="chip ${f===id?"on":""}" data-history-filter="${id}" type="button" aria-pressed="${f===id}">${label}</button>`).join("")}</div>
-  ${status().ordersCapped?`<p class="hint">Showing the newest 100 orders.</p>`:""}
-  ${list.length?`<div class="pasts">${list.map(pastRow).join("")}</div>`:`<p class="empty">No past orders match.</p>`}`;
+  ${list.length?`<div class="pasts">${list.map(pastRow).join("")}</div>`:`<p class="empty">No past orders match.</p>`}
+  ${status().ordersCapped&&S.olderEnd!==q?`<button class="btn btn-s btn-block" id="olderBtn" type="button" ${S.olderBusy?"disabled":""}>${S.olderBusy?"Looking…":q?"Search older orders":"Show older orders"}</button>`:""}`;
 }
 function soundPrefs(){
   try{return{muted:false,volume:1,net:true,...JSON.parse(localStorage.getItem("counterdoor-restaurant-v2-sound")||"{}")};}
@@ -2096,9 +2106,6 @@ async function setupNext(){
     if(name.length<2)fieldFail("rName","Type your restaurant name.");
     if(address.length<5)fieldFail("rAddress","Type your restaurant address.");
     if(phone.replace(/\D/g,"").length<10)fieldFail("rPhone","Type a valid restaurant phone number.");
-    const logo=$("rLogo").value.trim();
-    if(logo&&!/^https:\/\/[^\s]+\.[^\s]+$/.test(logo)&&!/^[\w./-]+\.(svg|png|jpe?g|webp)$/i.test(logo))
-      fieldFail("rLogo","Logo link must start with https:// — or leave it blank and upload a logo later in Your Page.");
     const gst=$("rGst").value.trim().replace(/[\s-]/g,"");
     if(gst&&!/^\d{9}(RT\d{4})?$/i.test(gst))
       fieldFail("rGst","GST/HST number looks like 123456789RT0001 — or leave it blank for now.");
@@ -2115,7 +2122,6 @@ async function setupNext(){
       fieldFail("rAddress","Add your postal code to the address, like B4C 0A9. Delivery companies need it.");
     if(!status().memberRole)await CD.createOwnRestaurant(name,phone);
     const content={name,address:addr,phone,
-      logo_url:logo||null,
       shelf:{gst_hst:gst,...(HP.site?{website:String(HP.site).slice(0,250)}:{}),
         ...(pt?{location:{lat:pt.lat,lng:pt.lng},lat:pt.lat,lon:pt.lng,...(pt.city?{city:pt.city}:{})}:{})}};
     if(pt){const z=cfg().delivery_zone||{};content.delivery_zone={...z,postal_km:postalKmFrom(pt.lat,pt.lng,z.postal_km)};}
@@ -2222,6 +2228,7 @@ function bind(){
     await CD.updatePassword(pw);S.screen="boot";S.notice="Password saved.";
     await refreshPinStatus();
   }));
+  on("typeSelf",()=>{S.typeSelf=true;render();const n=$("rName");if(n){n.value=n.value||HP.name||($("hpName")||{}).value||"";n.focus();}});
   on("inviteToggle",()=>{S.inviteMode=!S.inviteMode;render();});
   on("inviteBtn",()=>guard(async()=>{
     const code=$("inviteCode").value.trim().toUpperCase();
@@ -2326,7 +2333,7 @@ function bind(){
   on("forgotPinBtn",forgotPinSheet);
   on("lockBtn",lockApp);
   on("kitchenBtn",kitchenSheet);
-  document.querySelectorAll("[data-set-page]").forEach(b=>b.onclick=()=>{S.nav="settings";S.setPage=b.dataset.setPage;S.error="";S.notice="";S.fieldError=null;hideToast(); /* Muse: an error stayed after leaving the page */
+  document.querySelectorAll("[data-set-page]").forEach(b=>b.onclick=()=>{S.nav="settings";S.pinOpen="";S.setPage=b.dataset.setPage;S.error="";S.notice="";S.fieldError=null;hideToast(); /* Muse: an error stayed after leaving the page */
     if(S.setPage==="delivery"){S.dlv.error="";dlvLoad(true);}render();window.scrollTo(0,0);});
   bindDelivery();
   document.querySelectorAll("[data-look]").forEach(b=>b.onclick=()=>{
@@ -2351,6 +2358,15 @@ function bind(){
   document.querySelectorAll("#root [data-act]").forEach(b=>b.onclick=()=>orderAct(b.dataset.act,b.dataset.id));
   on("resumeBtn",()=>guard(async()=>{CD.setConfig({pausedUntil:0});await CD.whenSettled();}));
   const ms=$("menuSearch");if(ms)ms.oninput=()=>{S.menuSearch=ms.value;render();};
+  on("moneyAgain",()=>{S.srvMoney=null;render();});
+  on("olderBtn",async()=>{
+    const q=S.historySearch.trim().toLowerCase(),times=(S.older||[]).filter(o=>!q||[o.id,o.customer,o.phone,o.address].join(" ").toLowerCase().includes(q)).map(o=>new Date(o.placedAt).getTime());
+    S.olderBusy=true;render();
+    try{const r=await CD.olderOrders({before:Math.min(status().ordersFrom||Date.now(),...times),find:q});
+      const have=new Set((S.older||[]).map(o=>o.id));S.older=(S.older||[]).concat(r.orders.filter(o=>!have.has(o.id)));
+      if(!r.more)S.olderEnd=q;if(!r.orders.length)toast(q?"No older order matches.":"There are no older orders.");}
+    catch(e){toast(plain(e));}
+    S.olderBusy=false;render();});
   const hs=$("historySearch");if(hs)hs.oninput=()=>{S.historySearch=hs.value;render();};
   document.querySelectorAll("[data-stock]").forEach(b=>b.onclick=async()=>{
     const key=b.dataset.stock,onNow=!b.classList.contains("on");
@@ -2390,12 +2406,13 @@ function bind(){
     await DL.saveSwitches(m.restaurantId,{delivery_offers:readOffers()});await CD.syncNow();
     S.notice="Delivery offers saved.";
   }));
+  document.querySelectorAll("[data-pin-open]").forEach(b=>b.onclick=()=>{S.pinOpen=b.dataset.pinOpen;S.fieldError=null;S.error="";S.notice="";render();const i=$("set-pin-"+S.pinOpen);if(i)i.focus();});
   on("savePinsBtn",()=>{
     const roles=["staff","manager","owner"].filter(r=>$("set-pin-"+r));
     const pins={};roles.forEach(r=>pins[r]=$("set-pin-"+r).value.trim());
     guard(async()=>{
       const entered=Object.entries(pins).filter(([,v])=>v);
-      if(!entered.length)throw new Error("Type a new PIN first, or leave every box blank to keep the current PINs.");
+      if(!entered.length)throw new Error("Type the new PIN first.");
       for(const [role,pin] of entered)
         if(trivialPin(pin,pinLen(role)))fieldFail("set-pin-"+role,ROLE_LABEL[role]+" PIN must be "+pinLen(role)+" digits, not repeated or a simple sequence.");
       for(const [role,pin] of entered)
@@ -2405,7 +2422,7 @@ function bind(){
         fieldFail("set-pin-"+entered[entered.length-1][0],"Staff, Manager and Owner PINs must all be different.");
       for(const [role,pin] of entered)await CD.setPin(role,pin);
       await refreshPinStatus();
-      S.notice="PIN changes saved.";
+      S.pinOpen="";S.notice="The new PIN is saved.";
     });});
   document.querySelectorAll("[data-explain]").forEach(b=>b.onclick=()=>{
     const el=$("explain-"+b.dataset.explain);if(el)el.hidden=!el.hidden;});
