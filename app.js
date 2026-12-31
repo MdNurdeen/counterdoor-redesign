@@ -1346,6 +1346,7 @@ function setFulfilment(value) {
   });
   document.querySelectorAll('input[name="fulfilment"]').forEach((r) => { r.checked = r.value === value; });
   $("deliveryPanel").hidden = value !== "delivery";
+  if (value === "delivery") setTimeout(findTypedAddress, 0); /* an address saved earlier may have no map point yet */
   $("tipBlock").hidden = value !== "delivery";
   if (window.__refreshCheckoutLabels) window.__refreshCheckoutLabels();
   renumberSteps();
@@ -2197,6 +2198,20 @@ async function placeCheckoutOrder(useExpress) {
     orderNeedsTime();
     return;
   }
+  /* A saved or typed address with no map point: find it now, so the distance and the driver's price are right.
+     If that changes the total, say so before anything is charged. */
+  if (state.fulfilment === "delivery" && !state.deliveryPoint) {
+    const before = cartTotals().total;
+    typedLookup = "";
+    setPlaceNote("Checking your address…");
+    await Promise.race([findTypedAddress(), new Promise((r) => setTimeout(r, 4000))]);
+    if (placingOrder) return false;
+    if (cartTotals().total !== before) {
+      renderCart();
+      setPlaceNote(`We found your address on the map, so delivery is now ${money(cartTotals().deliveryFee)}. Check the total, then place the order again.`, "warning");
+      return false;
+    }
+  }
     const gone = state.cart.filter((l) => { const it = findItem(l.itemId); return !it || it.soldOut; });
   if (gone.length) {
     setPlaceNote(gone.map((l) => l.name).join(", ") + " just sold out — remove it from the cart or pick a substitute, then place the order.", "error");
@@ -2214,11 +2229,7 @@ async function placeCheckoutOrder(useExpress) {
     await ensurePaymentElement("checkout", t.total);
     await submitPaymentElement("checkout", useExpress);
     try {
-      writeStored(LS.details, {
-        name: $("nameInput").value.trim(), phone: $("phoneInput").value.trim(),
-        address: $("addressInput").value.trim(), unit: $("unitInput").value.trim(),
-        postal: $("postalInput").value.trim(),
-      });
+      writeStored(LS.details, detailsSnapshot()); /* with the map point: without it the next order had no distance (QFC303) */
       writeStored(LS.lastOrder, {
         summary: state.cart.map((l) => `${l.qty} \u00d7 ${l.name}${l.detail ? " (" + l.detail + ")" : ""}`).join(", ") +
           ` \u00b7 ${money(t.subtotal)}`,
