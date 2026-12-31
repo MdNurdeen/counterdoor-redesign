@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.5.8";
+const VERSION="v3.5.9";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -679,7 +679,7 @@ function settingsPages(){
   if(owner)return ownerGroups().flatMap(g=>g[1]).filter(([id])=>!["menu","yourpage"].includes(id)).map(([id,,t,v])=>[id,t,v]);
   return [
     ...(owner||manager?[["pins",owner?"PINs":"Staff PIN","Who can open what"]]:[]),
-    ["device","This device","Sound, light or dark, printer"],
+    ["device","This device","Sound, light or dark"],
     ["account","Account",owner?"Signed-in email, sign out":"Who is signed in"]];
 }
 function settingsBody(page){
@@ -720,7 +720,6 @@ function settingsBody(page){
     <button class="btn btn-s btn-block" id="soundTestBtn" type="button">Play a test sound</button>
     <div class="field"><span class="label">Screen</span><div class="tabs">${[["auto","Auto"],["light","Light"],["dark","Dark"]].map(([v,l])=>
       `<button class="tab ${look===v?"on":""}" data-look="${v}" type="button" aria-pressed="${look===v}">${l}</button>`).join("")}</div></div>
-    <div class="kv"><span>Kitchen printer</span><span class="badge amber">Not connected</span></div>
     <p>You can print a receipt from any order with this device’s own printer.</p>`;
 }
 function onColour(hex){
@@ -784,6 +783,8 @@ function viewMenu(){
   return `<button class="quiet set-back" id="menuBack" type="button">${icon("left")}More</button>
   <div class="page-top"><div><h1>Menu</h1><p class="sub">${off?off+" sold out right now. ":""}Switch a dish off when it runs out.</p></div>
     ${S.role==="owner"?`<button class="btn btn-p" id="addItemDailyBtn" type="button">${icon("plus")}Add a dish</button>`:""}</div>
+  ${S.role==="owner"?(S.menuScan||HP.busy||HP.rows||HP.sources.length?`${helperMenuCard()}<button class="quiet" id="menuScanClose" type="button" ${HP.busy?"disabled":""}>Close</button>`
+    :`<button class="btn btn-s" id="menuScanBtn" type="button">Scan a menu or website</button>`):""}
   <div class="search">${icon("search")}<input id="menuSearch" type="search" placeholder="Find a dish" aria-label="Find a dish" value="${esc(S.menuSearch)}"></div>
   ${groups.map(g=>section(g.name,items.filter(i=>i.group_id===g.id&&match(i)))).join("")}
   ${section("Menu",items.filter(i=>!gname[i.group_id]&&match(i)))}
@@ -954,6 +955,17 @@ function soundGate(){const b=document.getElementById("soundGate");if(b)b.remove(
 /* Try sound at once (installed app, or a browser that knows this site); otherwise the first tap anywhere turns it on and the bar waits a few seconds. */
 var gateReady=false;try{armAudio();}catch(e){}setTimeout(()=>{gateReady=true;soundGate();},6000);
 setInterval(soundGate,2000);
+/* Keep the screen on while the orders screen is open: a sleeping tablet cannot ring (Dec 31). The phone drops
+   this whenever the app is hidden, so it is asked for again. Other screens, and a locked app, may sleep. */
+let awake=null,awakeAsking=false;
+async function keepAwake(){
+  const want=!!S.role&&S.screen==="app"&&S.nav==="orders"&&!document.hidden;
+  if(!want){if(awake){const w=awake;awake=null;try{await w.release();}catch(e){}}return;}
+  if(awake||awakeAsking||!navigator.wakeLock)return;
+  awakeAsking=true;try{const w=await navigator.wakeLock.request("screen");awake=w;w.addEventListener("release",()=>{if(awake===w)awake=null;});}catch(e){}
+  awakeAsking=false;}
+setInterval(keepAwake,3000);
+document.addEventListener("visibilitychange",keepAwake);document.addEventListener("pointerup",keepAwake,{passive:true});
 document.addEventListener("visibilitychange",()=>setTimeout(soundGate,300));
 function beep(force){const sp=soundPrefs();if(sp.muted&&!force)return;
   if(!audioCtx||audioCtx.state!=="running")return;try{const t=audioCtx.currentTime;
@@ -2184,6 +2196,10 @@ function bind(){
   document.querySelectorAll("[data-edit-item]").forEach(b=>b.onclick=()=>{
     const item=menuItems().find(i=>i.id===b.dataset.editItem);if(item)itemSheet(item);});
   on("addItemDailyBtn",()=>itemSheet(null));
+  /* The scan was only in sign-up, so a menu that stopped half way could never be finished (Noor, Dec 31). */
+  if(S.nav==="menu"&&S.role==="owner"){bindHelper();
+    on("menuScanBtn",()=>{S.menuScan=true;HP.error="";S.notice="";render();});
+    on("menuScanClose",()=>{S.menuScan=false;HP.rows=null;HP.sources=[];HP.error="";render();});}
   on("saveTodayBtn",()=>{
     const pause=$("setPause").classList.contains("on");
     const prepRaw=$("setPrep").value.trim(),mins=S.pauseMins||30;
