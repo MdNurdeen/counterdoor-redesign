@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.17.2";
+const VERSION="v3.17.3";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -720,6 +720,7 @@ function settingsBody(page){
         <option value="1" ${sp.volume===1?"selected":""}>Normal</option>
         <option value="1.8" ${sp.volume===1.8?"selected":""}>Loud</option></select></div>
     <button class="btn btn-s btn-block" id="soundTestBtn" type="button">Play a test sound</button>
+    ${switchRow("soundNet","Sound when the internet drops","Plays once. It does not keep ringing.",sp.net)}
     <div class="field"><span class="label">Screen</span><div class="tabs">${[["auto","Auto"],["light","Light"],["dark","Dark"]].map(([v,l])=>
       `<button class="tab ${look===v?"on":""}" data-look="${v}" type="button" aria-pressed="${look===v}">${l}</button>`).join("")}</div></div>
     <p>You can print a receipt from any order with this device’s own printer.</p>`;
@@ -887,8 +888,8 @@ function viewHistory(){
   ${list.length?`<div class="pasts">${list.map(pastRow).join("")}</div>`:`<p class="empty">No past orders match.</p>`}`;
 }
 function soundPrefs(){
-  try{return{muted:false,volume:1,...JSON.parse(localStorage.getItem("counterdoor-restaurant-v2-sound")||"{}")};}
-  catch(e){return{muted:false,volume:1};}
+  try{return{muted:false,volume:1,net:true,...JSON.parse(localStorage.getItem("counterdoor-restaurant-v2-sound")||"{}")};}
+  catch(e){return{muted:false,volume:1,net:true};}
 }
 function saveSoundPrefs(patch){
   try{localStorage.setItem("counterdoor-restaurant-v2-sound",
@@ -976,6 +977,20 @@ function beep(force){const sp=soundPrefs();if(sp.muted&&!force)return;
     o.frequency.value=f;g.gain.setValueAtTime(Math.min(.5,.14*(sp.volume||1)),t+i*.22);
     g.gain.exponentialRampToValueAtTime(.001,t+i*.22+.2);
     o.connect(g);g.connect(audioCtx.destination);o.start(t+i*.22);o.stop(t+i*.22+.22);});}catch(e){}}
+/* Internet lost (Noor, Dec 31): a falling sound, played once and never repeated, that can be turned off on this device. It waits 10 seconds,
+   so a short blip stays quiet, and is ready again only after a minute with internet, so weak Wi-Fi does not nag. */
+let netLost=0,netBack=Date.now(),netTold=false;
+function netSound(force){const sp=soundPrefs();if(!force&&(sp.muted||!sp.net))return;
+  try{if(navigator.vibrate)navigator.vibrate([300,150,300]);}catch(e){}
+  if(!audioCtx||audioCtx.state!=="running")return;
+  try{const t=audioCtx.currentTime+.02;[660,494,330].forEach((f,i)=>{const o=audioCtx.createOscillator(),g=audioCtx.createGain(),at=t+i*.3;o.type="triangle";o.frequency.value=f;
+    g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(Math.min(.9,.5*(sp.volume||1)),at+.02);g.gain.exponentialRampToValueAtTime(.001,at+.28);
+    o.connect(g);g.connect(audioCtx.destination);o.start(at);o.stop(at+.3);});}catch(e){}}
+function netWatch(){const now=Date.now();
+  if(!status().signedIn||!membership()){netLost=0;return;}
+  if(noNet()){netBack=0;netLost=netLost||now;if(!netTold&&now-netLost>=10000){netTold=true;netSound();}}
+  else{netLost=0;netBack=netBack||now;if(now-netBack>=60000)netTold=false;}}
+setInterval(netWatch,2000);
 /* New-order alert: three quick rising chimes, twice, then again until somebody
    deals with the order. Messages keep the short soft beep above. */
 const RING_EVERY=2600;
@@ -2237,6 +2252,8 @@ function bind(){
   on("soundMute",()=>{const el=$("soundMute");el.classList.toggle("on");
     el.setAttribute("aria-checked",el.classList.contains("on"));
     saveSoundPrefs({muted:el.classList.contains("on")});});
+  on("soundNet",()=>{const el=$("soundNet"),yes=!el.classList.contains("on");el.classList.toggle("on",yes);el.setAttribute("aria-checked",yes);
+    saveSoundPrefs({net:yes});if(yes){armAudio();netSound(true);}});
   const sv=$("soundVolume");if(sv)sv.onchange=()=>saveSoundPrefs({volume:parseFloat(sv.value)||1});
   on("soundTestBtn",()=>{armAudio();ring(true);toast(soundPrefs().muted?"Sound is muted — this was only a test.":"Test sound played.");});
   on("addItemBtn",()=>{
