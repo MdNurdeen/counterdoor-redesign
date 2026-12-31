@@ -125,7 +125,7 @@ mark { background: var(--wait-wash); color: inherit; }
 .category-nav.is-stuck { box-shadow: 0 1px 0 var(--line); }
 .category-nav::-webkit-scrollbar { display: none; }
 .category-link { flex: none; width: 82px; display: grid; justify-items: center; align-content: start; color: var(--ink); text-align: center; text-decoration: none; }
-.category-pic { display: grid; place-items: center; width: 60px; height: 60px; overflow: hidden; border-radius: 50%; background: var(--tint); } .category-pic > img { width: 100%; height: 100%; object-fit: cover; } .category-pic > .food-art { width: 42px; height: 42px; }
+.category-pic { display: grid; grid-template: 100% / 100%; place-items: center; width: 60px; height: 60px; overflow: hidden; border-radius: 50%; background: var(--tint); } .category-pic > img { width: 100%; height: 100%; object-fit: cover; } .category-pic > .food-art { width: 42px; height: 42px; }
 .category-link.is-active > .category-pic { box-shadow: 0 0 0 2px var(--ground), 0 0 0 4px var(--brand); }
 .category-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: 6px 0 4px; height: 34px; font-size: .78rem; line-height: 17px; font-weight: 500; } .category-link.is-active > .category-name { font-weight: 700; }
 
@@ -134,7 +134,7 @@ mark { background: var(--wait-wash); color: inherit; }
 .menu-section > h2 { margin-bottom: 4px; }
 .menu-item { position: relative; cursor: pointer; }
 .menu-item:focus-visible { border-radius: var(--round); }
-.item-photo { display: grid; place-items: center; overflow: hidden; border-radius: var(--round-photo); background: var(--tint); }
+.item-photo { display: grid; grid-template: 100% / 100%; place-items: center; overflow: hidden; border-radius: var(--round-photo); background: var(--tint); }
 .item-photo > img { width: 100%; height: 100%; object-fit: cover; }
 .item-body { min-width: 0; }
 .item-name { font-size: 1.0625rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
@@ -231,8 +231,11 @@ mark { background: var(--wait-wash); color: inherit; }
 @keyframes rise { from { transform: translateY(36px); opacity: 0; } }
 .modal-close { position: absolute; z-index: 2; top: 8px; right: 8px; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--ground); color: var(--ink); }
 .modal-scroll { overflow-y: auto; overscroll-behavior: contain; }
-.modal-media { display: grid; place-items: center; height: 25dvh; max-height: 212px; background: var(--tint); } .modal-media > .food-art { height: 84%; width: auto; aspect-ratio: 1; }
-.modal-media > img { width: 100%; height: 100%; object-fit: cover; }
+/* One frame for every dish, photo or drawing. Safari ignores a percentage height in a grid row that has no height of its own, so
+   photos grew over the words (Noor, Dec 31). The row has a height, and the photo is pinned to the frame. */
+.modal-media { position: relative; display: grid; grid-template: 100% / 100%; place-items: center; height: 220px; overflow: hidden; background: var(--tint); } .modal-media > .food-art { height: 84%; width: auto; aspect-ratio: 1; }
+.modal-media > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+@media (max-height: 600px) { .modal-media { height: 150px; } }
 .modal-text { padding: 18px var(--gutter) 12px; }
 .modal-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
 .modal-head > h2 { font-size: 1.625rem; letter-spacing: -.02em; }
@@ -446,7 +449,7 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, te
 
 /* ---------- choosing a dish (Dec 31): what is needed is said first, long lists stay folded ---------- */
 .option-group > legend { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }
-.option-rule, .option-each { font-size: .9375rem; font-weight: 500; color: var(--ink-2); font-variant-numeric: tabular-nums; } .option-each { margin-right: auto; } .one-price .option-price { display: none; }
+.option-rule, .option-each { font-size: .9375rem; font-weight: 500; color: var(--ink-2); font-variant-numeric: tabular-nums; } .option-each { margin-right: auto; } .one-price .option-price, .option-price:empty { display: none; }
 .option-list { display: flex; flex-wrap: wrap; gap: 8px; }
 .option-row { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 16px; border-radius: 99px; background: var(--wash); font-weight: 500; line-height: 1.25; cursor: pointer; overflow-wrap: anywhere; }
 .option-row input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; } .option-price { flex: none; color: var(--ink-2); font-weight: 400; font-variant-numeric: tabular-nums; }
