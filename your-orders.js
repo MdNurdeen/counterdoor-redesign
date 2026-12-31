@@ -109,6 +109,7 @@ function drawReceipt() {
   $("receiptDay").textContent = restaurantNow(new Date(o.placedAt)).toLocaleDateString("en-CA", { month: "long", day: "numeric", year: "numeric" });
   $("receiptMeta").textContent = `Order ${o.id}, ${o.fulfilment === "delivery" ? "delivery" : "pickup"}. ${orderEnd(o)}${isNaN(end) ? "" : " at " + timeLabel(restaurantNow(end))}`;
   $("receiptBody").innerHTML = `<p class="print-only"><b>${esc(RESTAURANT.name)}</b><br>${esc(RESTAURANT.address)}</p>
+    ${RESTAURANT.taxNumber ? `<p class="field-note">GST/HST number ${esc(RESTAURANT.taxNumber)}</p>` : ""}
     <ul class="receipt-food">${o.items.map((i) => `<li><b>${i.qty}</b><span>${esc(i.name)}${i.opt ? `<small>${esc(i.opt)}</small>` : ""}</span><span>${money(i.priceCents * i.qty)}</span></li>`).join("")}</ul>
     ${o.discountCents ? row("Discount", "−" + money(o.discountCents)) : ""}${o.feeCents ? row("Delivery fee", money(o.feeCents)) : ""}
     ${row("Tax", money(n ? n.tax : o.taxCents))}${o.tipCents ? row("Tip", money(o.tipCents)) : ""}

@@ -102,7 +102,7 @@ function applyShelf(shelf) {
     pickupEnabled: c.pickup_enabled !== false,
     story: sh.story || null, toggles: sh.toggles || {}, page: sh.page || {},
     searchChips: Array.isArray(sh.search_chips) ? sh.search_chips : [],
-    groupNotes: sh.group_notes || {},
+    groupNotes: sh.group_notes || {}, taxNumber: typeof sh.gst_hst === "string" ? sh.gst_hst.slice(0, 40) : "",
   };
   if (RESTAURANT.lunch.until_hour != null && RESTAURANT.lunch.untilHour == null)
     RESTAURANT.lunch.untilHour = RESTAURANT.lunch.until_hour;

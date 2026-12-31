@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.6.1";
+const VERSION="v3.6.2";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -1650,7 +1650,9 @@ function itemSheet(item,keepDraft){
 }
 function printReceipt(o){
   const r=rest()||{};
+  const tax=(cfg().shelf||{}).gst_hst||"";
   $("printRoot").innerHTML=`<h1>${esc(r.name||"Restaurant")}</h1>
+  ${tax?`<p>GST/HST ${esc(tax)}</p>`:""}
   <p><b>${esc(o.id)}</b> · ${o.fulfilment==="delivery"?"Delivery":"Pickup"} · ${STATUS_LABEL[o.status]||esc(o.status)}</p>
   ${notYet(o)?`<p><b>Scheduled for ${esc(fmtTime(new Date(o.scheduledFor).getTime()))}. Do not prepare before ${esc(fmtTime(startCookAt(o)))}.</b></p>`:""}
   <p>${esc(o.customer||"Customer")}${o.phone?" · "+esc(o.phone):""}</p>
@@ -2012,7 +2014,7 @@ async function setupNext(){
     if(!status().memberRole)await CD.createOwnRestaurant(name,phone);
     const content={name,address:addr,phone,
       logo_url:logo||null,
-      shelf:{gst_hst:gst,
+      shelf:{gst_hst:gst,...(HP.site?{website:String(HP.site).slice(0,250)}:{}),
         ...(pt?{location:{lat:pt.lat,lng:pt.lng},lat:pt.lat,lon:pt.lng,...(pt.city?{city:pt.city}:{})}:{})}};
     if(pt){const z=cfg().delivery_zone||{};content.delivery_zone={...z,postal_km:postalKmFrom(pt.lat,pt.lng,z.postal_km)};}
     await CD.updateRestaurantContent(content);

@@ -88,7 +88,7 @@ function helperHoursNote(){
   return `<div class="note note-info">We filled in the hours we found. Websites can be out of date, so check every day.${none?` We could not find ${esc(none)}.`:""}${split?` ${esc(split)}: it closes in the afternoon and opens again. Only one opening and closing time fits here, so set it yourself.`:""}</div>`;
 }
 function helperMenuCard(){
-  const f=hpFound(),site=HP.site||(f&&f.website)||"";
+  const site=knownSite();
   if(HP.rows)return helperReview();
   return `<div class="card hp"><h2>Fill my menu for me</h2>
     <p class="hint">Add photos of your paper menu, a PDF, or your website. Add more than one and we compare the prices.</p>
@@ -140,6 +140,9 @@ async function hpFile(file,most=2200){
     return{type:"image/jpeg",data:await b64(await new Promise(ok=>cv.toBlob(ok,"image/jpeg",.85)))};}finally{URL.revokeObjectURL(url);}
 }
 function hpSite(d){if(!d.readable)throw new Error((d.problem||"No menu found there.")+" Photos of your menu work best.");HP.sources=HP.sources.filter(s=>s.label!=="Website");hpAddSource("Website",d.items);}
+/* The restaurant's website is kept with its details, so it is typed once and filled in everywhere after (Noor, Dec 31). */
+function knownSite(){const f=hpFound();return HP.site||(cfg().shelf||{}).website||(f&&f.website)||"";}
+async function keepSite(url){url=String(url||"").trim();if(!url||!rest()||(cfg().shelf||{}).website===url)return;try{await CD.updateRestaurantContent({shelf:{website:url.slice(0,250)}});}catch(e){/* it can be typed again */}}
 function hpAddSource(label,items){const s=HP.sources.find(x=>x.label===label);if(s)s.items=s.items.concat(items);else HP.sources.push({label,items});}
 function bindHelper(){
   const on=(id,fn)=>{const b=$(id);if(b)b.onclick=fn;},each=(k,fn)=>document.querySelectorAll(`[data-hp-${k}]`).forEach(b=>b.onclick=()=>fn(b.getAttribute("data-hp-"+k)));
@@ -157,11 +160,11 @@ function bindHelper(){
         catch(x){bad.push(`Page ${i+1}: ${x.message}`);if(/limit|resting|not switched|not available/i.test(x.message))break;}}
       if(bad.length)throw new Error(bad.join(" "));});};
   on("hpSiteBtn",()=>{const url=$("hpSite").value.trim();if(!url){HP.error="Type your website first.";return render();}HP.site=url;
-    hpRun("Reading your website. This can take a minute or two. You can leave the app and come back.",async()=>{hpSite(await CD.setupHelper({kind:"site",url,place:(rest()||{}).address||""}));});});
+    hpRun("Reading your website. This can take a minute or two. You can leave the app and come back.",async()=>{hpSite(await CD.setupHelper({kind:"site",url,place:(rest()||{}).address||""}));await keepSite(url);});});
   /* A scan that was still running when the app was closed. */
   if(!HP.busy&&!HP.rows&&!HP.sources.length)try{const s=JSON.parse(localStorage.getItem("counterdoor-scan")||"null");
     if(s&&(Date.now()-s.at>3600000||s.who!==status().email))localStorage.removeItem("counterdoor-scan");
-    else if(s){HP.site=s.url;hpRun("Picking up your website scan.",async()=>{hpSite(await CD.helperJob(s.id));});}}catch(e){}
+    else if(s){HP.site=s.url;hpRun("Picking up your website scan.",async()=>{hpSite(await CD.helperJob(s.id));await keepSite(s.url);});}}catch(e){}
   each("drop",i=>{HP.sources.splice(+i,1);render();});
   on("hpReviewBtn",()=>{const have=new Set(menuItems().map(i=>HelperCore.keyOf(i.name)));const names=new Set(menuItems().map(i=>i.name.toLowerCase()));HP.rows=HelperCore.merge(HP.sources).filter(r=>r.twice?!names.has(r.name.toLowerCase()):!have.has(r.key));HP.error=HP.rows.length?"":"Every dish we read is already on your menu.";if(!HP.rows.length)HP.rows=null;render();});
   on("hpBack",()=>{HP.rows=null;HP.error="";render();});
@@ -201,7 +204,7 @@ function photoMatchSheet(){
     ${PM.error?`<div class="note note-err" role="alert">${esc(PM.error)}</div>`:""}${PM.busy?`<p class="hp-busy" role="status"><i></i>${esc(PM.busy)}</p>`:""}
     ${PM.rows?PM.rows.map(row).join(""):""}
     ${PM.rows&&PM.rows.length?`<button class="btn btn-p btn-block" id="pmSave" type="button" ${PM.busy||!n?"disabled":""}>Add ${n} photo${n===1?"":"s"}</button>`:`<label class="btn btn-p btn-block ${PM.busy?"is-off":""}" for="pmFiles">${icon("plus")}Pick photos</label><input id="pmFiles" type="file" accept="image/*" multiple hidden ${PM.busy?"disabled":""}>
-      <div class="field"><label for="pmSite">Or look on your website</label><input id="pmSite" type="url" inputmode="url" value="${esc(PM.site||HP.site||"")}" placeholder="yourrestaurant.ca"></div>
+      <div class="field"><label for="pmSite">Or look on your website</label><input id="pmSite" type="url" inputmode="url" value="${esc(PM.site||knownSite())}" placeholder="yourrestaurant.ca"></div>
       <button class="btn btn-s btn-block" id="pmSiteBtn" type="button" ${PM.busy?"disabled":""}>Look for photos there</button>`}
     <button class="quiet btn-block" id="pmClose" type="button" ${PM.busy?"disabled":""}>Close</button>`,"side");
   const again=()=>{if(document.querySelector("#pmClose"))photoMatchSheet();};
@@ -211,6 +214,7 @@ function photoMatchSheet(){
   if($("pmSiteBtn"))$("pmSiteBtn").onclick=async()=>{const url=PM.site=$("pmSite").value.trim();PM.error="";if(!url){PM.error="Type your website first.";return again();}
     PM.busy="Looking at the photos on your website. This can take a minute.";again();const used=new Set();
     try{const d=await CD.setupHelper({kind:"webmatch",url,dishes:items.map(i=>i.name+(i.description?": "+i.description:""))});
+      keepSite(url);
       if(!d.photos.length)PM.error="We could not find food photos on that website. Pick photos from your phone instead.";
       else PM.rows=d.photos.map(m=>{const it=m.dish>=0?items[m.dish]:null,ok=it&&!it.photo_url&&!used.has(it.id);if(ok)used.add(it.id);return{url:m.url,src:m.url,item:ok?it.id:"",sure:!!(ok&&m.sure),skip:false};});}
     catch(x){PM.error=String(x&&x.message||x);}
