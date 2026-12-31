@@ -18,6 +18,7 @@ const HelperCore=(()=>{
       if(!same)l.push(Object.assign({},i));else{if(same.cents==null&&i.cents!=null)Object.assign(same,i,{description:same.description||i.description});else if(sig(same)===sig(i))same.sure=same.sure||i.sure;if(!same.description)same.description=i.description;}}));
     const put=(r,label,i)=>{const same=r.seen.find(x=>sig(x.item)===sig(i));
       if(same){if(!same.from.includes(label))same.from.push(label);same.item.sure=same.item.sure||i.sure;}else r.seen.push({from:[label],item:Object.assign({},i)});
+      if(!r.item.photo&&i.photo)r.item=Object.assign({},r.item,{photo:i.photo});
       if(!r.item.description&&i.description)r.item=Object.assign({},r.item,{description:i.description});};
     groups.forEach((g,k)=>{
       const lists=[...g].sort((a,b)=>b[1].length-a[1].length),[label,first]=lists[0],twice=first.length>1;
@@ -33,7 +34,7 @@ const HelperCore=(()=>{
       const priced=r.seen.filter(x=>x.item.cents!=null).sort((a,b)=>a.item.cents-b.item.cents);
       const asks=priced.length>1,pick=asks?null:priced[0]||null,use=pick?pick.item:r.item;
       const odd=["half_and_half","other"].includes(r.item.layout);
-      return{key:r.key,name:r.item.name,description:r.item.description||"",section:r.item.section,kind:r.item.kind,layout:r.item.layout,note:r.item.note||"",
+      return{key:r.key,name:r.item.name,description:r.item.description||"",section:r.item.section,kind:r.item.kind,layout:r.item.layout,note:r.item.note||"",photo:r.item.photo||"",
         choices:priced,asks,odd,cents:pick?pick.item.cents:null,sizes:use.sizes||[],options:r.item.options||[],
         ok:!!pick&&!!pick.item.sure&&!odd&&!r.check,keep:!odd,twice:r.twice};});
   }
@@ -45,7 +46,9 @@ const HelperCore=(()=>{
       cents=Math.min(...row.sizes.map(z=>z.cents));
       groups.push({name:"Size",required:true,min_picks:1,max_picks:1,sort_order:0,choices:row.sizes.map(z=>({name:z.name,price_cents:z.cents-cents,in_stock:true}))});}
     row.options.forEach(o=>groups.push({name:o.name,required:!!o.required,min_picks:o.required?1:0,max_picks:Math.max(1,Math.min(o.max||1,o.choices.length)),sort_order:groups.length,
-      choices:o.choices.map(c=>({name:c.name,price_cents:c.cents||0,in_stock:true}))}));
+      choices:o.choices.map(c=>({name:c.name,price_cents:c.cents||0,in_stock:true,...(c.bySize&&groups[0]&&groups[0].name==="Size"?{by_size:c.bySize}:{})}))}));
+    /* The order lists choices by name: no commas inside one, and no name twice on a dish. */
+    const used=new Set();groups.forEach(g=>g.choices.forEach(c=>{c.name=c.name.trim().replace(/\s*,\s*/g," / ").slice(0,80);if(used.has(c.name.toLowerCase()))c.name=(g.name.replace(/,/g,"")+": "+c.name).slice(0,80);used.add(c.name.toLowerCase());}));
     return{name:row.name,description:row.description,cents,options:groups};
   }
   const waiting=rows=>rows.filter(r=>r.keep&&(!r.ok||!(r.cents>0)));
@@ -101,14 +104,15 @@ function helperReview(){
   const rows=HP.rows,wait=HelperCore.waiting(rows),kept=rows.filter(r=>r.keep),asks=rows.filter(r=>r.asks&&r.keep&&r.picked==null);
   const price=r=>r.sizes.length>1?r.sizes.map(z=>esc(z.name)+" "+(z.cents==null?"?":money(z.cents))).join(" · "):"";
   const row=(r,i)=>{const n=rows.indexOf(r);return `<div class="hp-dish ${!r.keep?"is-out":HelperCore.waiting([r]).length?"is-ask":""}">
-      <div class="row"><span class="grow"><b>${esc(r.name)}</b>${r.description?`<br><span class="hint">${esc(r.description)}</span>`:""}</span>
+      <div class="row">${r.photo?`<img class="thumb" src="${esc(r.photo)}" alt="Photo for ${esc(r.name)}" referrerpolicy="no-referrer">`:""}<span class="grow"><b>${esc(r.name)}</b>${r.description?`<br><span class="hint">${esc(r.description)}</span>`:""}</span>
         <button class="quiet" data-hp-keep="${n}" type="button">${r.keep?"Leave out":"Add it"}</button></div>
       ${r.keep&&r.asks?`<p class="hint">The prices differ. Which one here?</p><div class="hp-picks">${r.choices.map((c,k)=>`<button class="btn btn-s ${r.picked===k?"on":""}" data-hp-pick="${n}:${k}" type="button" aria-pressed="${r.picked===k}"><b>${c.item.sizes&&c.item.sizes.length>1?"from ":""}${money(c.item.cents)}</b><span>${esc(c.from.join(", "))}</span></button>`).join("")}</div>`:""}
       ${r.keep&&!r.asks?r.sizes.length>1?`<p>${price(r)}</p>${r.ok?"":r.sizes.every(z=>z.cents>0)?`<button class="btn btn-s" data-hp-ok="${n}" type="button">These prices are right</button>`:`<p class="err">A size price could not be read. Leave this one out and add it yourself.</p>`}`
         :`<div class="row"><label class="hp-price">$ <input data-hp-price="${n}" type="text" inputmode="decimal" value="${r.cents?(r.cents/100).toFixed(2):""}" aria-label="Price of ${esc(r.name)}"></label>${r.ok?"":r.cents?`<button class="btn btn-s" data-hp-ok="${n}" type="button">Price is right</button>`:`<span class="err">Type the price</span>`}</div>`:""}
+      ${r.photo&&r.keep?`<p class="hint">Photo from your website. <button class="quiet" data-hp-nophoto="${n}" type="button">Wrong photo, leave it out</button></p>`:""}
       ${r.twice?`<p class="hint">${esc(r.twice)} lists this name more than once at different prices, so we kept each one. Leave one out if it is a mistake.</p>`:""}
-      ${r.odd?`<p class="hint">${r.layout==="half_and_half"?"Half-and-half cannot be ordered online yet.":"This one does not fit a normal dish."} ${r.keep?"It will be added as a simple dish.":"It is left out for now."}</p>`:r.note?`<p class="hint">${esc(r.note)}</p>`:""}
-      ${r.options.length?`<p class="hint">${r.options.map(o=>esc(o.name)+": "+o.choices.map(c=>esc(c.name)+(c.cents?" +"+money(c.cents):"")).join(", ")).join("<br>")}</p>`:""}</div>`;};
+      ${r.odd?`<p class="hint">${r.layout==="half_and_half"?"Leave this out. After your pizzas are added, tap Half-and-half pizza on the Menu page.":"This one does not fit a normal dish."} ${r.keep?"It will be added as a simple dish.":"It is left out for now."}</p>`:r.note?`<p class="hint">${esc(r.note)}</p>`:""}
+      ${r.options.length?`<p class="hint">${r.options.map(o=>esc(o.name)+": "+o.choices.map(c=>esc(c.name)+(c.bySize?" +"+Object.values(c.bySize).map(money).join(" / "):c.cents?" +"+money(c.cents):"")).join(", ")).join("<br>")}</p>`:""}</div>`;};
   const need=rows.filter(r=>r.keep&&(HelperCore.waiting([r]).length||r.picked!=null)),rest_=rows.filter(r=>!need.includes(r)),secs=[...new Set(rest_.map(r=>r.section))];
   return `<div class="card hp"><h2>Check your menu</h2>
     <p>${kept.length} dishes. ${wait.length?`<b>${wait.length} need you.</b>`:"All prices are set."}</p>${hpErr()}${hpBusy()}
@@ -126,15 +130,16 @@ async function hpRun(label,fn){
   try{await fn();}catch(e){HP.error=String(e&&e.message||e);}finally{HP.busy="";draw();}
 }
 /* Large phone photos are made smaller first: still readable, much faster to send. */
-async function hpFile(file){
+async function hpFile(file,most=2200){
   const b64=blob=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(",")[1]);r.onerror=()=>no(new Error("That file could not be read."));r.readAsDataURL(blob);});
   if(file.type==="application/pdf"){if(file.size>6e6)throw new Error("That PDF is too large. Take photos of the pages instead.");return{type:file.type,data:await b64(file)};}
   const url=URL.createObjectURL(file);
   try{const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error("That photo could not be read."));i.src=url;});
-    const k=Math.min(1,2200/Math.max(img.naturalWidth,img.naturalHeight)),cv=document.createElement("canvas");cv.width=Math.round(img.naturalWidth*k);cv.height=Math.round(img.naturalHeight*k);
+    const k=Math.min(1,most/Math.max(img.naturalWidth,img.naturalHeight)),cv=document.createElement("canvas");cv.width=Math.round(img.naturalWidth*k);cv.height=Math.round(img.naturalHeight*k);
     cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height);
     return{type:"image/jpeg",data:await b64(await new Promise(ok=>cv.toBlob(ok,"image/jpeg",.85)))};}finally{URL.revokeObjectURL(url);}
 }
+function hpSite(d){if(!d.readable)throw new Error((d.problem||"No menu found there.")+" Photos of your menu work best.");HP.sources=HP.sources.filter(s=>s.label!=="Website");hpAddSource("Website",d.items);}
 function hpAddSource(label,items){const s=HP.sources.find(x=>x.label===label);if(s)s.items=s.items.concat(items);else HP.sources.push({label,items});}
 function bindHelper(){
   const on=(id,fn)=>{const b=$(id);if(b)b.onclick=fn;},each=(k,fn)=>document.querySelectorAll(`[data-hp-${k}]`).forEach(b=>b.onclick=()=>fn(b.getAttribute("data-hp-"+k)));
@@ -152,28 +157,73 @@ function bindHelper(){
         catch(x){bad.push(`Page ${i+1}: ${x.message}`);if(/limit|resting|not switched|not available/i.test(x.message))break;}}
       if(bad.length)throw new Error(bad.join(" "));});};
   on("hpSiteBtn",()=>{const url=$("hpSite").value.trim();if(!url){HP.error="Type your website first.";return render();}HP.site=url;
-    hpRun("Reading your website. This can take a minute or two.",async()=>{const d=await CD.setupHelper({kind:"site",url,place:(rest()||{}).address||""});
-      if(!d.readable)throw new Error((d.problem||"No menu found there.")+" Photos of your menu work best.");HP.sources=HP.sources.filter(s=>s.label!=="Website");hpAddSource("Website",d.items);});});
+    hpRun("Reading your website. This can take a minute or two. You can leave the app and come back.",async()=>{hpSite(await CD.setupHelper({kind:"site",url,place:(rest()||{}).address||""}));});});
+  /* A scan that was still running when the app was closed. */
+  if(!HP.busy&&!HP.rows&&!HP.sources.length)try{const s=JSON.parse(localStorage.getItem("counterdoor-scan")||"null");
+    if(s&&(Date.now()-s.at>3600000||s.who!==status().email))localStorage.removeItem("counterdoor-scan");
+    else if(s){HP.site=s.url;hpRun("Picking up your website scan.",async()=>{hpSite(await CD.helperJob(s.id));});}}catch(e){}
   each("drop",i=>{HP.sources.splice(+i,1);render();});
   on("hpReviewBtn",()=>{const have=new Set(menuItems().map(i=>HelperCore.keyOf(i.name)));const names=new Set(menuItems().map(i=>i.name.toLowerCase()));HP.rows=HelperCore.merge(HP.sources).filter(r=>r.twice?!names.has(r.name.toLowerCase()):!have.has(r.key));HP.error=HP.rows.length?"":"Every dish we read is already on your menu.";if(!HP.rows.length)HP.rows=null;render();});
   on("hpBack",()=>{HP.rows=null;HP.error="";render();});
   each("keep",i=>{const r=HP.rows[+i];r.keep=!r.keep;render();});
+  each("nophoto",i=>{HP.rows[+i].photo="";render();});
   each("ok",i=>{HP.rows[+i].ok=true;render();});
   each("pick",v=>{const[i,k]=v.split(":").map(Number);HelperCore.pick(HP.rows[i],k);render();});
   on("hpLowest",()=>{HP.rows.forEach(r=>{if(r.keep&&r.asks&&r.picked==null)HelperCore.pick(r,0);});render();});
   document.querySelectorAll("[data-hp-price]").forEach(b=>b.onchange=()=>{const r=HP.rows[+b.dataset.hpPrice],c=strictMoneyCents(b.value);r.cents=c>0?c:null;r.ok=c>0;render();});
   on("hpAddAll",()=>hpRun("Adding your dishes",async()=>{
-    const todo=HP.rows.filter(r=>r.keep),groups=new Map(menuGroups().map(g=>[g.name.toLowerCase(),g.id]));let n=0,order=menuItems().length;const total=todo.length,bad=[];
+    const todo=HP.rows.filter(r=>r.keep),groups=new Map(menuGroups().map(g=>[g.name.toLowerCase(),g.id]));let n=0,order=menuItems().length;const total=todo.length,bad=[];let noPhoto=0;
     try{for(const r of todo){
       HP.busy=`Adding ${n+1} of ${total}`;const el=document.querySelector(".hp-busy");if(el)el.lastChild.textContent=HP.busy;
       try{const g=r.section.toLowerCase();
       if(!groups.has(g)){const out=await CD.upsertMenuGroup({name:r.section,sort_order:groups.size,layout:r.kind==="drinks"?"compact":"no_photo"},true);groups.set(g,out.id);}
       const d=HelperCore.toDish(r);
-      await CD.upsertMenuItem({client_key:menuCode(d.name),group_id:groups.get(g),name:d.name,description:d.description,price_cents:d.cents,photo_url:"",is_offer:false,options:d.options,offer:{},tags:[],allergen_tags:[],in_stock:true,sort_order:order++},true);
+      /* A photo that cannot be copied never stops a dish. */
+      let photo="";if(r.photo)try{photo=await CD.uploadImage(await cropSquare(await CD.copyPhoto(r.photo,HP.site.startsWith("http")?HP.site:"https://"+HP.site),1),"item");}catch(e){noPhoto++;}
+      await CD.upsertMenuItem({client_key:menuCode(d.name),group_id:groups.get(g),name:d.name,description:d.description,price_cents:d.cents,photo_url:photo,is_offer:false,options:d.options,offer:{},tags:[],allergen_tags:[],in_stock:true,sort_order:order++},true);
       n++;HP.rows=HP.rows.filter(x=>x!==r);
       /* The menu said no to this one dish: go on with the rest. Without internet or a sign-in, stop and keep what is left. */
       }catch(e){if(!e||e.status!==400)throw e;bad.push(r);}}}
     finally{await CD.syncNow();}
     if(bad.length){HP.rows=bad;throw new Error(`${n} dishes added. ${bad.length} could not be added: ${bad.map(r=>r.name).join(", ")}. Leave them out here and add them yourself below.`);}
-    HP.rows=null;HP.sources=[];S.notice=`${n} dishes added. Look through them below. Add allergy details and photos any time.`;}));
+    HP.rows=null;HP.sources=[];S.notice=`${n} dishes added.${noPhoto?` ${noPhoto} photo${noPhoto===1?"":"s"} could not be copied.`:""} Look through them below. Add allergy details and photos any time.`;}));
+}
+
+/* ---------- match my photos ----------
+   The owner picks photos they already have (their Instagram, their phone). AI says which dish each one shows, and the owner
+   checks every match. A dish that already has a photo is only changed when the owner picks it. */
+const PM={rows:null,busy:"",error:""};
+function photoMatchSheet(){
+  const items=menuItems(),row=(r,i)=>`<div class="hp-dish ${r.item||r.skip?"":"is-ask"}"><div class="row"><img class="thumb" src="${esc(r.src)}" alt="Photo ${i+1}"><div class="grow"><label for="pm${i}">${r.item&&!r.sure?"Check this one":r.item?"This looks like":"Which dish is this?"}</label>
+    <select id="pm${i}" data-pm="${i}"><option value="">Do not use this photo</option>${items.map(x=>`<option value="${esc(x.id)}" ${x.id===r.item?"selected":""}>${esc(x.name)}${x.photo_url?" (replaces its photo)":""}</option>`).join("")}</select></div></div></div>`;
+  const n=PM.rows?PM.rows.filter(r=>r.item).length:0;
+  openSheet(`<h2>Match my photos</h2><p class="sub">Save your food photos from Instagram or your phone, then pick them all here. AI matches each one to a dish, and you check.</p>
+    ${PM.error?`<div class="note note-err" role="alert">${esc(PM.error)}</div>`:""}${PM.busy?`<p class="hp-busy" role="status"><i></i>${esc(PM.busy)}</p>`:""}
+    ${PM.rows?PM.rows.map(row).join(""):""}
+    ${PM.rows&&PM.rows.length?`<button class="btn btn-p btn-block" id="pmSave" type="button" ${PM.busy||!n?"disabled":""}>Add ${n} photo${n===1?"":"s"}</button>`:`<label class="btn btn-p btn-block ${PM.busy?"is-off":""}" for="pmFiles">${icon("plus")}Pick photos</label><input id="pmFiles" type="file" accept="image/*" multiple hidden ${PM.busy?"disabled":""}>`}
+    <button class="quiet btn-block" id="pmClose" type="button" ${PM.busy?"disabled":""}>Close</button>`,"side");
+  const again=()=>{if(document.querySelector("#pmClose"))photoMatchSheet();};
+  $("pmClose").onclick=()=>{(PM.rows||[]).forEach(r=>URL.revokeObjectURL(r.src));PM.rows=null;PM.error="";closeSheet();};
+  document.querySelectorAll("[data-pm]").forEach(s=>s.onchange=()=>{const r=PM.rows[+s.dataset.pm];r.item=s.value;r.sure=true;r.skip=!s.value;
+    if(s.value)PM.rows.forEach(x=>{if(x!==r&&x.item===s.value){x.item="";x.skip=false;}});again();});
+  if($("pmFiles"))$("pmFiles").onchange=async e=>{
+    const files=[...e.target.files].slice(0,60);if(!files.length)return;PM.error="";PM.rows=[];
+    const dishes=items.map(i=>i.name+(i.description?": "+i.description:"")),used=new Set();
+    try{for(let i=0;i<files.length;i+=6){
+      PM.busy=`Looking at photo ${i+1} of ${files.length}`;again();const part=files.slice(i,i+6),send=[];
+      for(const f of part)send.push(await hpFile(f,1000));
+      const d=await CD.setupHelper({kind:"match",files:send,dishes});
+      part.forEach((f,k)=>{const m=d.photos[k]||{dish:-1},it=m.dish>=0?items[m.dish]:null,ok=it&&!it.photo_url&&!used.has(it.id);if(ok)used.add(it.id);
+        PM.rows.push({file:f,src:URL.createObjectURL(f),item:ok?it.id:"",sure:!!(ok&&m.sure),skip:false});});}}
+    catch(x){PM.error=String(x&&x.message||x);if(!PM.rows.length)PM.rows=null;}
+    PM.busy="";again();};
+  if($("pmSave"))$("pmSave").onclick=async()=>{
+    const todo=PM.rows.filter(r=>r.item);let done=0;PM.error="";
+    try{for(const r of todo){PM.busy=`Adding ${done+1} of ${todo.length}`;again();const i=menuItems().find(x=>x.id===r.item);if(!i)continue;
+      const url=await CD.uploadImage(await cropSquare(r.file,1),"item");
+      await CD.upsertMenuItem({id:i.id,client_key:i.client_key,group_id:i.group_id,name:i.name,description:i.description||"",price_cents:i.price_cents,photo_url:url,is_offer:!!i.is_offer,offer:i.offer||{},tags:i.tags||[],allergen_tags:i.allergen_tags||[],in_stock:i.in_stock!==false,sort_order:i.sort_order||0},true);
+      done++;r.saved=true;}}
+    catch(x){PM.error=`${done} added. `+String(x&&x.message||x);}
+    PM.busy="";await CD.syncNow().catch(()=>{});PM.rows=PM.rows.filter(r=>!r.saved);
+    if(PM.error){again();return;}PM.rows=null;closeSheet();toast(`${done} photo${done===1?"":"s"} added.`);render();};
 }

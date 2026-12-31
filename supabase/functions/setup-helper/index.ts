@@ -3,6 +3,7 @@
 // The AI key comes only from the Edge Function secret ANTHROPIC_API_KEY.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { ask, checkBody, plainError } from "./core.ts";
+import { onePhoto } from "./photos.ts";
 
 const ORIGINS = ["https://mdnurdeen.github.io"];
 Deno.serve(async (req) => {
@@ -23,8 +24,28 @@ Deno.serve(async (req) => {
   if ("error" in c) return json({ error: c.error }, 400);
   const asUser = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
     global: { headers: { Authorization: auth } }, auth: { persistSession: false, autoRefreshToken: false } });
-  const { error } = await asUser.rpc("member_ai_begin", { p_kind: c.kind });
+  if (c.kind === "image") { /* a copy of one photo from the owner's own website; no AI, so it does not count as a scan */
+    const { data: own } = await asUser.from("restaurant_members").select("role").eq("role", "owner").limit(1);
+    if (!own?.length) return json({ error: "Sign in again." }, 403);
+    const p = await onePhoto(c.url, c.site, fetch);
+    return p ? new Response(p.bytes, { headers: { ...h, "content-type": p.type, "x-content-type-options": "nosniff" } }) : json({ error: "That photo could not be copied." }, 502);
+  }
+  const { error } = await asUser.rpc("member_ai_begin", { p_kind: c.kind === "match" ? "photo" : c.kind });
   if (error) return json({ error: error.message }, 403);
+  /* The app asks for a job: the answer is kept on the server, so a phone that closes the connection can pick it up later. */
+  if ((body as any)?.job === true && c.kind !== "find") {
+    const { data: job, error: no } = await asUser.rpc("member_ai_job_start", { p_kind: c.kind });
+    if (no || !job) return json({ error: no?.message || "Try again." }, 403);
+    const work = (async () => {
+      let result: unknown;
+      try { result = { ok: true, data: await ask(c, key, fetch) }; }
+      catch (e) { console.error("setup-helper", c.kind, String((e as Error).message || e).slice(0, 300)); result = { error: plainError(e) }; }
+      const { error: lost } = await asUser.rpc("member_ai_job_finish", { p_id: job, p_result: result });
+      if (lost) console.error("setup-helper finish", String(lost.message).slice(0, 200));
+    })();
+    (globalThis as any).EdgeRuntime?.waitUntil(work);
+    return json({ ok: true, job });
+  }
   try { return json({ ok: true, data: await ask(c, key, fetch) }); }
   catch (e) { console.error("setup-helper", c.kind, String((e as Error).message || e).slice(0, 300)); return json({ error: plainError(e) }, 502); }
 });

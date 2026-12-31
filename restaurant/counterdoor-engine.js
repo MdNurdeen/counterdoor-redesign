@@ -792,7 +792,7 @@
       const rid = load().restaurantUuid || (membership && membership.restaurantId);
       if (!rid) throw new Error("Restaurant not loaded yet — try again in a moment.");
       const ext = blob.type === "image/png" ? "png" : blob.type === "image/webp" ? "webp" : "jpg";
-      const name = rid + "/" + (kind || "item") + "-" + Date.now() + "." + ext;
+      const name = rid + "/" + (kind || "item") + "-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7) + "." + ext;
       const res = await fetch(CONFIG.supabaseUrl + "/storage/v1/object/counterdoor-images/" + name, {
         method: "POST",
         headers: { apikey: CONFIG.anonKey, Authorization: await authHeader(),
@@ -814,12 +814,35 @@
     },
     /* Sign-up helper. Its answers are already plain words, so they are shown as they are. */
     async setupHelper(body) {
+      const longOne = ["site", "photo", "match"].includes(body.kind);
+      if (longOne) body = { ...body, job: true };
       const res = await fetch(CONFIG.supabaseUrl + "/functions/v1/setup-helper", { method: "POST", body: JSON.stringify(body), signal: AbortSignal.timeout(150000),
         headers: { apikey: CONFIG.anonKey, Authorization: await authHeader(), "Content-Type": "application/json" } })
         .catch((e) => { throw new Error(/abort|timeout/i.test(String(e && e.name)) ? "That took too long. Try one page at a time." : "The helper did not answer. Check the internet and try again."); });
       const out = await res.json().catch(() => null);
       if (!res.ok || !out || !out.ok) throw new Error(out && out.error || (res.status === 404 ? "The sign-up helper is not switched on yet. You can type everything in for now." : "The helper could not do that. Try again."));
-      return out.data;
+      if (!out.job) return out.data;
+      if (body.kind === "site") try { localStorage.setItem("counterdoor-scan", JSON.stringify({ id: out.job, url: body.url, at: Date.now(), who: (getSession() || {}).user && getSession().user.email })); } catch (e) {}
+      return this.helperJob(out.job);
+    },
+    /* Waits for a scan that runs on the server. A dropped connection, or a phone that slept, only means asking again. */
+    async helperJob(id) {
+      const until = Date.now() + 20 * 60000; let lost = 0;
+      while (Date.now() < until) {
+        let r = null;
+        try { r = await rpc("member_ai_job", { p_id: id }); lost = 0; } catch (e) { if (e && e.status && e.status < 500) throw new Error("Sign in again to see your scan."); if (++lost > 40) break; }
+        if (r && !r.waiting) { try { const s = JSON.parse(localStorage.getItem("counterdoor-scan") || "null"); if (s && s.id === id) localStorage.removeItem("counterdoor-scan"); } catch (e) {}
+          if (!r.ok) throw new Error(r.error || "The helper could not do that. Try again."); return r.data; }
+        await new Promise((ok) => setTimeout(ok, 3000));
+      }
+      throw new Error("No connection. Check the internet and try again.");
+    },
+    /* A photo from the owner's own website, copied so it can be kept with the menu. */
+    async copyPhoto(url, site) {
+      const res = await fetch(CONFIG.supabaseUrl + "/functions/v1/setup-helper", { method: "POST", body: JSON.stringify({ kind: "image", url, site }), signal: AbortSignal.timeout(20000),
+        headers: { apikey: CONFIG.anonKey, Authorization: await authHeader(), "Content-Type": "application/json" } });
+      if (!res.ok) throw new Error("That photo could not be copied.");
+      return res.blob();
     },
     /* later = true: many saves in a row; the caller refreshes once at the end. */
     async upsertMenuGroup(group, later) {
@@ -910,7 +933,7 @@
             itemId: String(l.itemId || ""), name: String(l.name || "").slice(0, 120),
             qty: Math.max(1, Math.min(20, Number(l.qty) || 1)),
             priceCents: Math.max(0, Math.round(Number(l.priceCents) || 0)),
-            opt: String(l.opt || l.detail || "").slice(0, 160),
+            opt: String(l.opt || l.detail || "").slice(0, 600),
           })),
           foodCents: Math.max(0, Math.round(input.foodCents || 0)),
           discountCents: Math.max(0, Math.round(input.discountCents || 0)),
