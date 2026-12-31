@@ -49,8 +49,7 @@ function ownerGroups(){
     ["Restaurant and app",[
       ["details","store","Restaurant details",r.address||"Add your address",r.address?"":"todo"],
       ["pins","key","Passcodes",p.staff_set&&p.manager_set&&p.owner_set?"Staff, manager and owner":"Not all set"],
-      ["device","screen","This device","Sound, light or dark, printer"],
-      ["connections","chat","WhatsApp updates","Not connected"],
+      ["device","screen","This device","Sound, light or dark"],
       ["account","user","Account",status().email||"Sign out"]]]];
 }
 const OWNER_PAGES={

@@ -288,7 +288,8 @@ function lunchCountdownLabel() {
   const now = restaurantNow();
   const end = new Date(now); end.setHours(RESTAURANT.lunch.untilHour, 0, 0, 0);
   const mins = Math.max(0, Math.round((end - now) / 60000));
-  return `Lunch bundle \u00b7 ends in ${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, "0")}m`;
+  if (mins > 60) return `Lunch, until ${timeLabel(end)}`; /* the long countdown was cut off on phones */
+  return `Lunch, ends in ${mins} min`;
 }
 function asapProblem(now) {
   now = now || restaurantNow();
@@ -796,6 +797,11 @@ function roadKm(lat1, lon1, lat2, lon2) {
   const straight = Math.round(distanceKm(lat1, lon1, lat2, lon2) * 100); /* hundredths of a km */
   return Math.round(straight * 125 / 100) / 100;
 }
+function feeText(km) {
+  const full = deliveryFeeForKm(km), food = state.cart.reduce((sum, l) => sum + l.unitCents * l.qty, 0);
+  const off = deliveryOfferCents(km, food, full);
+  return money(full - off) + (off ? ` with the offer (was ${money(full)})` : "");
+}
 function setDeliveryDistance(km, estimated) {
   state.deliveryDistanceKm = km == null ? null : Math.round(km * 100) / 100;
   state.deliveryDistanceEstimated = !!estimated;
@@ -809,7 +815,7 @@ function setDeliveryDistance(km, estimated) {
     else if (state.deliveryOutsideArea)
       note.textContent = "That postal code is outside our delivery area. Choose pickup, or call us and we will see what we can do.";
     else
-      note.textContent = `About ${state.deliveryDistanceKm.toFixed(1)} km away${estimated ? " (estimated from postal code)" : ""} — delivery fee ${money(deliveryFeeForKm(state.deliveryDistanceKm))}, shown in your total before you pay.`;
+      note.textContent = `About ${state.deliveryDistanceKm.toFixed(1)} km away${estimated ? " (estimated from postal code)" : ""} — delivery fee ${feeText(state.deliveryDistanceKm)}, shown in your total before you pay.`;
   }
   renderCart();
 }
@@ -1031,9 +1037,11 @@ function renderCart() {
     : !moneyReady ? (moneyConfigStuck() ? "\u2014" : "Updating\u2026")
     : taxReady ? money(t.total) : money(t.subtotal + t.tip) + " + tax";
   $("sumTotal").textContent = window.__totalDisplay;
-  if ($("stickyTotal")) $("stickyTotal").textContent = window.__totalDisplay;
+  /* The bar shows before the tip choice does, so it says what is in the number (Dec 31). */
+  const foodOnly = lockedTotal == null && moneyReady && !taxReady;
+  if ($("stickyTotal")) $("stickyTotal").textContent = foodOnly ? money(t.subtotal) : window.__totalDisplay;
   const stickyLabel = document.querySelector(".checkout-sticky-total span");
-  if (stickyLabel) stickyLabel.textContent = "Total";
+  if (stickyLabel) stickyLabel.textContent = foodOnly ? "Food only" : lockedTotal == null && t.tip > 0 ? `With ${state.tipPercent}% tip` : "Total";
   $("tipBlock").hidden = !(state.fulfilment === "delivery" || (CD && CD.getConfig().pickupTipEnabled));
   const tipLabel = $("tipLabel"); if (tipLabel) tipLabel.textContent = state.fulfilment === "delivery" ? "Tip for your driver" : "Tip for the restaurant (optional)";
   const tipNote = $("tipNote");
@@ -1949,6 +1957,40 @@ function validateCheckout() {
 [["nameInput","nameError"],["addressInput","addressError"]].forEach(([id, errId]) =>
   $(id).addEventListener("input", () => setFieldError($(id), $(errId), "")));
 $("postalInput").addEventListener("input", estimateFromPostal);
+/* A customer who types the address and never taps a suggestion still gets a real map point (Dec 31: QFC287 to
+   QFC290 reached the driver without one). Only an exact match counts: same house number, same postal area.
+   Anything else stays an estimate, and the page says so. */
+let typedLookup = "";
+async function findTypedAddress() {
+  const text = $("addressInput").value.trim(), civic = typedCivicNumber().toLowerCase();
+  const postal = $("postalInput").value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (state.fulfilment !== "delivery" || state.deliveryPoint || !civic || !/^[A-Z]\d[A-Z]\d[A-Z]\d$/.test(postal)) return;
+  const key = text + "|" + postal; if (typedLookup === key) return; typedLookup = key;
+  const same = () => !state.deliveryPoint && $("addressInput").value.trim() === text &&
+    $("postalInput").value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "") === postal;
+  const words = (s) => String(s || "").toLowerCase().replace(/\b(street|st|road|rd|avenue|ave|drive|dr|crescent|cres|court|ct|lane|ln|boulevard|blvd|north|south|east|west)\b\.?/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
+  let hit = null;
+  try {
+    const q = `${text}, ${postal.slice(0, 3)} ${postal.slice(3)}`;
+    const res = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${RESTAURANT.lat || HALIFAX.lat}&lon=${RESTAURANT.lon || HALIFAX.lon}&limit=6&lang=en&bbox=-141,42,-52,72`);
+    if (!res.ok) throw new Error("geocode " + res.status);
+    hit = ((await res.json()).features || []).find((f) => { const p = f.properties || {}, c = f.geometry && f.geometry.coordinates, st = words(p.street);
+      return c && c.length === 2 && String(p.housenumber || "").toLowerCase() === civic && st && words(text).includes(st) &&
+        String(p.postcode || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 3) === postal.slice(0, 3); });
+  } catch (e) { typedLookup = ""; /* no internet: try again next time */ }
+  if (!same()) return;
+  const note = $("addressStatus");
+  if (!hit) {
+    note.textContent = "We could not find this exact address on the map, so the distance is a guess. Tap a suggestion if you see yours, or add a delivery note for the driver.";
+    note.className = "field-note status-warning"; return;
+  }
+  const [lng, lat] = hit.geometry.coordinates;
+  state.deliveryPoint = { lat, lng, text, fsa: postal.slice(0, 3) };
+  note.textContent = "Address found on the map."; note.className = "field-note status-success";
+  setDeliveryDistance(roadKm(RESTAURANT.lat, RESTAURANT.lon, lat, lng), false);
+}
+$("postalInput").addEventListener("input", () => { if ($("postalInput").value.replace(/[^A-Za-z0-9]/g, "").length === 6) findTypedAddress(); });
+["addressInput", "postalInput"].forEach((id) => $(id).addEventListener("change", findTypedAddress));
 $("addressInput").addEventListener("blur", estimateFromPostal);
 $("phoneInput").addEventListener("input", () => {
   const v = $("phoneInput").value;
@@ -2098,7 +2140,7 @@ function renderTrackingRecap(o) {
   const readyReal = o.promisedReadyAt ? new Date(o.promisedReadyAt) : null;
   const ready = readyReal && !isNaN(readyReal) ? restaurantNow(readyReal) : null; /* restaurant time, like the schedule */
   const open = !["cancelled", "rejected", "expired", "delivered", "noshow"].includes(o.status);
-  const whenTxt = !open ? "" : ready && !isNaN(ready)
+  const whenTxt = !open || o.status === "delivery" ? "" : ready && !isNaN(ready)
     ? (o.fulfilment === "delivery" ? `Food ready about ${timeLabel(ready)}, then a driver brings it.` : `Ready for pickup about ${timeLabel(ready)}.`)
     : "The time shows here once the restaurant accepts your order.";
   const head = (o.fulfilment === "delivery" && addr ? `<div class="total-row"><span>Delivering to</span><span>${esc(addr)}</span></div>` : "") +
