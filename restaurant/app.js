@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.10.2";
+const VERSION="v3.11.0";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -785,7 +785,7 @@ function viewMenu(){
   <div class="page-top"><div><h1>Menu</h1><p class="sub">${off?off+" sold out right now. ":""}Switch a dish off when it runs out.</p></div>
     ${S.role==="owner"?`<button class="btn btn-p" id="addItemDailyBtn" type="button">${icon("plus")}Add a dish</button>`:""}</div>
   ${S.role==="owner"?(S.menuScan||HP.busy||HP.rows||HP.sources.length?`${helperMenuCard()}<button class="quiet" id="menuScanClose" type="button" ${HP.busy?"disabled":""}>Close</button>`
-    :`<button class="btn btn-s" id="menuScanBtn" type="button">Scan a menu or website</button>${menuItems().length?` <button class="btn btn-s" id="photoBtn" type="button">Match my photos</button>`:""}${halfSections().some(x=>/pizza/i.test(x.g.name))?` <button class="btn btn-s" id="halfBtn" type="button">Half-and-half pizza</button>`:""}`):""}
+    :`<button class="btn btn-s" id="menuScanBtn" type="button">Scan a menu or website</button>${menuItems().length?` <button class="btn btn-s" id="photoBtn" type="button">Match my photos</button>`:""}${halfSections().some(x=>/pizza/i.test(x.g.name))?` <button class="btn btn-s" id="halfBtn" type="button">Half-and-half pizza</button>`:""}${helperLeftCard()}`):""}
   ${S.role==="owner"&&!HP.busy&&!HP.rows?toppingBanner():""}
   <div class="search">${icon("search")}<input id="menuSearch" type="search" placeholder="Find a dish" aria-label="Find a dish" value="${esc(S.menuSearch)}"></div>
   ${groups.map(g=>section(g.name,items.filter(i=>i.group_id===g.id&&match(i)))).join("")}
