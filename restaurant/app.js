@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.16.0";
+const VERSION="v3.17.0";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -1288,7 +1288,7 @@ function viewYourPage(){
   const ink=onColour(d.primary),hero=photoSrc((c.shelf||{}).hero_url);
   return `<button class="quiet set-back" id="pageBack" type="button">${icon("left")}More</button>
   <div class="page-top"><div><h1>Your ordering page</h1><p class="sub">Nothing changes for customers until you publish.</p></div></div>
-  ${linkCard("orderLink2")}
+  ${linkCard("orderLink2")}${shareCard()}
   <div class="yp"><div class="yp-preview" data-type="${esc(d.font)}" aria-label="Preview">
       <div class="yp-place">${hero?`<img src="${esc(hero)}" alt="">`:""}<b>${esc(r.name||"Restaurant")}</b></div>
       <div class="yp-tabs">${d.groups.map((g,i)=>`<span ${i===0?`style="border-color:${esc(d.primary)}"`:""}>${esc(g.name)}</span>`).join("")}</div>
@@ -1321,7 +1321,7 @@ function viewYourPage(){
   </div></div>`;
 }
 function bindYourPage(){
-  const d=pageDraft;if(!d)return;
+  const d=pageDraft;if(!d)return;bindShare();
   const rerender=()=>render();
   document.querySelectorAll("[data-colour]").forEach(b=>b.onclick=()=>{d.primary=b.dataset.colour;rerender();});
   const cc=$("customColour");if(cc)cc.oninput=()=>{d.primary=cc.value;};

@@ -2,8 +2,8 @@
    Caches are shared by every site on this address, so this worker only ever
    removes its own old caches. */
 const PREFIX = "counterdoor-kitchen-";
-const CACHE = PREFIX + "3.16.0";
-const SHELL = ["./", "index.html", "app.css", "app.js", "helper.js", "owner.js", "payouts.js", "plan.js", "look.js", "counterdoor-engine.js", "delivery.js", "alerts.js", "change.js", "board.js",
+const CACHE = PREFIX + "3.17.0";
+const SHELL = ["./", "index.html", "app.css", "app.js", "helper.js", "owner.js", "payouts.js", "plan.js", "qr.js", "share.js", "look.js", "counterdoor-engine.js", "delivery.js", "alerts.js", "change.js", "board.js",
   "maplibre/maplibre-gl.css", "maplibre/maplibre-gl-csp.js", "maplibre/maplibre-gl-csp-worker.js",
   "../errors.js", "../fonts/geist-latin.woff2", "manifest.webmanifest",
   "icon.svg", "icon-192.png", "favicon-32.png"];

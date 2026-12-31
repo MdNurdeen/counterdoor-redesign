@@ -467,3 +467,5 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, te
 .option-group.is-missing > legend { color: var(--stop, #b3261e); } .option-group.is-missing .option-row { box-shadow: inset 0 0 0 1.5px var(--danger); }
 .btn-primary.is-waiting { background: var(--wash); color: var(--ink); border: 1px solid var(--edge); }
 .line-edit { min-height: 40px; font-size: .875rem; font-weight: 500; color: var(--ink); }
+
+.by { display: inline-flex; align-items: center; min-height: 44px; }
