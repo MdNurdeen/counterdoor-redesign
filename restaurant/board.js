@@ -43,7 +43,7 @@ function orderRow(o){
   const done=o.status==="preparing"&&!asking(o)&&orderAction(o)?`<button class="btn btn-p row-ready" data-act="ready" data-id="${esc(o.id)}" type="button" aria-label="Mark ${esc(o.customer||o.id)}'s order ready">Ready</button>`:"";
   return `<div class="ord"><button class="row ${at&&at.id===o.id?"on":""}" data-open-order="${esc(o.id)}" type="button">${minBox(o)}
     <span class="grow"><b>${esc(o.customer||"Customer")}</b><span class="s">${esc(rowLine(o))}</span>
-    ${miss?`<span class="row-red">${icon("warn")}Not accepted in time</span>`:""}
+    ${miss?`<span class="row-red">${icon("warn")}${Date.now()-new Date(o.placedAt).getTime()<9e5?"Accept soon":"Not accepted in time"}</span>`:""}
     ${o.allergy&&o.status!=="delivery"?`<span class="row-red">${icon("warn")}Allergy: ${esc(o.allergy)}</span>`:""}
     ${sub&&sub.state==="pending"?`<span class="s">Substitute waiting for the customer</span>`:""}${refundBadge(o)}</span>
     ${drv?`<span class="cnt is-driver" aria-label="${drv} new from the driver">${drv}</span>`:""}${msgs?`<span class="cnt" aria-label="${msgs} new from the customer">${msgs}</span>`:""}</button>${done}</div>`;
@@ -69,6 +69,7 @@ function orderSheet(o){
 function closeOrder(){S.sel="";S.selOpen=false;render();}
 function kitchenBar(){
   const c=CD.getConfig(),paused=c.pausedUntil>Date.now();
+  if(noNet())return `<button class="kit is-paused is-off" id="kitchenBtn" type="button"><i></i><b>Not connected</b><span>New orders cannot come in</span></button>`;
   return `<button class="kit ${paused?"is-paused":""}" id="kitchenBtn" type="button"><i></i><b>${paused?"Paused until "+clock(c.pausedUntil):"Taking orders"}</b><span>${esc(defaultPrep())} min prep</span></button>`;
 }
 function viewOrders(){

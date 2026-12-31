@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.17.1";
+const VERSION="v3.17.2";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -52,9 +52,11 @@ function strictMoneyCents(v){
   return Math.round(parseFloat(t)*100);
 }
 function validEmail(v){return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(v||"").trim());}
+/* No internet: said once, with what it means for a kitchen. Orders are safe on the server, they only do not reach this device. */
+function noNet(){return navigator.onLine===false||/^No connection/.test(status().lastError||"");}
 function offlineBanner(){
-  const off=(typeof navigator!=="undefined"&&navigator.onLine===false);
-  return off?`<div class="banner banner-amber" role="status">You are offline. Changes will not save until the connection returns.</div>`:"";
+  return noNet()?`<div class="banner banner-red" role="alert"><span>No internet. New orders do not reach this device until it is back. Check the Wi-Fi.</span>
+      <button class="quiet" id="retryBtn" type="button">Try again</button></div>`:"";
 }
 function status(){return CD?CD.status():{signedIn:false,memberRole:null,email:""};}
 function membership(){return CD&&CD.membership?CD.membership():null;}
@@ -275,6 +277,7 @@ function setupIdentity(){
   return `<h1>Your restaurant</h1>
   <p class="sub">The basics customers see. Logo and GST/HST can wait.</p>
   ${helperFindCard()}
+  <h2 style="margin-top:32px">Your details</h2><p class="sub">We fill these in when we find your restaurant. You can also type them.</p>
   ${identityFields()}
   ${noRest?`<div class="note note-info">Joining a restaurant that already exists?
     <button class="quiet" id="inviteToggle" type="button">Use an invite code</button></div>
@@ -580,7 +583,7 @@ const NAV=[["orders","Orders"],["history","History"],["money","Money"],["setting
 function orders(){return CD?CD.listOrders().filter(o=>o.status!=="awaiting_payment"):[];}
 function newCount(){return orders().filter(o=>unaccepted(o)).length;}
 function pageNotes(){const st=status();
-  return `${offlineBanner()}${st.lastError?`<div class="banner banner-red" role="alert"><span>${esc(st.lastError)}</span>
+  return `${offlineBanner()}${st.lastError&&!noNet()?`<div class="banner banner-red" role="alert"><span>${esc(st.lastError)}</span>
       <button class="quiet" id="retryBtn" type="button">Try again</button></div>`:""}${S.role==="owner"&&S.nav!=="yourpage"&&(rest()||{}).status==="setup"?`<div class="banner banner-amber"><span>Customers cannot see your page yet.</span>
       <button class="quiet" id="bannerPage" type="button">Open it</button></div>`:""}${errNote()}${okNote()}`;}
 function viewApp(){
