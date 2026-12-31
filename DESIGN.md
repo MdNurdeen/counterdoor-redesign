@@ -27,9 +27,9 @@ Tokens are at the top of `styles.css` and `restaurant/app.css`, with a light and
 8. If saving fails, say so where the person is looking. Never show success first.
 9. Motion is one short rise on the dish sheet, and it is off when the device asks for less motion.
 
-## The ordering page since 3.9.0 (Noor approved the design, Dec 31)
+## The ordering page since 3.10.0 (Noor approved the "Cleaner look", Dec 31)
 
-One small header. The menu reads like a printed list: size prices on the row, a 72px photo on the left only when there is one. The restaurant's colour is for the main button. Checkout is two pages: details and total, then payment. The first button names the next thing missing and never pays. On a computer the order stays beside the menu. The big time on tracking is the kitchen's own promise, never a guess of the driver's arrival. Details may be 13px here.
+Less text, more pictures. The menu shows a picture, the name and the price; the description, sizes and extras are on the dish. A dish without a photo gets a drawing of its kind of food (`food.js`), never another dish's photo; food with no match gets a covered plate, and a section that is mostly unmatched shows no pictures. Sections are round pictures, using a photo of one of their own dishes when there is one. When most dishes of a section have photos they become big cards. Choices are chips, and several long lists take turns behind their names. Checkout is two pages: details and total, then payment. The first button names the next thing missing and never pays. On a computer the order stays beside the menu. The big time on tracking is the kitchen's own promise, never a guess of the driver's arrival.
 
 ## Menu shapes
 

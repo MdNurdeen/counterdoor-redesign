@@ -6,7 +6,7 @@
 <title>Order</title>
 <meta name="description" content="Order direct from the restaurant. Pickup and delivery.">
 <meta name="theme-color" content="#ffffff">
-<script src="theme.js?v=3.9.2"></script>
+<script src="theme.js?v=3.10.0"></script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; manifest-src 'self' blob:; script-src 'self' https://js.stripe.com; style-src 'self'; img-src 'self' data: https://*.supabase.co; connect-src 'self' https://photon.komoot.io https://*.supabase.co https://api.stripe.com; frame-src https://js.stripe.com https://hooks.stripe.com; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="favicon.ico" sizes="48x48">
@@ -14,14 +14,14 @@
 <link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="dns-prefetch" href="https://photon.komoot.io">
-<script src="start.js?v=3.9.2"></script>
+<script src="start.js?v=3.10.0"></script>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Restaurant">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preload" href="fonts/libre-franklin-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=3.9.2">
+<link rel="stylesheet" href="styles.css?v=3.10.0">
 </head>
 <body>
 <a class="skip-link" href="#menuSections">Skip to menu</a>
@@ -36,17 +36,16 @@
       <img class="place-photo" id="heroImage" alt="" width="44" height="44" fetchpriority="high" hidden>
       <div class="place-text">
         <h1 id="restaurantTitle"></h1>
-        <p class="place-facts"><span class="place-status" id="openBadge"><span id="statusText">Loading</span></span><span id="restaurantMeta"></span></p>
+        <p class="place-status" id="openBadge" hidden><span id="statusText"></span></p>
       </div>
     </div>
     <button class="icon-button search-toggle" id="searchToggle" type="button" aria-label="Search the menu" aria-expanded="false" aria-controls="finder"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg></button>
     <button class="icon-button place-orders" id="placeOrdersButton" type="button" aria-label="Your orders"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/></svg><span>Your orders</span></button>
     <div class="service">
       <div class="switch" role="group" aria-label="Choose delivery or pickup">
-        <button type="button" aria-pressed="true" data-fulfilment="delivery" class="toggle-btn is-active">Delivery</button>
-        <button type="button" aria-pressed="false" data-fulfilment="pickup" class="toggle-btn">Pickup</button>
+        <button type="button" aria-pressed="true" data-fulfilment="delivery" class="toggle-btn is-active">Delivery <span data-fulfilment-time="delivery"></span></button>
+        <button type="button" aria-pressed="false" data-fulfilment="pickup" class="toggle-btn">Pickup <span data-fulfilment-time="pickup"></span></button>
       </div>
-      <p class="service-facts"><b id="serviceTime"></b><span id="placeFee"></span></p>
     </div>
     <div class="finder-box" id="finder">
     <div class="finder">
@@ -145,7 +144,7 @@
       <button type="button" class="btn btn-secondary large-text-btn" id="largeTextToggle" aria-pressed="false">Large text</button>
     </div>
     </div>
-    <p class="app-version">Ordering powered by CounterDoor &middot; v3.9.2</p>
+    <p class="app-version">Ordering powered by CounterDoor &middot; v3.10.0</p>
   </section>
 </main>
 
@@ -229,10 +228,10 @@
           <label class="choice"><input type="radio" name="fulfilment" value="pickup"> Pickup</label>
         </div>
       <div class="address-block" id="deliveryPanel">
-        <h2 class="sub-title">Delivery to</h2>
+        <h2 class="sub-title">Where to?</h2>
         <div class="field float-field address-field">
           <div class="address-wrap">
-            <input type="text" id="addressInput" maxlength="160" autocomplete="street-address" placeholder="Street address &mdash; start typing"
+            <input type="text" id="addressInput" maxlength="160" autocomplete="street-address" placeholder="Street address"
               role="combobox" aria-expanded="false" aria-controls="addressSuggestions" aria-autocomplete="list" aria-label="Street address">
             <span class="float-label" aria-hidden="true">Street address</span>
             <ul class="address-suggestions" id="addressSuggestions" role="listbox" hidden></ul>
@@ -248,17 +247,17 @@
           <p class="address-attribution">Address suggestions &copy; OpenStreetMap contributors</p>
         </div>
         <div class="field-row">
-          <label class="field float-field"><input type="text" id="unitInput" maxlength="40" autocomplete="off" placeholder="Unit / buzzer" aria-label="Unit or buzzer, optional"><span class="float-label" aria-hidden="true">Unit / buzzer</span></label>
+          <label class="field float-field"><input type="text" id="unitInput" maxlength="40" autocomplete="off" placeholder="Unit" aria-label="Unit or buzzer, optional"><span class="float-label" aria-hidden="true">Unit / buzzer</span></label>
           <label class="field float-field"><input type="text" id="postalInput" maxlength="7" autocomplete="postal-code" autocapitalize="characters" placeholder="Postal code" aria-label="Postal code"><span class="float-label" aria-hidden="true">Postal code</span><span class="field-error" id="postalError" role="alert" hidden></span></label>
         </div>
-        <label class="field float-field"><input type="text" id="notesInput" maxlength="200" placeholder="Delivery notes (optional)" aria-label="Delivery notes, optional"><span class="float-label" aria-hidden="true">Delivery notes</span></label>
-        <p class="field-note" id="areaNote">We check your postal code is in the delivery area before you pay.</p>
+        <label class="field float-field"><input type="text" id="notesInput" maxlength="200" placeholder="Note for the driver" aria-label="Delivery notes, optional"><span class="float-label" aria-hidden="true">Delivery notes</span></label>
+        <p class="field-note" id="areaNote"></p>
       </div>
               <div class="when-block">
-          <h2 class="sub-title">When</h2>
+          <h2 class="sub-title">When?</h2>
           <div class="when-toggle" role="group" aria-label="When do you want your order?">
-            <button type="button" aria-pressed="true" data-when="asap" class="tile is-active"><b>Now</b><span id="whenNow">As soon as possible</span></button>
-            <button type="button" aria-pressed="false" data-when="scheduled" class="tile"><b>Later</b><span id="whenLater">Pick a time</span></button>
+            <button type="button" aria-pressed="true" data-when="asap" class="tile is-active"><b>Now</b> <span id="whenNow"></span></button>
+            <button type="button" aria-pressed="false" data-when="scheduled" class="tile"><b>Later</b></button>
           </div>
           <p class="field-note when-note" id="whenNote" role="status"></p>
           <p class="warning-note lunch-warning" id="lunchWarning" role="status" hidden></p>
@@ -279,11 +278,10 @@
 
 
       <fieldset class="panel" id="panelDetails" tabindex="-1">
-        <legend><span class="card-title">Your details</span></legend>
+        <legend class="visually-hidden">Your details</legend><h2 class="sub-title">Who is it for?</h2>
         <p class="saved-note" id="savedDetailsNote" hidden>Saved from your last order on this device. Check it is still right.</p>
-        <div class="field-row"><label class="field float-field"><input type="text" id="nameInput" maxlength="80" autocomplete="name" placeholder="Your name" aria-label="Your name"><span class="float-label" aria-hidden="true">Name</span><span class="field-error" id="nameError" role="alert" hidden></span></label>
-        <label class="field float-field"><input type="tel" id="phoneInput" maxlength="20" autocomplete="tel" inputmode="tel" placeholder="(902) 555-0100" aria-label="Mobile number"><span class="float-label" aria-hidden="true">Mobile number</span><span class="field-error" id="phoneError" role="alert" hidden></span></label></div>
-        <p class="field-note">The restaurant uses this number only to contact you about this order.</p>
+        <div class="field-row"><label class="field float-field"><input type="text" id="nameInput" maxlength="80" autocomplete="name" placeholder="Name" aria-label="Your name"><span class="float-label" aria-hidden="true">Name</span><span class="field-error" id="nameError" role="alert" hidden></span></label>
+        <label class="field float-field"><input type="tel" id="phoneInput" maxlength="20" autocomplete="tel" inputmode="tel" placeholder="Mobile" aria-label="Mobile number"><span class="float-label" aria-hidden="true">Mobile number</span><span class="field-error" id="phoneError" role="alert" hidden></span></label></div>
       </fieldset>
 
     </div>
@@ -293,7 +291,7 @@
       <legend class="visually-hidden"><span class="card-title">Review and pay</span></legend>
     <aside class="checkout-summary" aria-label="Order summary">
       <div class="tip-block" id="tipBlock">
-        <h2 class="sub-title"><span id="tipLabel">Tip for your driver</span><small id="tipNote">All of it goes to your driver</small></h2>
+        <h2 class="sub-title"><span id="tipLabel">Tip your driver</span><small id="tipNote" hidden></small></h2>
         <div class="tip-row" id="tipButtons">
           <button type="button" class="tip-btn" data-tip="0" aria-pressed="false">None</button>
           <button type="button" class="tip-btn" data-tip="10" aria-pressed="false">10%</button>
@@ -306,11 +304,13 @@
       </div>
       <div class="pay-for pay-part"><p id="payFor"></p><button type="button" class="text-button line-edit" id="payEdit">Edit</button></div>
       <div class="totals">
+        <div class="total-row total-grand"><span>Total</span><span id="sumTotal">$0.00</span></div>
+        <details class="sum-more" id="sumMore"><summary>See the breakdown</summary><div>
         <details class="sum-food"><summary class="total-row"><span id="sumFoodLabel">Food</span><span id="sumSubtotal">$0.00</span></summary><ul class="cart-lines" id="summaryLines"></ul></details>
         <div class="total-row" id="sumDeliveryRow"><span id="sumDeliveryLabel">Delivery fee</span><span id="sumDelivery">$0.00</span></div>
         <div class="total-row"><span id="sumTaxLabel">Tax</span><span id="sumTax">$0.00</span></div>
         <div class="total-row" id="sumTipRow"><span>Tip</span><span id="sumTip">$0.00</span></div>
-        <div class="total-row total-grand"><span>Total</span><span id="sumTotal">$0.00</span></div>
+        </div></details>
       </div>
     </aside>
 
@@ -326,13 +326,13 @@
           <p class="express-divider"><span>or pay by card</span></p>
         </div>
         <div id="paymentElement"></div>
-        <p class="field-note" id="paymentStripeNote">Pay by card, Apple Pay, or Google Pay. Payment is handled by Stripe &mdash; card details never touch our servers.</p>
+        <p class="field-note" id="paymentStripeNote">Secure payment by Stripe.</p>
       </div>
       <p class="field-note pay-part" id="paymentNote" role="status" hidden></p>
       <div class="place-order-block pay-part">
       <button type="button" class="btn btn-primary btn-block" id="placeOrderButton">Pay</button>
       <p class="warning-note" id="checkoutMinimumWarning" role="status" hidden></p>
-      <p class="muted small" id="placeOrderNote" role="status">The kitchen starts once payment is confirmed.</p>
+      <p class="muted small" id="placeOrderNote" role="status"></p>
       </div>
     </fieldset>
   </div>
@@ -445,10 +445,11 @@
 
 <div class="added-toast" id="visibleToast" hidden><span id="visibleToastText"></span><button type="button" id="visibleToastAction" hidden></button></div>
 <p class="visually-hidden" id="liveStatus" role="status" aria-live="polite"></p>
-<script src="counterdoor-engine.js?v=3.9.2"></script>
-<script src="order-change.js?v=3.9.2"></script>
-<script src="app.js?v=3.9.2"></script>
-<script src="your-orders.js?v=3.9.2"></script>
-<script src="driver-chat.js?v=3.9.2"></script>
+<script src="counterdoor-engine.js?v=3.10.0"></script>
+<script src="order-change.js?v=3.10.0"></script>
+<script src="food.js?v=3.10.0"></script>
+<script src="app.js?v=3.10.0"></script>
+<script src="your-orders.js?v=3.10.0"></script>
+<script src="driver-chat.js?v=3.10.0"></script>
 </body>
 </html>

@@ -467,8 +467,7 @@ function updateWhenUI() {
     ? (open ? `${problem} Scheduled orders are paid now.`
       : `${closedStatusText().replace(/\.$/, "")}. Schedule for later — paid now.`)
     : (state.when === "scheduled" ? "Scheduled orders are paid now."
-      : ((openCloseHours(restaurantNow()) || {}).always ? `Open 24 hours. Order ${state.fulfilment} any time.`
-        : `Order by ${lastOrderLabel()} for ${state.fulfilment} tonight.`));
+      : "");
   buildScheduleOptions();
   const hint = $("scheduleHint");
   const firstSlot = availableScheduleSlots()[0];
@@ -482,7 +481,7 @@ function refreshOpenState() {
      not repeat them (audit D4). */
   if (strip) strip.textContent = !contentLoaded ? "" : isOpenNow()
     ? (asapProblem() ? "The kitchen is winding down. You can still schedule an order for tomorrow." : "")
-    : "You can schedule an order now.";
+    : "";
   const open = isOpenNow();
   const ocNow = openCloseHours();
   /* Before the restaurant's real data arrives, say nothing about hours (Muse, Dec 22:
@@ -491,22 +490,19 @@ function refreshOpenState() {
   const set = (id, text) => { const el = $(id); if (el) el.textContent = text; };
   set("statusText", status);
   const dot = $("statusDot"); if (dot) dot.classList.toggle("closed", contentLoaded && !open);
-  const badge = $("openBadge"); if (badge) badge.classList.toggle("is-closed", !open);
+  const badge = $("openBadge"); if (badge) { badge.classList.toggle("is-closed", !open); badge.hidden = contentLoaded && open; } /* open is the normal case, only closed needs saying */
   const cartNote = $("cartClosedNote");
   if (cartNote) {
     cartNote.hidden = open;
     if (!open) cartNote.textContent =
       `${closedStatusText().replace(/\.$/, "")}. Checkout will schedule this order.`;
   }
+  /* The time stands on the button that is picked. */
   document.querySelectorAll("[data-fulfilment-time]").forEach((el) => {
-    el.textContent = open
-      ? (el.dataset.fulfilmentTime === "pickup" ? `${RESTAURANT.pickupMinutes} min` : `${RESTAURANT.deliveryMinutes[0]}\u2013${RESTAURANT.deliveryMinutes[1]} min`)
-      : "later";
+    el.textContent = !contentLoaded || !open || el.dataset.fulfilmentTime !== state.fulfilment ? ""
+      : `${el.dataset.fulfilmentTime === "pickup" ? RESTAURANT.pickupMinutes : RESTAURANT.deliveryMinutes[0]} min`;
   });
-  const min = state.fulfilment === "pickup" ? `${RESTAURANT.pickupMinutes} min` : `${RESTAURANT.deliveryMinutes[0]} to ${RESTAURANT.deliveryMinutes[1]} min`, fee = RESTAURANT.deliveryBaseFeeCents, low = RESTAURANT.minimumDeliveryCents;
-  set("serviceTime", !contentLoaded ? "" : !open ? "Order for later" : state.fulfilment === "pickup" ? "Ready in " + min : min);
-  const feeEl = $("placeFee");
-  if (feeEl) { feeEl.textContent = !contentLoaded ? "" : state.fulfilment === "pickup" ? "No fee" : [fee ? "From " + moneyShort(fee) : "", low ? `${fee ? "minimum" : "Minimum"} ${moneyShort(low)}` : ""].filter(Boolean).join(", "); feeEl.hidden = !feeEl.textContent; }
+  const min = state.fulfilment === "pickup" ? `${RESTAURANT.pickupMinutes} min` : `${RESTAURANT.deliveryMinutes[0]} to ${RESTAURANT.deliveryMinutes[1]} min`;
   set("whenNow", asapProblem() ? "Not possible right now" : min);
   set("cartFor", contentLoaded ? `${RESTAURANT.name} \u00b7 ${state.fulfilment === "pickup" ? "Pickup" : "Delivery"}, ${open ? min : "for later"}` : "");
   /* Closed forces Schedule for later. If the page chose that by itself (the
@@ -523,9 +519,17 @@ function itemUnavailable(item) {
 }
 
 /* ---------- menu rendering ---------- */
+/* A section's round picture: a photo of one of its own dishes, or a drawing of its food. */
+function sectionPicture(sec, drawn) {
+  const shot = drawn ? null : sec.items.find((i) => i.image && !i.soldOut);
+  if (shot) return `<img src="${esc(shot.image.startsWith("images/") ? shot.image.replace(/\.jpg$/, "-320.jpg") : shot.image)}" alt="" width="62" height="62" loading="lazy" decoding="async">`;
+  let kind = foodKind(sec.title, "", "");
+  if (kind === "cover" || kind === "snack") { const n = {}; sec.items.forEach((i) => { const k = foodKind(i.name, sec.title, i.desc); if (k !== "cover") n[k] = (n[k] || 0) + 1; }); kind = Object.keys(n).sort((a, b) => n[b] - n[a])[0] || kind; }
+  return foodArt(kind);
+}
 function renderCategories() {
   $("categoryNav").innerHTML = MENU.map((s, i) =>
-    `<a class="category-link${i === 0 ? " is-active" : ""}" href="#section-${esc(s.id)}" data-section="${esc(s.id)}"${i === 0 ? ' aria-current="true"' : ""}>${esc(s.title)}</a>`).join("");
+    `<a class="category-link${i === 0 ? " is-active" : ""}" href="#section-${esc(s.id)}" data-section="${esc(s.id)}"${i === 0 ? ' aria-current="true"' : ""}><span class="category-pic">${sectionPicture(s)}</span><span class="category-name">${esc(s.title)}</span></a>`).join("");
 }
 let sectionObserver = null;
 /* Everything pinned to the top of the menu right now: the header (when the
@@ -535,7 +539,7 @@ function headerHeight() {
   return h && !h.hidden ? h.offsetHeight : 0;
 }
 function stickyHeight() {
-  return headerHeight() + (matchMedia("(min-width:960px)").matches ? 0 : $("categoryNav").offsetHeight);
+  return headerHeight() + (matchMedia("(min-width:960px)").matches ? 0 : Math.max(0, $("categoryNav").offsetHeight - 78)); /* only the names stay, the pictures scroll away */
 }
 function setActiveSection(id) {
   const nav = $("categoryNav");
@@ -599,9 +603,13 @@ function syncFloatLabels(root) {
    image. A failed photo becomes a clean placeholder tile. */
 document.addEventListener("error", (e) => {
   const img = e.target;
-  if (!img || img.tagName !== "IMG" || !img.closest("#menuSections")) return;
+  if (!img || img.tagName !== "IMG") return;
+  const pic = img.closest(".category-pic"), link = pic && pic.closest("[data-section]"), sec = link && MENU.find((x) => String(x.id) === link.dataset.section);
+  if (sec) { pic.innerHTML = sectionPicture(sec, true); return; }
+  if (img.closest("#itemModalPhoto") && modalItem) { $("itemModalPhoto").innerHTML = foodArt(foodKind(modalItem.name, sectionTitleOf(modalItem), modalItem.desc)); $("itemModal").classList.add("no-photo"); return; }
+  if (!img.closest("#menuSections")) return;
   const wrap = img.closest(".item-photo");
-  if (wrap) { wrap.innerHTML = photoPlaceholder(img.alt || ""); const row = wrap.closest(".menu-item"); if (row) row.classList.add("no-photo"); }
+  if (wrap) { const it = findItem((wrap.closest("[data-item]") || { dataset: {} }).dataset.item) || { name: img.alt || "" }; wrap.innerHTML = foodArt(foodKind(it.name, it.sectionTitle, it.desc)); const row = wrap.closest(".menu-item"); if (row) row.classList.add("no-photo"); }
 }, true);
 document.addEventListener("input", (e) => {
   const field = e.target.closest && e.target.closest(".float-field");
@@ -632,20 +640,14 @@ const hasChoices = (item) => !!(item.options && item.options.length);
 const isSizeGroup = (g) => g.type === "single" && g.required && /size/i.test(g.label);
 const pricedSize = (item) => (item.options || []).find((g) => isSizeGroup(g) && new Set(g.choices.map((c) => c.priceCents)).size > 1);
 const isHalves = (item) => (item.options || []).some((g) => g.choices.some((c) => c.half));
+const isWhole = (c) => c % 100 === 0;
+function priceShort(item) {
+  const g = pricedSize(item), low = item.priceCents + (g ? Math.min(...g.choices.map((c) => c.priceCents)) : 0);
+  return (g || isHalves(item) ? "from " : "") + (isWhole(low) ? moneyShort(low) : money(low));
+}
 function priceFrom(item) {
   const g = pricedSize(item), low = item.priceCents + (g ? Math.min(...g.choices.map((c) => c.priceCents)) : 0);
   return (g || isHalves(item) ? "From " : "") + money(low);
-}
-/* What the customer will be asked, said on the menu so the choice is no surprise. */
-function sizePrices(item) {
-  const g = pricedSize(item); if (!g || isHalves(item) || g.choices.length > 4) return "";
-  const all = g.choices.map((c) => item.priceCents + c.priceCents), f = all.every((c) => c % 100 === 0) ? moneyShort : money;
-  return `<p class="item-sizes">${g.choices.map((c, i) => `<span>${esc(c.label)} <b>${f(all[i])}</b></span>`).join("")}</p>`;
-}
-function choiceHint(item) {
-  const g = (item.options || []).find(isSizeGroup);
-  if (isHalves(item)) return "Pick two halves";
-  return g ? `${g.choices.length} sizes` : "";
 }
 function itemQty(itemId) {
   return state.cart.filter((l) => l.itemId === itemId).reduce((n, l) => n + l.qty, 0);
@@ -669,13 +671,14 @@ function renderAddControls() {
     if (item) wrap.innerHTML = addControl(item);
   });
 }
+const sectionTitleOf = (item) => (MENU.find((s) => s.items.some((i) => i.id === item.id)) || {}).title || "";
 function photoTag(item, sizes, eager) {
   const photo = item.image || "";
-  if (!photo) return photoPlaceholder(item.name);
+  if (!photo) return foodArt(foodKind(item.name, item.sectionTitle || sectionTitleOf(item), item.desc));
   const local = photo.startsWith("images/");
   return `<img src="${esc(photo)}"${local ? ` srcset="${esc(photo.replace(/\.jpg$/, "-320.jpg"))} 320w, ${esc(photo)} 480w"` : ""} sizes="${sizes}" alt="${esc(item.name)}" loading="${eager ? "eager" : "lazy"}" decoding="async" width="320" height="320">`;
 }
-const SHAPE_SIZES = { deal: "168px", row: "72px", small: "72px" };
+const SHAPE_SIZES = { deal: "168px", card: "180px", row: "72px" };
 function itemCard(item, isDeal, shape) {
   const kind = isDeal ? "deal" : shape || "row";
   const offerLabel = item.dealLabel || (item.isOffer ? (item.badge || "Deal") : "");
@@ -683,29 +686,22 @@ function itemCard(item, isDeal, shape) {
   const label = offerLabel
     ? (item.lunchWindow && lunchAvailable() ? lunchCountdownLabel() : offerLabel)
     : item.badge || "";
-  const tags = (item.tags || []).map((t) => esc(formatTag(t))).join(", ");
-  const note = item.isOffer ? item.meta : item.desc;
-  const sizes = item.soldOut ? "" : sizePrices(item), hint = item.soldOut ? "" : choiceHint(item), photo = !!item.image;
-  /* Without a photo the price stands on the right, like a printed menu. */
-  const side = kind !== "deal" && !photo && !sizes && !item.soldOut;
-  const facts = [item.soldOut ? "<span>Sold out</span>" : !side && !sizes ? `<span class="item-price">${priceFrom(item)}</span>` : "", hint && !sizes ? `<span>${hint}</span>` : "", !item.soldOut && tags ? `<span>${tags}</span>` : ""].join("");
-  return `<article class="menu-item is-${kind}${item.soldOut ? " sold-out" : ""}${photo ? "" : " no-photo"}" data-item="${esc(item.id)}" tabindex="0" aria-label="${esc(item.name)}, ${priceFrom(item)}${item.soldOut ? ", sold out" : ". Open for details."}">
+  /* The menu shows a picture, the name and the price. Everything else is on the dish itself (Noor, Dec 31). */
+  return `<article class="menu-item is-${kind}${item.soldOut ? " sold-out" : ""}${item.image ? "" : " no-photo"}" data-item="${esc(item.id)}" tabindex="0" aria-label="${esc(item.name)}, ${priceFrom(item)}${item.soldOut ? ", sold out" : ". Open for details."}">
     <div class="item-photo">${photoTag(item, SHAPE_SIZES[kind], kind === "deal")}</div>
     <div class="item-body">
       <h3 class="item-name">${highlight(item.name)}</h3>
-      ${label && !item.soldOut ? `<p class="deal-label">${esc(label)}</p>` : ""}
-      ${note ? `<p class="item-desc">${highlight(note)}</p>` : ""}
-      ${sizes}${facts ? `<p class="item-facts">${facts}</p>` : ""}
+      <p class="item-facts">${item.soldOut ? "Sold out" : `<span class="item-price">${priceShort(item)}</span>${label ? ` <span class="deal-label">${esc(label)}</span>` : ""}`}</p>
     </div>
-    ${side ? `<span class="item-price">${priceFrom(item)}</span>` : ""}
     <div class="add-wrap" data-add-wrap="${esc(item.id)}">${addControl(item)}</div>
   </article>`;
 }
+/* Big photo cards when most dishes of the section have a photo, else a row each. Food we have no drawing for gets no pictures at all. */
 function sectionShape(section, searching) {
   if (searching) return "row";
-  const layout = String(section.layout || "");
-  if (/drink|tile/i.test(layout)) return "small";
-  return "row";
+  const has = section.items.filter((i) => i.image).length, n = section.items.length;
+  if (n > 1 && has / n >= .6) return "card";
+  return !has && section.items.filter((i) => foodKind(i.name, section.title, i.desc) === "cover").length > n / 2 ? "row is-plain" : "row";
 }
 const searchNorm = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 function renderMenu() {
@@ -757,7 +753,7 @@ function renderMenu() {
       (section.items.length > 0 && section.items.every((i) => i.isOffer));
     return `<section class="menu-section" id="section-${esc(section.id)}">
       <h2>${esc(section.title)}</h2>
-      <div class="menu-grid ${sectionIsDeals && !q ? "deals-row" : "grid-" + sectionShape(section, q)}">${dietItems.map((i) => itemCard(i, !q && sectionIsDeals, sectionShape(section, q))).join("")}</div>
+      <div class="menu-grid ${sectionIsDeals && !q ? "deals-row" : "grid-" + sectionShape(section, q)}">${dietItems.map((i) => itemCard(i, !q && sectionIsDeals, sectionShape(section, q).split(" ")[0])).join("")}</div>
     </section>`;
   }).join("");
   if (!q && state.diet === "all" && RESTAURANT.story && RESTAURANT.toggles.chef !== false) {
@@ -1022,9 +1018,9 @@ function renderCart() {
   const feeNote = $("deliveryFeeNote");
   if (feeNote) feeNote.textContent = t.count === 0 ? ""
     : state.fulfilment === "delivery" && !t.deliveryFeeKnown
-    ? `Delivery fee is based on distance (${money(RESTAURANT.deliveryBaseFeeCents)} for the first ${RESTAURANT.deliveryIncludedKm} km, then ${money(RESTAURANT.deliveryPerKmCents)}/km) and is added once you enter your address at checkout. Tax and tip are added at checkout.`
-    : state.fulfilment === "delivery" ? "Tax and tip are added at checkout."
-    : "Tax is added at checkout.";
+    ? "Delivery fee, tax and tip come next."
+    : state.fulfilment === "delivery" ? "Tax and tip come next."
+    : "Tax comes next.";
   /* No tip row in the cart (audit W1): tip is chosen at checkout, so
      the cart column adds up to Items total exactly. */
   $("tipRow").hidden = true;
@@ -1103,7 +1099,7 @@ function renderCart() {
   const stickyLabel = document.querySelector(".checkout-sticky-total span");
   if (stickyLabel) stickyLabel.textContent = foodOnly ? "Food only" : lockedTotal == null && t.tip > 0 ? `With ${state.tipPercent}% tip` : "Total";
   $("tipBlock").hidden = $("sumTipRow").hidden = !(state.fulfilment === "delivery" || (CD && CD.getConfig().pickupTipEnabled));
-  const tipLabel = $("tipLabel"); if (tipLabel) tipLabel.textContent = state.fulfilment === "delivery" ? "Tip for your driver" : "Tip for the restaurant";
+  const tipLabel = $("tipLabel"); if (tipLabel) tipLabel.textContent = state.fulfilment === "delivery" ? "Tip your driver" : "Tip the team";
   const tipNote = $("tipNote");
   if (tipNote) tipNote.textContent = state.fulfilment === "delivery"
     ? "All of it goes to your driver"
@@ -1174,13 +1170,17 @@ function openItem(item, line) {
     .filter((t) => !(hasSpiceChoice && /spicy/i.test(t)))
     .map((t) => esc(formatTag(t))).join(", ");
   $("itemModalPhoto").innerHTML = item.image
-    ? `<img src="${esc(item.image)}" alt="${esc(item.name)}" width="480" height="480">` : photoPlaceholder(item.name);
+    ? `<img src="${esc(item.image)}" alt="${esc(item.name)}" width="480" height="480">` : foodArt(foodKind(item.name, sectionTitleOf(item), item.desc));
   $("itemModal").classList.toggle("no-photo", !item.image);
   document.querySelector(".modal-scroll").scrollTop = 0;
+  /* Several long lists, like Veg, Meat and Cheese, take turns behind their names. */
+  const long = (item.options || []).filter((g) => g.type === "multi" && g.choices.length > 3), tabbed = long.length > 1 ? long : [];
+  const short = (g) => { const all = tabbed.map((x) => x.label.split(":")[0]); return tabbed.length && all.every((x) => x === all[0]) && g.label.includes(":") ? g.label.split(":").slice(1).join(":").trim() : g.label; };
+  const tabs = tabbed.length ? `<h3 class="tabs-title">${/topping/i.test(tabbed[0].label) ? "Add toppings" : "Add extras"}</h3><div class="option-tabs" role="group" aria-label="Kinds of extras">${tabbed.map((g, i) => `<button type="button" data-option-tab="${esc(g.id)}" aria-pressed="${i === 0}">${esc(short(g))} <span class="tab-price"></span><span class="tab-count"></span></button>`).join("")}</div>` : "";
   $("itemModalBody").innerHTML =
-    `<p id="itemModalDesc">${esc(item.desc)}</p>${item.dealLabel || item.meta ? `<p class="modal-deal-line">${esc([item.dealLabel, item.meta].filter(Boolean).join(" \u00b7 "))}</p>` : ""}${modalTags ? `<p class="item-tags">${modalTags}</p>` : ""}` + (item.options || []).map((group) => `
-    <fieldset class="option-group${isSizeGroup(group) && group.choices.length <= 4 ? ` is-tiles tiles-${group.choices.length}` : group.type === "multi" && group.choices.length > 3 ? " is-columns" : ""}" data-group="${esc(group.id)}">
-      <legend>${esc(group.label.replace(/^Extra Toppings: /i, "Extra toppings: "))}<span class="option-each"></span><span class="option-rule${group.required ? " is-needed" : ""}">${group.required ? "Choose one" : group.type === "multi" && group.max < group.choices.length ? `Up to ${group.max}` : "Optional"}</span></legend>
+    `<p id="itemModalDesc">${esc(item.desc)}</p>${item.dealLabel || item.meta ? `<p class="modal-deal-line">${esc([item.dealLabel, item.meta].filter(Boolean).join(" \u00b7 "))}</p>` : ""}${modalTags ? `<p class="item-tags">${modalTags}</p>` : ""}` + (item.options || []).map((group) => `${group === tabbed[0] ? tabs : ""}
+    <fieldset class="option-group${isSizeGroup(group) && group.choices.length <= 4 ? ` is-tiles tiles-${group.choices.length}` : " is-chips"}${tabbed.includes(group) ? " is-tabbed" : ""}" data-group="${esc(group.id)}"${tabbed.includes(group) && group !== tabbed[0] ? " hidden" : ""}>
+      <legend>${esc(group.label.replace(/^Extra Toppings: /i, "Extra toppings: "))}<span class="option-each"></span><span class="option-rule${group.required ? " is-needed" : ""}">${group.required ? "" : group.type === "multi" && group.max < group.choices.length ? `Up to ${group.max}` : ""}</span></legend>
       <div class="option-list">
       ${group.choices.map((c, idx) => `
         <label class="option-row">
@@ -1226,10 +1226,12 @@ function syncChoicePrices() {
     const n = choiceCents(c, labels), low = c.bySize && !sized ? Math.min(...Object.values(c.bySize).map(Number)) : n;
     el.closest(".option-row").querySelector(".option-price").textContent = g === size && !halves ? money(modalItem.priceCents + n)
       : c.half ? (sized ? "" : "from ") + money(modalItem.priceCents + low) : !sized && c.bySize ? `from +${money(low)}` : n ? "+" + money(n) : ""; }));
-  /* A list where everything costs the same says its price once, in the title. */
+  /* A list where everything costs the same says its price once, by its name. */
   document.querySelectorAll("#itemModalBody .option-group:not(.is-tiles)").forEach((set) => {
-    const all = [...set.querySelectorAll(".option-price")].map((x) => x.textContent), one = all.length > 3 && all[0] && all.every((x) => x === all[0]);
-    set.classList.toggle("one-price", !!one); set.querySelector(".option-each").textContent = one ? all[0].replace("+", "") + " each" : "";
+    const all = [...set.querySelectorAll(".option-price")].map((x) => x.textContent), one = all.length > 1 && all[0] && all.every((x) => x === all[0]);
+    set.classList.toggle("one-price", !!one); set.querySelector(".option-each").textContent = one ? all[0].replace("from +", "from ") : "";
+    const tab = document.querySelector(`[data-option-tab="${CSS.escape(set.dataset.group)}"]`), n = set.querySelectorAll("input:checked").length;
+    if (tab) { tab.querySelector(".tab-price").textContent = one ? all[0].replace("from ", "") : ""; tab.querySelector(".tab-count").textContent = n || ""; }
   });
 }
 function updateModalButton() {
@@ -1516,7 +1518,7 @@ function updatePlaceOrderButton() {
           : "Updating tax and delivery prices from the restaurant \u2014 one moment.")
         : !paymentConfigured()
         ? "Card payment isn't connected yet — the restaurant can't take online orders yet."
-        : "The kitchen starts once payment is confirmed.");
+        : "");
 }
 
 /* ---------- tracking ---------- */
@@ -1870,6 +1872,11 @@ $("itemModalBody").addEventListener("change", (e) => {
   updateModalButton();
 });
 $("itemModalBody").addEventListener("input", updateModalButton);
+$("itemModalBody").addEventListener("click", (e) => {
+  const tab = e.target.closest("[data-option-tab]"); if (!tab) return;
+  document.querySelectorAll("[data-option-tab]").forEach((b) => b.setAttribute("aria-pressed", String(b === tab)));
+  document.querySelectorAll("#itemModalBody .is-tabbed").forEach((set) => { set.hidden = set.dataset.group !== tab.dataset.optionTab; });
+});
 $("qtyMinus").addEventListener("click", () => { modalQty = Math.max(1, modalQty - 1); $("qtyValue").textContent = modalQty; updateModalButton(); });
 $("qtyPlus").addEventListener("click", () => { modalQty = Math.min(MAX_QTY, modalQty + 1); $("qtyValue").textContent = modalQty; updateModalButton(); });
 $("addToCartButton").addEventListener("click", () => {
@@ -2874,7 +2881,7 @@ function updatePaymentLabels() {
       : "";
   const stripeNote = $("paymentStripeNote");
   if (stripeNote) stripeNote.textContent =
-    "Pay by card, Apple Pay, or Google Pay. Payment is handled by Stripe — card details never touch our servers.";
+    "Secure payment by Stripe.";
 }
 /* Raw Stripe integration errors never reach the customer. Genuine
    card messages (declined, incorrect number…) are already plain. */
@@ -3328,10 +3335,9 @@ function fillRestaurantInfo() {
   const oc = openCloseHours();
   set("infoHours", !contentLoaded ? "" : oc ? (oc.always ? "Open 24 hours today" : `Open today ${oc.openLabel} – ${oc.closeLabel}`) : "Closed today");
   set("infoArea", RESTAURANT.deliveryZone.label
-    ? `Delivery: ${RESTAURANT.deliveryZone.label}${RESTAURANT.minimumDeliveryCents ? ` \u00b7 ${money(RESTAURANT.minimumDeliveryCents)} minimum` : ""}. Area is checked before payment.` : "");
+    || RESTAURANT.deliveryBaseFeeCents ? ["Delivery" + (RESTAURANT.deliveryZone.label ? ": " + RESTAURANT.deliveryZone.label : ""), RESTAURANT.deliveryBaseFeeCents ? "from " + money(RESTAURANT.deliveryBaseFeeCents) : "", RESTAURANT.minimumDeliveryCents ? money(RESTAURANT.minimumDeliveryCents) + " minimum" : ""].filter(Boolean).join(" \u00b7 ") : "");
   $("restaurantName").textContent = contentLoaded ? RESTAURANT.name : "";
   $("restaurantTitle").textContent = contentLoaded ? RESTAURANT.name : "";
-  $("restaurantMeta").textContent = String(RESTAURANT.address || "").split(",")[0].trim() || RESTAURANT.city || "";
   document.title = "Order — " + RESTAURANT.name;
   const hero = $("heroImage");
   if (hero) {
