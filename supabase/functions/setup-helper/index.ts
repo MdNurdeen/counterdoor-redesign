@@ -30,11 +30,11 @@ Deno.serve(async (req) => {
     const p = await onePhoto(c.url, c.site, fetch);
     return p ? new Response(p.bytes, { headers: { ...h, "content-type": p.type, "x-content-type-options": "nosniff" } }) : json({ error: "That photo could not be copied." }, 502);
   }
-  const { error } = await asUser.rpc("member_ai_begin", { p_kind: c.kind === "match" ? "photo" : c.kind });
+  const { error } = await asUser.rpc("member_ai_begin", { p_kind: c.kind === "match" || c.kind === "webmatch" ? "photo" : c.kind });
   if (error) return json({ error: error.message }, 403);
   /* The app asks for a job: the answer is kept on the server, so a phone that closes the connection can pick it up later. */
   if ((body as any)?.job === true && c.kind !== "find") {
-    const { data: job, error: no } = await asUser.rpc("member_ai_job_start", { p_kind: c.kind });
+    const { data: job, error: no } = await asUser.rpc("member_ai_job_start", { p_kind: c.kind === "webmatch" ? "match" : c.kind });
     if (no || !job) return json({ error: no?.message || "Try again." }, 403);
     const work = (async () => {
       let result: unknown;

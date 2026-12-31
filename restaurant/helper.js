@@ -194,18 +194,27 @@ function bindHelper(){
    checks every match. A dish that already has a photo is only changed when the owner picks it. */
 const PM={rows:null,busy:"",error:""};
 function photoMatchSheet(){
-  const items=menuItems(),row=(r,i)=>`<div class="hp-dish ${r.item||r.skip?"":"is-ask"}"><div class="row"><img class="thumb" src="${esc(r.src)}" alt="Photo ${i+1}"><div class="grow"><label for="pm${i}">${r.item&&!r.sure?"Check this one":r.item?"This looks like":"Which dish is this?"}</label>
+  const items=menuItems(),row=(r,i)=>`<div class="hp-dish ${r.item||r.skip?"":"is-ask"}"><div class="row"><img class="thumb" src="${esc(r.src)}" alt="Photo ${i+1}" referrerpolicy="no-referrer"><div class="grow"><label for="pm${i}">${r.item&&!r.sure?"Check this one":r.item?"This looks like":"Which dish is this?"}</label>
     <select id="pm${i}" data-pm="${i}"><option value="">Do not use this photo</option>${items.map(x=>`<option value="${esc(x.id)}" ${x.id===r.item?"selected":""}>${esc(x.name)}${x.photo_url?" (replaces its photo)":""}</option>`).join("")}</select></div></div></div>`;
   const n=PM.rows?PM.rows.filter(r=>r.item).length:0;
   openSheet(`<h2>Match my photos</h2><p class="sub">Save your food photos from Instagram or your phone, then pick them all here. AI matches each one to a dish, and you check.</p>
     ${PM.error?`<div class="note note-err" role="alert">${esc(PM.error)}</div>`:""}${PM.busy?`<p class="hp-busy" role="status"><i></i>${esc(PM.busy)}</p>`:""}
     ${PM.rows?PM.rows.map(row).join(""):""}
-    ${PM.rows&&PM.rows.length?`<button class="btn btn-p btn-block" id="pmSave" type="button" ${PM.busy||!n?"disabled":""}>Add ${n} photo${n===1?"":"s"}</button>`:`<label class="btn btn-p btn-block ${PM.busy?"is-off":""}" for="pmFiles">${icon("plus")}Pick photos</label><input id="pmFiles" type="file" accept="image/*" multiple hidden ${PM.busy?"disabled":""}>`}
+    ${PM.rows&&PM.rows.length?`<button class="btn btn-p btn-block" id="pmSave" type="button" ${PM.busy||!n?"disabled":""}>Add ${n} photo${n===1?"":"s"}</button>`:`<label class="btn btn-p btn-block ${PM.busy?"is-off":""}" for="pmFiles">${icon("plus")}Pick photos</label><input id="pmFiles" type="file" accept="image/*" multiple hidden ${PM.busy?"disabled":""}>
+      <div class="field"><label for="pmSite">Or look on your website</label><input id="pmSite" type="url" inputmode="url" value="${esc(PM.site||HP.site||"")}" placeholder="yourrestaurant.ca"></div>
+      <button class="btn btn-s btn-block" id="pmSiteBtn" type="button" ${PM.busy?"disabled":""}>Look for photos there</button>`}
     <button class="quiet btn-block" id="pmClose" type="button" ${PM.busy?"disabled":""}>Close</button>`,"side");
   const again=()=>{if(document.querySelector("#pmClose"))photoMatchSheet();};
-  $("pmClose").onclick=()=>{(PM.rows||[]).forEach(r=>URL.revokeObjectURL(r.src));PM.rows=null;PM.error="";closeSheet();};
+  $("pmClose").onclick=()=>{(PM.rows||[]).forEach(r=>{if(r.file)URL.revokeObjectURL(r.src);});PM.rows=null;PM.error="";closeSheet();};
   document.querySelectorAll("[data-pm]").forEach(s=>s.onchange=()=>{const r=PM.rows[+s.dataset.pm];r.item=s.value;r.sure=true;r.skip=!s.value;
     if(s.value)PM.rows.forEach(x=>{if(x!==r&&x.item===s.value){x.item="";x.skip=false;}});again();});
+  if($("pmSiteBtn"))$("pmSiteBtn").onclick=async()=>{const url=PM.site=$("pmSite").value.trim();PM.error="";if(!url){PM.error="Type your website first.";return again();}
+    PM.busy="Looking at the photos on your website. This can take a minute.";again();const used=new Set();
+    try{const d=await CD.setupHelper({kind:"webmatch",url,dishes:items.map(i=>i.name+(i.description?": "+i.description:""))});
+      if(!d.photos.length)PM.error="We could not find food photos on that website. Pick photos from your phone instead.";
+      else PM.rows=d.photos.map(m=>{const it=m.dish>=0?items[m.dish]:null,ok=it&&!it.photo_url&&!used.has(it.id);if(ok)used.add(it.id);return{url:m.url,src:m.url,item:ok?it.id:"",sure:!!(ok&&m.sure),skip:false};});}
+    catch(x){PM.error=String(x&&x.message||x);}
+    PM.busy="";again();};
   if($("pmFiles"))$("pmFiles").onchange=async e=>{
     const files=[...e.target.files].slice(0,60);if(!files.length)return;PM.error="";PM.rows=[];
     const dishes=items.map(i=>i.name+(i.description?": "+i.description:"")),used=new Set();
@@ -220,7 +229,7 @@ function photoMatchSheet(){
   if($("pmSave"))$("pmSave").onclick=async()=>{
     const todo=PM.rows.filter(r=>r.item);let done=0;PM.error="";
     try{for(const r of todo){PM.busy=`Adding ${done+1} of ${todo.length}`;again();const i=menuItems().find(x=>x.id===r.item);if(!i)continue;
-      const url=await CD.uploadImage(await cropSquare(r.file,1),"item");
+      const url=await CD.uploadImage(await cropSquare(r.file||await CD.copyPhoto(r.url,/^https?:/i.test(PM.site)?PM.site:"https://"+PM.site),1),"item");
       await CD.upsertMenuItem({id:i.id,client_key:i.client_key,group_id:i.group_id,name:i.name,description:i.description||"",price_cents:i.price_cents,photo_url:url,is_offer:!!i.is_offer,offer:i.offer||{},tags:i.tags||[],allergen_tags:i.allergen_tags||[],in_stock:i.in_stock!==false,sort_order:i.sort_order||0},true);
       done++;r.saved=true;}}
     catch(x){PM.error=`${done} added. `+String(x&&x.message||x);}
