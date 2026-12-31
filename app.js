@@ -677,7 +677,7 @@ function photoTag(item, sizes, eager) {
   const local = photo.startsWith("images/");
   return `<img src="${esc(photo)}"${local ? ` srcset="${esc(photo.replace(/\.jpg$/, "-320.jpg"))} 320w, ${esc(photo)} 480w"` : ""} sizes="${sizes}" alt="${esc(item.name)}" loading="${eager ? "eager" : "lazy"}" decoding="async" width="320" height="320">`;
 }
-const SHAPE_SIZES = { deal: "168px", card: "180px", row: "72px" };
+const SHAPE_SIZES = { deal: "200px", card: "(min-width: 700px) 240px, 180px", row: "72px" };
 function itemCard(item, isDeal, shape) {
   const kind = isDeal ? "deal" : shape || "row";
   const offerLabel = item.dealLabel || (item.isOffer ? (item.badge || "Deal") : "");
@@ -818,6 +818,12 @@ function deliveryOfferCents(km, foodCents, feeCents) {
   const best = Math.max(within > 0 && km != null && km <= within ? feeCents : 0,
     over > 0 && foodCents >= over ? feeCents : 0, off > 0 ? off : 0);
   return Math.min(Math.max(feeCents, 0), best);
+}
+function deliveryHow(km, full, off) {
+  const inc = RESTAURANT.deliveryIncludedKm, extra = Math.max(0, Math.ceil(Math.round((km - inc) * 100) / 100)), per = RESTAURANT.deliveryPerKmCents;
+  const parts = [`${money(RESTAURANT.deliveryBaseFeeCents)} for the first ${inc} km`];
+  if (extra && per) parts.push(`${money(extra * per)} for ${extra} km more`);
+  return parts.join(" + ") + (off ? `, less ${money(off)} paid by the restaurant` : "") + ".";
 }
 function deliveryOfferText(km, foodCents) {
   const o = RESTAURANT.deliveryOffers || {};
@@ -1029,6 +1035,9 @@ function renderCart() {
   const offerTxt = t.deliveryOff ? deliveryOfferText(state.deliveryDistanceKm, t.subtotal) : "";
   const feeShown = !t.deliveryFeeKnown ? "" : t.deliveryOff && !t.deliveryFee ? "Free" : money(t.deliveryFee);
   if (offerTxt) $("deliveryFeeLabel").textContent = `${feeLabel}: ${offerTxt}, was ${money(t.deliveryFullFee)}`;
+  /* How the price is made up, in one line under it (Noor, Dec 31: "with what calculations?"). */
+  $("sumDeliveryHow").textContent = state.fulfilment === "delivery" && t.deliveryFeeKnown && t.deliveryFullFee ? deliveryHow(state.deliveryDistanceKm, t.deliveryFullFee, t.deliveryOff) : "";
+  $("sumDeliveryHow").hidden = !$("sumDeliveryHow").textContent;
   $("deliveryFeeValue").textContent = t.deliveryFeeKnown ? feeShown : state.deliveryOutsideArea ? "Outside delivery area" : "By distance at checkout";
   const feeNote = $("deliveryFeeNote");
   if (feeNote) feeNote.textContent = t.count === 0 ? ""

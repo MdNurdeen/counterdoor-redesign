@@ -34,7 +34,8 @@
   try { channel = new BroadcastChannel("counterdoor-platform"); } catch (e) {}
   let lastError = "";
   let ordersError = ""; // orders-read failure, isolated from membership/PIN setup
-  let ordersCapped = false;
+  let ordersCapped = false, ordersFrom = 0; /* only the newest 100 orders are kept here; ordersFrom is the time of the oldest of them */
+  let older = []; /* past orders the owner asked for in History: kept in memory only */
   let lastSyncAt = 0;
   let membership = null; // {role, restaurantId, email} after sign-in
   /* Restaurant setup/lock screens do not need orders. The v2 app
@@ -176,7 +177,7 @@
   function setSession(sess) {
     try {
       if (sess) localStorage.setItem(SESSION_KEY, JSON.stringify(sess));
-      else localStorage.removeItem(SESSION_KEY);
+      else { localStorage.removeItem(SESSION_KEY); older = []; }
     } catch (e) {}
   }
   async function authHeader() {
@@ -189,8 +190,13 @@
           body: JSON.stringify({ refresh_token: sess.refresh_token }),
         });
         if (res.ok) { sess = await res.json(); setSession(sess); }
-        else { setSession(null); sess = null; }
-      } catch (e) { /* keep old token; request below surfaces the error */ }
+        /* Only a real refusal signs this device out. A busy or broken server is not one: keep the sign-in and try again.
+           Another tab may have renewed it first, and then the stored sign-in is already a newer one. */
+        else if ([400, 401, 403].includes(res.status)) {
+          const now = getSession();
+          if (now && now.refresh_token !== sess.refresh_token) sess = now; else { setSession(null); sess = null; }
+        } else if (sess.expires_at * 1000 < Date.now()) { const err = new Error("Server error " + res.status); err.status = res.status; throw err; }
+      } catch (e) { if (e && e.status) throw e; /* no internet: keep the old token, the request below says so */ }
     }
     if (sess && sess.expires_at && sess.expires_at * 1000 < Date.now() && !sess.refresh_token) {
       setSession(null); sess = null;
@@ -355,7 +361,7 @@
     } else {
       shelf = await rpc("get_public_shelf", { p_slug: slug });
     }
-    let remoteOrders = [];
+    let remoteOrders = [], allOrders = false;
     if (ordersEnabled && getSession() && (!CONFIG.restaurantApp || (membership && membership.role))) {
       /* Orders-read failure is isolated: membership, PIN setup and
          the shelf still load; the owner sees plain words, never the
@@ -366,7 +372,16 @@
         const rows = await request(
           "/rest/v1/orders?select=*&order=placed_at.desc&limit=100", { method: "GET" });
         ordersCapped = !!(rows && rows.length >= 100);
+        ordersFrom = ordersCapped ? new Date(rows[rows.length - 1].placed_at).getTime() : 0;
+        /* An order that is still open never drops off the board, however many came after it (one for next week, on a busy day). */
+        if (ordersCapped) {
+          const have = new Set(rows.map((r) => r.id));
+          const open = await request("/rest/v1/orders?select=*&status=in.(new,preparing,ready,picked_up,delivering)&placed_at=lte." +
+            encodeURIComponent(rows[rows.length - 1].placed_at) + "&order=placed_at.desc&limit=100", { method: "GET" });
+          for (const r of open || []) if (!have.has(r.id)) rows.push(r);
+        }
         remoteOrders = await memberOrders(rows);
+        allOrders = true;
         ordersError = "";
       } catch (e) {
         ordersError = plainError(e && e.message || e);
@@ -407,6 +422,8 @@
       if (item.client_key) s.stock[item.client_key] = !!item.in_stock;
     }
     mergeRemoteOrders(s, remoteOrders);
+    /* The device keeps what the server just sent, not every order it ever saw. */
+    if (allOrders && ordersCapped) { const keep = new Set(remoteOrders.map((o) => o.id)); s.orders = s.orders.filter((o) => !o.synced || keep.has(o.id)); }
     lastSyncAt = Date.now();
     /* Identical shelf/orders/config: keep the exact DOM on screen.
        No save, no broadcast, no listener call — images, scroll,
@@ -424,12 +441,20 @@
   }
   async function memberOrders(rows) {
     if (!rows || !rows.length) return [];
-    const ids = rows.map((r) => r.id).join(",");
-    const [items, messages, refunds] = await Promise.all([
-      request("/rest/v1/order_items?select=*&order_id=in.(" + ids + ")", { method: "GET" }),
-      request("/rest/v1/messages?select=*&order_id=in.(" + ids + ")&order=created_at", { method: "GET" }),
-      request("/rest/v1/refunds?select=*&order_id=in.(" + ids + ")", { method: "GET" }),
-    ]);
+    /* The server answers with at most 1,000 rows at a time: ask for the next page while a page is full, and 100 orders at a time. */
+    const allOf = async (table, sort) => {
+      const out = [];
+      for (let i = 0; i < rows.length; i += 100) {
+        const ids = rows.slice(i, i + 100).map((r) => r.id).join(",");
+        for (let from = 0; ; from += 1000) {
+          const page = await request("/rest/v1/" + table + "?select=*&order_id=in.(" + ids + ")&order=" + sort + (from ? "&offset=" + from : ""), { method: "GET" });
+          out.push(...(page || []));
+          if (!page || page.length < 1000) break;
+        }
+      }
+      return out;
+    };
+    const [items, messages, refunds] = await Promise.all([allOf("order_items", "id"), allOf("messages", "created_at,id"), allOf("refunds", "created_at,id")]);
     const menuKeys = {};
     try {
       const shelfItems = await request(
@@ -577,7 +602,7 @@
     status() {
       const sess = getSession();
       const shownError = lastError || ordersError;
-      return { mode: Engine.mode, lastError: shownError, ordersError, ordersCapped, lastSyncAt,
+      return { mode: Engine.mode, lastError: shownError, ordersError, ordersCapped, ordersFrom, lastSyncAt,
                signedIn: !!sess,
                email: (membership && membership.email) ||
                       (sess && sess.user && sess.user.email) || "",
@@ -912,7 +937,18 @@
       return out;
     },
     listOrders() { return load().orders.slice(); },
-    getOrder(id) { const s = load(); return clone(findOrder(s, id)); },
+    getOrder(id) { const s = load(); return clone(findOrder(s, id) || older.find((o) => o.id === id)); },
+    /* Finished orders older than the newest 100, 50 at a time; with words, only the ones that match. */
+    async olderOrders({ before, find } = {}) {
+      const w = String(find || "").replace(/[^\p{L}\p{N} '-]/gu, " ").replace(/\s+/g, " ").trim();
+      let path = "/rest/v1/orders?select=*&status=not.in.(awaiting_payment,new,preparing,ready,picked_up,delivering)&order=placed_at.desc&limit=50";
+      if (before) path += "&placed_at=lt." + encodeURIComponent(new Date(before).toISOString());
+      if (w) { const q = encodeURIComponent('"*' + w + '*"'); path += "&or=(" + ["order_number", "customer_name", "customer_phone", "delivery_address->>text"].map((k) => encodeURIComponent(k) + ".ilike." + q).join(",") + ")"; }
+      const rows = await request(path, { method: "GET" }), out = await memberOrders(rows);
+      older = older.filter((o) => !out.some((n) => n.id === o.id)).concat(out);
+      return { orders: out, more: !!rows && rows.length === 50 };
+    },
+    money(fromIso) { return rpc("member_money", { p_restaurant_id: load().restaurantUuid, p_from: fromIso }); },
     /* Place an order awaiting payment. Optimistic cache copy; the
        server recomputes money and the real QFC id replaces the temp id
        via alias, so getOrder(tempId) keeps working. The order only

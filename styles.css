@@ -153,6 +153,9 @@ mark { background: var(--wait-wash); color: inherit; }
 .is-card { display: grid; align-content: start; } .is-card > .item-photo, .is-card > .add-wrap { grid-area: 1 / 1; } .is-card > .add-wrap { align-self: end; justify-self: end; margin: 8px; }
 .is-card .add-button, .is-deal .add-button { background: var(--ground); }
 
+/* On a phone, a last dish that is alone on its row lies on its side, so no half of the screen is empty. */
+@media (max-width: 699px) { .grid-card > .is-card:last-child:nth-child(odd) { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; align-items: center; } .grid-card > .is-card:last-child:nth-child(odd) > .item-body { padding: 0; } }
+
 /* A round plus. After the first one it becomes minus, number, plus. */
 .add-button { position: relative; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--wash); color: var(--ink); }
 .add-button::after { content: ""; position: absolute; inset: -5px; }
@@ -169,10 +172,10 @@ mark { background: var(--wait-wash); color: inherit; }
 .is-deal { flex: 0 0 168px; min-width: 0; scroll-snap-align: start; }
 .is-deal > .item-photo { height: 112px; } .is-deal .food-art { width: 76px; height: 76px; }
 .is-deal > .item-body { padding-top: 8px; }
-.is-deal .item-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.is-deal .deal-label, .is-deal .item-facts { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.is-deal .item-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .is-deal > .add-wrap { position: absolute; right: 8px; top: 68px; }
 
+.sum-how { margin: -4px 0 6px; }
 .story-card { margin-top: 24px; padding: 20px; border-radius: var(--round-photo); background: var(--wash); }
 .story-card > p { margin-top: 8px; max-width: 60ch; }
 .empty-state { padding: 40px 0; display: grid; justify-items: start; gap: 10px; }
@@ -394,7 +397,7 @@ input[type="radio"], input[type="checkbox"] { width: 20px; height: 20px; margin:
   .top-in { padding-right: 16px; }
   .order-again { grid-template-columns: 1fr auto; align-items: center; }
   .order-again-actions > .btn { flex: 0 1 auto; }
-  .grid-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 32px; } .grid-card { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px 16px; }
+  .grid-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 32px; } .grid-card { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 22px 16px; }
   .is-deal { flex-basis: 200px; }
   .is-deal > .item-photo { height: 128px; }
   .is-deal > .add-wrap { top: 84px; }

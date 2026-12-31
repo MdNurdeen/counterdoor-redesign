@@ -233,8 +233,13 @@
           body: JSON.stringify({ refresh_token: sess.refresh_token }),
         });
         if (res.ok) { sess = await res.json(); setSession(sess); }
-        else { setSession(null); sess = null; }
-      } catch (e) { /* keep old token; request below surfaces the error */ }
+        /* Only a real refusal signs this device out. A busy or broken server is not one: keep the sign-in and try again.
+           Another tab may have renewed it first, and then the stored sign-in is already a newer one. */
+        else if ([400, 401, 403].includes(res.status)) {
+          const now = getSession();
+          if (now && now.refresh_token !== sess.refresh_token) sess = now; else { setSession(null); sess = null; }
+        } else if (sess.expires_at * 1000 < Date.now()) { const err = new Error("Server error " + res.status); err.status = res.status; throw err; }
+      } catch (e) { if (e && e.status) throw e; /* no internet: keep the old token, the request below says so */ }
     }
     /* Expired session with no refresh token (shared-origin owner
        session on the customer page): fall back to anon instead of

@@ -76,14 +76,14 @@ function helperFindCard(){
   if(S.editingSetup||(rest()||{}).address)return "";
   const m=HP.matches;
   return `<div class="card hp" id="hpFindCard"><h2>Find my restaurant</h2>
-    <p class="hint">Type the name and town. We look up the address, phone, hours and website, and you check them.</p>
+    <p class="hint">We look up the address, phone and hours. You check them.</p>
     <div class="grid2 stack"><div class="field"><label for="hpName">Restaurant name</label><input id="hpName" type="text" value="${esc(HP.name||"")}" placeholder="e.g. Punjabi Kitchen"></div>
       <div class="field"><label for="hpPlace">Town or address</label><input id="hpPlace" type="text" value="${esc(HP.place||"")}" placeholder="e.g. Halifax"></div></div>
     ${hpErr()}${hpBusy()}
     <button class="btn btn-p btn-block" id="hpFindBtn" type="button" ${HP.busy?"disabled":""}>${m?"Search again":"Find it"}</button>
     ${m?m.length?`<h3>Is this you?</h3>`+m.map((x,i)=>`<div class="hp-match"><b>${esc(x.name)}</b><span>${esc(x.address||"Address not found")}</span><span>${esc(x.phone||"Phone not found")}</span>
       <button class="btn btn-s" data-hp-yes="${i}" type="button">Yes, this is mine</button></div>`).join("")
-      :`<p class="hint">Nothing found. Check the spelling, or fill in the form below.</p>`:""}</div>`;
+      :`<p class="hint">Nothing found. Check the spelling, or type it yourself.</p>`:""}</div>`;
 }
 /* The hours found, in the shape the app saves. A day that is unknown, or has two parts, is left without times so the owner has to set it. */
 function helperHours(){
@@ -111,7 +111,7 @@ function helperMenuCard(){
   const site=knownSite();
   if(HP.rows)return helperReview();
   return helperLeftCard()+`<div class="card hp"><h2>Fill my menu for me</h2>
-    <p class="hint">Add photos of your paper menu, a PDF, or your website. Add more than one and we compare the prices.</p>
+    <p class="hint">From photos, a PDF or your website.</p>
     ${HP.sources.map((s,i)=>`<div class="hp-src"><span class="grow"><b>${esc(s.label)}</b><br><span class="hint">${s.items.length} dishes read${(s.left||[]).length?`. ${s.left.length} thing${s.left.length===1?"":"s"} did not fit`:""}</span></span><button class="quiet" data-hp-drop="${i}" type="button">Remove</button></div>`).join("")}
     ${hpErr()}${hpBusy()}
     <div class="field"><label for="hpLabel">These photos show</label><select id="hpLabel">${["Paper menu","DoorDash screenshots","Uber Eats screenshots","Skip screenshots","Other"].map(l=>`<option ${HP.label===l?"selected":""}>${l}</option>`).join("")}</select></div>
@@ -146,7 +146,7 @@ function helperReview(){
 async function hpRun(label,fn){
   if(HP.busy)return;HP.busy=label;HP.error="";
   /* Keep what the owner already typed in the form below while the screen is drawn again. */
-  const draw=()=>{const keep=S.step===2?["rName","rAddress","rPhone","rLogo","rGst"].map(i=>[i,$(i)&&$(i).value]):[];render();keep.forEach(([i,v])=>{if(v!=null&&$(i))$(i).value=v;});};
+  const draw=()=>{const keep=S.step===2?["rName","rAddress","rPhone","rGst"].map(i=>[i,$(i)&&$(i).value]):[];render();keep.forEach(([i,v])=>{if(v!=null&&$(i))$(i).value=v;});};
   draw();
   try{await fn();}catch(e){HP.error=String(e&&e.message||e);}finally{HP.busy="";draw();}
 }
@@ -169,7 +169,7 @@ function bindHelper(){
   const on=(id,fn)=>{const b=$(id);if(b)b.onclick=fn;},each=(k,fn)=>document.querySelectorAll(`[data-hp-${k}]`).forEach(b=>b.onclick=()=>fn(b.getAttribute("data-hp-"+k)));
   on("hpFindBtn",()=>{HP.name=$("hpName").value.trim();HP.place=$("hpPlace").value.trim();if(HP.name.length<2){HP.error="Type your restaurant name first.";return render();}
     hpRun("Looking it up. This can take a minute.",async()=>{HP.matches=(await CD.setupHelper({kind:"find",name:HP.name,place:HP.place})).matches;});});
-  each("yes",i=>{const m=HP.matches[+i];HP.found=m;HP.site=m.website||"";hpKeep();
+  each("yes",i=>{const m=HP.matches[+i];HP.found=m;HP.site=m.website||"";hpKeep();S.typeSelf=true;render();
     $("rName").value=m.name;if(m.address)$("rAddress").value=m.address;if(m.phone)$("rPhone").value=m.phone;
     toast("Filled in below. Check it, then save.");$("rName").scrollIntoView({block:"center",behavior:"smooth"});});
   if($("hpLabel"))$("hpLabel").onchange=e=>{HP.label=e.target.value;};
