@@ -42,7 +42,7 @@
 html { font-size: 100%; -webkit-text-size-adjust: 100%; }
 html.large-text { font-size: 120%; }
 body { margin: 0; background: var(--ground); color: var(--ink); font: 400 .9375rem/1.4 var(--text); -webkit-font-smoothing: antialiased; }
-body.has-bottom-bar { padding-bottom: calc(88px + var(--foot)); }
+body.has-bottom-bar { padding-bottom: calc(80px + var(--foot)); }
 body.no-scroll { overflow: hidden; }
 h1, h2, h3, p, ul, ol, fieldset, legend { margin: 0; padding: 0; border: 0; min-width: 0; }
 ul, ol { list-style: none; }
@@ -120,17 +120,17 @@ mark { background: var(--wait-wash); color: inherit; }
 .chip-btn.is-active { background: var(--ink); color: var(--ground); }
 .search-status { padding-top: 16px; color: var(--ink-2); }
 
-/* Sections: round pictures. While scrolling the pictures slide away and only the names stay. */
-.category-nav { position: sticky; z-index: 20; top: -78px; display: flex; gap: 2px; margin: 0 calc(var(--gutter) * -1); padding: 14px calc(var(--gutter) - 11px) 0; overflow-x: auto; scrollbar-width: none; background: var(--ground); }
+/* Sections: round pictures that stay at the top while scrolling (Noor, Dec 31). */
+.category-nav { position: sticky; z-index: 20; top: 0; display: flex; gap: 2px; margin: 0 calc(var(--gutter) * -1); padding: 10px calc(var(--gutter) - 11px) 0; overflow-x: auto; scrollbar-width: none; background: var(--ground); }
 .category-nav.is-stuck { box-shadow: 0 1px 0 var(--line); }
 .category-nav::-webkit-scrollbar { display: none; }
 .category-link { flex: none; width: 82px; display: grid; justify-items: center; align-content: start; color: var(--ink); text-align: center; text-decoration: none; }
 .category-pic { display: grid; place-items: center; width: 60px; height: 60px; overflow: hidden; border-radius: 50%; background: var(--tint); } .category-pic > img { width: 100%; height: 100%; object-fit: cover; } .category-pic > .food-art { width: 42px; height: 42px; }
 .category-link.is-active > .category-pic { box-shadow: 0 0 0 2px var(--ground), 0 0 0 4px var(--brand); }
-.category-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: 6px 0 8px; height: 34px; font-size: .78rem; line-height: 17px; font-weight: 500; } .category-link.is-active > .category-name { font-weight: 700; }
+.category-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: 6px 0 4px; height: 34px; font-size: .78rem; line-height: 17px; font-weight: 500; } .category-link.is-active > .category-name { font-weight: 700; }
 
 /* ---------- the menu: a picture, the name, the price ---------- */
-.menu-section { padding-top: 14px; scroll-margin-top: 44px; }
+.menu-section { padding-top: 14px; scroll-margin-top: 112px; }
 .menu-section > h2 { margin-bottom: 4px; }
 .menu-item { position: relative; cursor: pointer; }
 .menu-item:focus-visible { border-radius: var(--round); }
@@ -194,7 +194,7 @@ mark { background: var(--wait-wash); color: inherit; }
 .app-version { margin-top: 36px; color: var(--ink-2); font-size: .875rem; }
 
 /* ---------- cart bar ---------- */
-.cart-bar { position: fixed; z-index: 40; left: var(--gutter); right: var(--gutter); bottom: calc(14px + var(--foot)); display: flex; align-items: center; justify-content: space-between; gap: 28px; min-height: 56px; padding: 0 22px; border-radius: 99px; background: var(--brand); color: var(--on-brand); font-weight: 600; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 100vmax transparent, 0 20px 0 14px var(--ground); } .cart-bar > :last-child { font-weight: 500; }
+.cart-bar { position: fixed; z-index: 40; left: var(--gutter); right: var(--gutter); bottom: max(10px, calc(var(--foot) - 14px)); display: flex; align-items: center; justify-content: space-between; gap: 28px; min-height: 56px; padding: 0 22px; border-radius: 99px; background: var(--brand); color: var(--on-brand); font-weight: 600; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 100vmax transparent, 0 20px 0 14px var(--ground); } .cart-bar > :last-child { font-weight: 500; }
 .order-panel { display: none; }
 
 /* ---------- cart, checkout and tracking share one column ---------- */
@@ -222,7 +222,7 @@ mark { background: var(--wait-wash); color: inherit; }
 .warning-note { padding: 12px 14px; border-radius: var(--round); background: var(--wait-wash); color: var(--wait); font-weight: 500; }
 .warning-note + * { margin-top: 12px; }
 .status-warning { color: var(--wait); } .status-error { color: var(--danger); font-weight: 500; } .status-success { color: var(--brand-text); }
-.cart-foot, .checkout-sticky-bar { position: fixed; z-index: 40; left: 0; right: 0; bottom: 0; padding: 8px max(var(--gutter), calc((100vw - 568px) / 2)) calc(18px + var(--foot)); background: var(--ground); }
+.cart-foot, .checkout-sticky-bar { position: fixed; z-index: 40; left: 0; right: 0; bottom: 0; padding: 8px max(var(--gutter), calc((100vw - 568px) / 2)) max(12px, calc(var(--foot) - 12px)); background: var(--ground); }
 .cart-foot .btn, .checkout-sticky-bar .btn { min-height: 56px; width: 100%; }
 
 /* ---------- a dish ---------- */
@@ -243,7 +243,7 @@ mark { background: var(--wait-wash); color: inherit; }
 .option-group > legend { font-size: 1.125rem; font-weight: 700; margin-bottom: 10px; }
 input[type="radio"], input[type="checkbox"] { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--ink); }
 .pairs-well { margin: 20px 0 12px; }
-.modal-foot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; padding: 8px var(--gutter) calc(18px + var(--foot)); }
+.modal-foot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; padding: 8px var(--gutter) max(12px, calc(var(--foot) - 12px)); }
 .modal-foot .btn { min-height: 56px; justify-content: space-between; padding-inline: 22px; font-variant-numeric: tabular-nums; } .modal-foot .btn.is-waiting { justify-content: center; } .qty-stepper > button { height: 56px; }
 
 /* ---------- fields ---------- */
@@ -453,8 +453,12 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, te
 .option-row:has(:checked) { background: var(--ink); color: var(--ground); } .option-row:has(:checked) .option-price { color: inherit; } .option-row:has(:focus-visible) { outline: 3px solid var(--brand-text); outline-offset: 2px; }
 .is-tiles > .option-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); } .tiles-2 > .option-list, .tiles-4 > .option-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .is-tiles .option-row { display: grid; justify-items: center; align-content: center; gap: 0; min-height: 64px; padding: 6px; border-radius: 16px; font-weight: 600; text-align: center; } .is-tiles .option-price { font-size: .875rem; font-weight: 500; }
-.tabs-title { margin-top: 22px; font: 700 1.125rem/1.35 var(--sign); } .option-tabs { display: flex; gap: 22px; margin-top: 4px; overflow-x: auto; scrollbar-width: none; }
-.option-tabs > button { flex: none; min-height: 44px; font-weight: 600; color: var(--ink-2); border-bottom: 2px solid transparent; border-top: 2px solid transparent; } .option-tabs > [aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--ink); } .tab-price { font-weight: 500; font-variant-numeric: tabular-nums; }
+.tabs-title { margin-top: 22px; font: 700 1.125rem/1.35 var(--sign); } .option-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; padding: 4px; border-radius: 14px; background: var(--wash); }
+.option-tabs > button { --c: var(--ink-2); flex: 1 1 84px; min-height: 54px; padding: 6px; border-radius: 10px; font-weight: 600; line-height: 1.3; color: var(--ink); }
+.option-tabs > button::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; background: var(--c); }
+.option-tabs > .tab-veg { --c: #23894a; } .option-tabs > .tab-meat { --c: #cf3529; } .option-tabs > .tab-cheese { --c: #e5a800; } .option-tabs > .tab-other::before { display: none; }
+.option-tabs > [aria-pressed="true"] { font-weight: 700; background: var(--ground); box-shadow: 0 0 0 1.5px var(--ink); }
+.tab-price { display: block; font-size: .8125rem; font-weight: 500; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .tab-count:not(:empty) { display: inline-block; min-width: 20px; margin-left: 4px; padding: 1px 5px; border-radius: 99px; background: var(--ink); color: var(--ground); font-size: .75rem; line-height: 18px; }
 .option-group.is-tabbed { margin-top: 12px; } .is-tabbed > legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .option-group.is-missing > legend { color: var(--stop, #b3261e); } .option-group.is-missing .option-row { box-shadow: inset 0 0 0 1.5px var(--danger); }
