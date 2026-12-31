@@ -8,7 +8,7 @@
 
 ## Type
 
-- Geist everywhere, in both apps. Body is 15px, details are 14px, and page headings are 22 to 26px. Only the money total is larger (32px). Nothing is smaller than 14px.
+- The ordering page uses Libre Franklin (Noor, Dec 31: a more formal typeface). The restaurant app uses Geist. Body is 15px, details are 14px, and page headings are 22 to 26px. Only the money total is larger (32px). Nothing is smaller than 14px.
 - Owners can choose Clean, Classic serif, Soft and round, or Friendly. The stored values are `system`, `serif`, `rounded` and `humanist`. Any other stored value shows as Clean.
 
 ## Colour
@@ -26,6 +26,10 @@ Tokens are at the top of `styles.css` and `restaurant/app.css`, with a light and
 7. If something is not connected, say so.
 8. If saving fails, say so where the person is looking. Never show success first.
 9. Motion is one short rise on the dish sheet, and it is off when the device asks for less motion.
+
+## The ordering page since 3.9.0 (Noor approved the design, Dec 31)
+
+One small header. The menu reads like a printed list: size prices on the row, a 72px photo on the left only when there is one. The restaurant's colour is for the main button. Checkout is one page, and its button names the next thing missing. On a computer the order stays beside the menu. The big time on tracking is the kitchen's own promise, never a guess of the driver's arrival. Details may be 13px here.
 
 ## Menu shapes
 
