@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.13.0";
+const VERSION="v3.13.1";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -1769,6 +1769,7 @@ function deliveryPage(){
   const busy=k=>d.busy===k?"disabled":"";
   return `<h2>Delivery companies</h2>
   <p class="sub">Delivery companies pick up your delivery orders. You choose who goes first.</p>
+  <p class="hint">Have your own drivers? Set them up as your own company in the delivery app, then connect that company here.</p>
   ${!DL?`<div class="note note-err">This screen did not load. Refresh the page.</div>`:""}
   <div class="card">
     ${switchRow("dlvOn","Send orders to delivery companies",on?"Delivery orders go to your companies below.":"Off: delivery orders stay with you, as today.",on)}
