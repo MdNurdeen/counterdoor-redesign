@@ -2882,10 +2882,36 @@ function updateSurfaceAmount(surf, amount) {
   surf.amount = amount;
 }
 function paymentConfigured() {
-  return !!(CD && CD.config && CD.config.stripePublishableKey);
+  return !!(CD && CD.config && CD.config.stripePublishableKey && (paymentIsTest() || payAccount()));
 }
 function paymentIsTest() {
   return !!(CD && CD.config && /^pk_test/.test(CD.config.stripePublishableKey || ""));
+}
+/* The restaurant's own Stripe account. Without one, test payments use CounterDoor's; real cards are never taken. */
+function payAccount() {
+  const p = (CD && CD.getConfig && CD.getConfig().pay) || {};
+  return p[paymentIsTest() ? "test" : "live"] || null;
+}
+let stripeFor = null;
+/* One Stripe form belongs to one account. If the restaurant just connected its bank, the open form is made again. */
+function stripeNow(Ctor) {
+  const account = payAccount();
+  if (!stripeClient || stripeFor !== account) {
+    Object.values(paySurfaces).forEach((s) => { s.elements = null; s.expressElements = null; s.amount = 0;
+      const w = $(s.expressWrapId); if (w) w.hidden = true; });
+    stripeClient = Ctor(CD.config.stripePublishableKey, account ? { stripeAccount: account } : undefined);
+    stripeFor = account;
+  }
+  return stripeClient;
+}
+/* The server decides which account is paid. Never confirm a card on another one. */
+async function sameAccount(started) {
+  if ((started.account || null) === stripeFor) return started.client_secret;
+  try { await CD.syncNow(); } catch (e) { /* the next try asks again */ }
+  stripeClient = null; stripeFor = null;
+  Object.values(paySurfaces).forEach((s) => { s.elements = null; s.expressElements = null; s.amount = 0; });
+  setTimeout(() => { ensureCheckoutPaymentElement().catch(() => {}); syncTrackingFromEngine(); }, 0);
+  throw new Error("The card form was updated. Enter your card again. Nothing was charged.");
 }
 function updatePaymentLabels() {
   const setupNote = $("paymentSetupNote");
@@ -3000,6 +3026,7 @@ new MutationObserver(() => {
 async function ensurePaymentElement(surface, amountCents) {
   const surf = paySurfaces[surface];
   const amount = Math.max(0, Math.round(amountCents || 0));
+  if (surf.elements && stripeFor !== payAccount()) { surf.elements = null; surf.expressElements = null; surf.amount = 0; }
   if (surf.elements) {
     if (amount > 0 && amount !== surf.amount) updateSurfaceAmount(surf, amount);
     return surf.elements;
@@ -3008,7 +3035,7 @@ async function ensurePaymentElement(surface, amountCents) {
   if (amount <= 0) return null;
   surf.mounting = (async () => {
     const StripeCtor = await loadStripe();
-    if (!stripeClient) stripeClient = StripeCtor(CD.config.stripePublishableKey);
+    stripeNow(StripeCtor);
     /* No paymentMethodTypes: deferred Elements must match the
        server PaymentIntent's automatic_payment_methods, otherwise
        Stripe refuses confirmation. Dashboard-enabled methods
@@ -3114,7 +3141,7 @@ async function submitPaymentElement(surface, useExpress) {
   if (error) throw new Error(error.message || "Check the card details and try again.");
 }
 async function confirmWithElements(surface, orderId, useExpress) {
-  const clientSecret = await CD.createPaymentIntent(orderId);
+  const clientSecret = await sameAccount(await CD.createPaymentIntent(orderId));
   const result = await stripeClient.confirmPayment({
     elements: useExpress ? paySurfaces[surface].expressElements : paySurfaces[surface].elements,
     clientSecret,

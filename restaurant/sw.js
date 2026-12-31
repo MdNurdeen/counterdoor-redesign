@@ -2,10 +2,10 @@
    Caches are shared by every site on this address, so this worker only ever
    removes its own old caches. */
 const PREFIX = "counterdoor-kitchen-";
-const CACHE = PREFIX + "3.12.0";
-const SHELL = ["./", "index.html", "app.css", "app.js", "helper.js", "owner.js", "look.js", "counterdoor-engine.js", "delivery.js", "alerts.js", "change.js", "board.js",
+const CACHE = PREFIX + "3.13.0";
+const SHELL = ["./", "index.html", "app.css", "app.js", "helper.js", "owner.js", "payouts.js", "look.js", "counterdoor-engine.js", "delivery.js", "alerts.js", "change.js", "board.js",
   "maplibre/maplibre-gl.css", "maplibre/maplibre-gl-csp.js", "maplibre/maplibre-gl-csp-worker.js",
-  "../fonts/geist-latin.woff2", "manifest.webmanifest",
+  "../errors.js", "../fonts/geist-latin.woff2", "manifest.webmanifest",
   "icon.svg", "icon-192.png", "favicon-32.png"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE)
   .then((c) => Promise.allSettled(SHELL.map((u) => c.add(new Request(u, { cache: "reload" }))))).then(() => self.skipWaiting())));
@@ -15,8 +15,9 @@ self.addEventListener("activate", (e) => e.waitUntil(caches.keys()
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== self.location.origin) return;
-  /* The page itself is always checked with the server: phones kept an old copy for up to ten minutes after an update (Noor, Dec 28). */
-  const ask = e.request.mode === "navigate" ? new Request(e.request, { cache: "no-cache" }) : e.request;
+  /* The page and its code are always checked with the server: phones kept old copies for up to ten minutes after an update
+     (Noor, Dec 28), and once one old file beside new ones, so a new page was missing (Dec 31). */
+  const ask = e.request.mode === "navigate" || /\.(js|css)$/.test(url.pathname) ? new Request(e.request, { cache: "no-cache" }) : e.request;
   e.respondWith(fetch(ask).then((res) => {
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {}); }
     return res;

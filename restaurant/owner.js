@@ -62,7 +62,7 @@ function ownerGroups(){
       ["fee","bike","Delivery fee",!del?off:fee?"Set by "+fee.company:`${oMoney(c.fee_base_cents||500)} up to ${Number(c.fee_base_km||3)} km, then ${oMoney(c.fee_per_km_cents||100)} per km`],
       ["offers","tag","Delivery offers",!del?off:offersText()],
       ["tax","percent","Tax",pct(c.tax_rate_bp==null?1400:c.tax_rate_bp)+(c.tax_info&&c.tax_auto!==false?", automatic":", set by you")],
-      ["payments","bank","Payments and bank","Bank not connected","todo"]]],
+      payRow()]],
     ["Taking orders",[
       ["types","bag","Pickup and delivery",pick&&del?"Both on":pick?"Pickup only":del?"Delivery only":"Both off"],
       ["hours","clock","Opening hours",hoursText(c.hours)],
@@ -97,7 +97,7 @@ const OWNER_PAGES={
     body:c=>`<div class="card">${switchRow("set-swPickup","Pickup","Customers collect at the counter",c.pickup_enabled!==false)}${switchRow("set-swDelivery","Delivery","Orders go out with a delivery company",c.delivery_enabled!==false)}${fieldErr("set-swDelivery")}</div>`,
     read:()=>{const pickup_enabled=$("set-swPickup").classList.contains("on"),delivery_enabled=$("set-swDelivery").classList.contains("on");
       if(!pickup_enabled&&!delivery_enabled)fieldFail("set-swDelivery","Turn on pickup, delivery, or both. To stop orders for a while, pause them on the Orders screen.");return{pickup_enabled,delivery_enabled};}},
-  hours:{t:"Opening hours",s:"When customers can order.",body:()=>dayHours(),read:()=>readDayHours()},
+  hours:{t:"Opening hours",s:"When customers can order.",body:()=>`<button class="quiet" data-set-page="daysoff" type="button">Closed for a holiday? Add a day off</button>`+dayHours(),read:()=>readDayHours()},
   daysoff:{t:"Holidays and days off",s:"Customers cannot order for a day you are closed.",body:()=>daysOffPage(),own:true},
   cook:{t:"Cooking time",s:"The time a new order starts with. Staff can change it for each order.",
     body:c=>oField("prepMin","Minutes",realPrep(c.prep_default_min,PREP_DEFAULT),"From 5 to 180.","1"),read:()=>({prep_default_min:Math.round(oNum("prepMin","Cooking time",PREP_MIN,PREP_MAX))})},

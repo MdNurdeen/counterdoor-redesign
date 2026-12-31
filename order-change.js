@@ -67,7 +67,7 @@ async function mountChangeCard(o, c) {
   if (!paymentConfigured()) { note("Card payment isn't connected yet. Please call the restaurant."); return; }
   try {
     const Ctor = await loadStripe();
-    if (!stripeClient) stripeClient = Ctor(CD.config.stripePublishableKey);
+    stripeNow(Ctor);
     if (!$("changeCard")) return;
     const els = stripeClient.elements({ mode: "payment", amount: -c.back, currency: "cad", appearance: stripeLook() });
     els.create("payment").mount($("changeCard"));
@@ -76,7 +76,7 @@ async function mountChangeCard(o, c) {
       const all = $("substitutePanel").querySelectorAll("button"); all.forEach((b) => { b.disabled = true; }); note("Paying…");
       try {
         const v = await els.submit(); if (v.error) throw new Error(v.error.message);
-        const clientSecret = await CD.payChange(o.id);
+        const clientSecret = await sameAccount(await CD.payChange(o.id));
         const r = await stripeClient.confirmPayment({ elements: els, clientSecret, redirect: "if_required", confirmParams: { return_url: location.href } });
         if (r && r.error) throw new Error(r.error.message || "The payment did not go through. Nothing was charged.");
         markChangePaid(c.id); syncTrackingFromEngine();
