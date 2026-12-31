@@ -814,7 +814,7 @@
     },
     /* Sign-up helper. Its answers are already plain words, so they are shown as they are. */
     async setupHelper(body) {
-      const longOne = ["site", "photo", "match"].includes(body.kind);
+      const longOne = ["site", "photo", "match", "webmatch"].includes(body.kind);
       if (longOne) body = { ...body, job: true };
       const res = await fetch(CONFIG.supabaseUrl + "/functions/v1/setup-helper", { method: "POST", body: JSON.stringify(body), signal: AbortSignal.timeout(150000),
         headers: { apikey: CONFIG.anonKey, Authorization: await authHeader(), "Content-Type": "application/json" } })
