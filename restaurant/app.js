@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.22.0";
+const VERSION="v3.23.0";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -1986,6 +1986,8 @@ document.addEventListener("visibilitychange",()=>{
   const gone=hiddenAt?Date.now()-hiddenAt:0,idle=Date.now()-S.lastActivity;hiddenAt=0;
   if((S.role==="staff"&&gone>AWAY)||(S.role!=="staff"&&idle>IDLE[S.role]))lockApp();
 });
+/* Another tab opened a different restaurant: this one follows. */
+window.addEventListener("storage",e=>{if(e.key==="counterdoor-place"&&e.newValue&&e.newValue!==(membership()||{}).restaurantId)location.replace(location.pathname);});
 /* Locking in one tab locks the others too. */
 window.addEventListener("storage",e=>{
   if(e.key!==UNLOCK||e.newValue||!S.role)return;

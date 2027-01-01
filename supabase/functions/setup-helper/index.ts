@@ -1,4 +1,4 @@
-// CounterDoor — setup-helper. Helps an owner sign up: finds the restaurant, reads its menu.
+// PlateBy: setup-helper. Helps an owner sign up: finds the restaurant, reads its menu.
 // It only suggests. Nothing is saved here: the owner checks everything in the app, and the app saves it.
 // The AI key comes only from the Edge Function secret ANTHROPIC_API_KEY.
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -8,7 +8,7 @@ import { onePhoto } from "./photos.ts";
 const ORIGINS = ["https://order.plateby.com", "https://mdnurdeen.github.io"];
 Deno.serve(async (req) => {
   const o = req.headers.get("origin") || "";
-  const h = { "access-control-allow-origin": ORIGINS.includes(o) ? o : ORIGINS[0], "access-control-allow-headers": "authorization, apikey, content-type",
+  const h = { "access-control-allow-origin": ORIGINS.includes(o) ? o : ORIGINS[0], "access-control-allow-headers": "authorization, apikey, content-type, x-plateby-restaurant",
     "access-control-allow-methods": "POST, OPTIONS", vary: "origin" };
   const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...h, "content-type": "application/json" } });
   if (req.method === "OPTIONS") return new Response(null, { headers: h });
@@ -22,8 +22,9 @@ Deno.serve(async (req) => {
   try { body = await req.json(); } catch { return json({ error: "bad request" }, 400); }
   const c = checkBody(body);
   if ("error" in c) return json({ error: c.error }, 400);
+  const place = (req.headers.get("x-plateby-restaurant") || "").match(/^[0-9a-f-]{36}$/i)?.[0];
   const asUser = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
-    global: { headers: { Authorization: auth } }, auth: { persistSession: false, autoRefreshToken: false } });
+    global: { headers: { Authorization: auth, ...(place ? { "x-plateby-restaurant": place } : {}) } }, auth: { persistSession: false, autoRefreshToken: false } });
   if (c.kind === "image") { /* a copy of one photo from the owner's own website; no AI, so it does not count as a scan */
     const { data: own } = await asUser.from("restaurant_members").select("role").eq("role", "owner").limit(1);
     if (!own?.length) return json({ error: "Sign in again." }, 403);

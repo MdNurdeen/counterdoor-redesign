@@ -79,10 +79,29 @@ function ownerGroups(){
       ["details","store","Restaurant details",r.address||"Add your address",r.address?"":"todo"],
       ["pins","key","PINs",p.staff_set&&p.manager_set&&p.owner_set?"Staff, manager and owner":"Not all set"],
       ["device","screen","This device","Sound, light or dark"],
+      ["places","store","Your restaurants",CD.places().length>1?CD.places().length+" on this account":"Add another one"],
       planRow(),
       ["account","user","Account",status().email||"Sign out"]]]];
 }
+/* One account, more than one restaurant. Each has its own menu, orders, PINs and plan; this device shows one at a time. */
+function placesPage(){const list=CD.places(),now=(membership()||{}).restaurantId;
+  return `${list.length>1?`<div class="card">${list.map(p=>p.id===now?`<div class="place-row"><span class="grow"><b>${esc(p.name)}</b><span class="s">Open on this device</span></span>${icon("tick")}</div>`
+    :`<div class="place-row"><span class="grow"><b>${esc(p.name)}</b></span><button class="btn btn-s" data-place="${esc(p.id)}" type="button" aria-label="Open ${esc(p.name)}">Open</button></div>`).join("")}</div><p class="hint">This changes only this device. You need that restaurant's PIN.</p>`:""}
+    <div class="card"><div class="field"><label for="placeName">Add another restaurant</label><input id="placeName" type="text" maxlength="80" autocomplete="off" placeholder="e.g. Punjabi Kitchen Bedford">${fieldErr("placeName")}</div>
+    <p class="hint">It gets its own menu, orders, PINs and bank account. Each restaurant has its own PlateBy plan.</p>
+    <button class="btn btn-p btn-block" id="placeAdd" type="button">Add restaurant</button></div>`;}
+function openPlace(id){S.role=null;dropUnlock();if(CD.pinLock)CD.pinLock();
+  /* Two restaurants can have the same order number, so what was already seen is forgotten too. */
+  [seenKey,startKey,readKey].forEach(k=>{try{localStorage.removeItem(k);}catch(e){}});
+  CD.choosePlace(id);setTimeout(()=>location.replace(location.pathname),300);}
+function wirePlaces(){
+  document.querySelectorAll("[data-place]").forEach(b=>b.onclick=()=>{b.disabled=true;openPlace(b.dataset.place);});
+  const a=$("placeAdd");if(a)a.onclick=()=>{const name=$("placeName").value.trim();guard(async()=>{
+    if(name.length<2)fieldFail("placeName","Type the restaurant name.");
+    const r=await CD.addRestaurant(name);openPlace(r.restaurant_id);});};
+}
 const OWNER_PAGES={
+  places:{t:"Your restaurants",body:()=>placesPage(),own:true},
   minimum:{t:"Minimum order",s:"The smallest food total you deliver. Pickup has no minimum.",
     body:c=>oField("minimum","Minimum order ($)",((c.minimum_order_cents||0)/100).toFixed(2),"0 means no minimum."),
     read:()=>({minimum_order_cents:Math.round(oNum("minimum","Minimum order",0,1000)*100)})},
@@ -129,7 +148,7 @@ const ownerRow=(shown)=>([id,ic,t,v,todo])=>`<button class="set-row o-row" ${id=
     <span class="o-ic">${oIcon(ic)}</span><span class="grow"><b>${esc(t)}</b><span class="${todo?"o-todo":""}">${esc(v)}</span></span>${icon("chev")}</button>`;
 function bindOwner(){
   bindDaysOff();
-  const b=$("saveOwnerBtn");if(b)b.onclick=()=>guard(async()=>{await CD.updateRestaurantContent(OWNER_PAGES[S.setPage].read(cfg()));S.notice="Saved.";});
+  wirePlaces();const b=$("saveOwnerBtn");if(b)b.onclick=()=>guard(async()=>{await CD.updateRestaurantContent(OWNER_PAGES[S.setPage].read(cfg()));S.notice="Saved.";});
   const m=$("copyMon");if(m)m.onclick=()=>{const st=document.querySelector('.o-day[data-oday="mon"] select').value,o=$("set-open-mon").value,c=$("set-close-mon").value;
     document.querySelectorAll(".o-day").forEach(r=>{const s=r.querySelector("select");s.value=st;$("set-open-"+r.dataset.oday).value=o;$("set-close-"+r.dataset.oday).value=c;});};
 }
