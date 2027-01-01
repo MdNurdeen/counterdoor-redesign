@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.26.0";
+const VERSION="v3.26.1";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -1675,9 +1675,9 @@ function itemSheet(item,keepDraft){
     <textarea id="eiDesc" rows="3" maxlength="400">${esc(k.desc!=null?k.desc:item?item.description||"":"")}</textarea></div>
   <div class="card">
     ${switchRow("eiOffer","Deal / offer","Shows with a deal label on your page.",!!k.isOffer)}
-    <div class="grid2">
+    <div class="grid2" id="eiOfferBox" ${k.isOffer?"":"hidden"}>
       <div class="field"><label for="eiOfferLabel">Deal label</label>
-        <input id="eiOfferLabel" type="text" placeholder="e.g. Family bundle · Serves 4" value="${esc(k.offerLabel||"")}"></div>
+        <input id="eiOfferLabel" type="text" placeholder="e.g. Serves 4" value="${esc(k.offerLabel||"")}"></div>
       <div class="field"><label for="eiOfferBadge">Badge</label>
         <input id="eiOfferBadge" type="text" placeholder="Deal" value="${esc(k.offerBadge||"Deal")}"></div>
     </div>
@@ -1686,8 +1686,8 @@ function itemSheet(item,keepDraft){
     <div id="eiPhotoWrap">${photoHtml}</div>
     <label for="eiPhoto">Take or choose a photo</label>
     <input id="eiPhoto" type="file" accept="image/*">
-    <label for="eiZoom">Zoom</label>
-    <input id="eiZoom" type="range" min="1" max="2.5" step="0.1" value="${esc(k.zoom||1)}">
+    <label for="eiZoom" ${k.photoUrl||k.photoFile?"":"hidden"}>Zoom</label>
+    <input id="eiZoom" ${k.photoUrl||k.photoFile?"":"hidden"} type="range" min="1" max="2.5" step="0.1" value="${esc(k.zoom||1)}">
     ${k.photoUrl||k.photoFile?`<button class="btn btn-s" id="eiPhotoRemove" type="button">Remove photo</button>`:""}
   </div>
   <div id="eiError"></div>
@@ -1700,10 +1700,12 @@ function itemSheet(item,keepDraft){
   if($("eiCopy"))$("eiCopy").onclick=()=>{eiKeep=null;copySheet(item);};
   const offerSw=$("eiOffer");if(offerSw)offerSw.onclick=()=>{
     offerSw.classList.toggle("on");offerSw.setAttribute("aria-checked",offerSw.classList.contains("on"));
+    $("eiOfferBox").hidden=!offerSw.classList.contains("on");
     if(eiKeep)eiKeep.isOffer=offerSw.classList.contains("on");};
   const readOpts=bindOptEditor(()=>itemSheet(item,true));
   const pf=$("eiPhoto");if(pf)pf.onchange=()=>{
     eiKeep.photoFile=pf.files[0]||null;
+    document.querySelectorAll('#eiZoom,label[for="eiZoom"]').forEach(x=>x.hidden=!eiKeep.photoFile&&!eiKeep.photoUrl);
     if(eiKeep.photoFile)$("eiPhotoWrap").innerHTML=
       `<img id="eiPhotoImg" src="${URL.createObjectURL(eiKeep.photoFile)}" alt="">`;};
   const zoom=$("eiZoom");if(zoom)zoom.oninput=()=>{

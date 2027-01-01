@@ -278,7 +278,7 @@ input[type="range"] { width: 100%; height: 44px; accent-color: var(--go); }
 /* ---------- tablet: three parts side by side, each scrolls by itself ---------- */
 @media (max-width: 699px) {
   .board[data-tab="live"] [data-lane]:not([data-lane="live"]), .board[data-tab="ready"] [data-lane]:not([data-lane="ready"]), .board[data-tab="delivery"] [data-lane]:not([data-lane="delivery"]), .is-out h2 { display: none; }
-  .is-out { padding-top: 6px; } .page-top > .tabs { width: 100%; }
+  .is-out { padding-top: 6px; } .page-top > .tabs, .page-top > .btn { width: 100%; }
 }
 @media (min-width: 700px) {
   .app { display: grid; grid-template-columns: 88px minmax(0, 1fr); } .nav { position: sticky; top: 0; height: 100dvh; grid-auto-flow: row; grid-auto-rows: 62px; align-content: start; gap: 6px; padding: calc(12px + var(--top)) 8px calc(12px + var(--foot)); border-top: 0; border-right: 1px solid var(--line); }

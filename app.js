@@ -3397,7 +3397,7 @@ function fillRestaurantInfo() {
   /* Header stays clean: delivery fee + minimum appear only in
      cart/checkout, where the customer needs them before paying. */
   const set = (id, text) => { const el = $(id); if (el) el.textContent = text; };
-  set("infoAddress", RESTAURANT.address);
+  set("infoAddress", String(RESTAURANT.address || "").replace(/\b([A-Z]\d[A-Z]) (\d[A-Z]\d)\b/i, "$1\u00a0$2"));
   /* The icon added to the home screen is named after the restaurant, not "Restaurant". */
   const appTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
   if (appTitle && RESTAURANT.name) appTitle.content = String(RESTAURANT.name).slice(0, 30);
