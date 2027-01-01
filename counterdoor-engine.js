@@ -336,7 +336,7 @@
       id: r.id, uuid: r.uuid, restaurantId: r.restaurant_slug || CONFIG.slug,
       source: r.source, fulfilment: r.fulfilment, status,
       customer: r.customer, phone: r.phone, address: r.address || "",
-      notes: r.notes || "", allergy: r.allergy || "",
+      notes: r.notes || "", allergy: r.allergy || "", kitchenNote: r.kitchen_note || "",
       items: (r.items || []).map((i) => ({
         lineId: i.id || "", itemId: i.client_key || "", name: i.name, qty: i.qty,
         priceCents: i.price_cents, opt: i.opt || "" })),
@@ -532,7 +532,7 @@
       status: "awaiting_payment", // every order waits for confirmed payment
       fulfilment: localOrder.fulfilment, customer: localOrder.customer,
       phone: localOrder.phone, address: localOrder.address,
-      notes: localOrder.notes, allergy: localOrder.allergy,
+      notes: localOrder.notes, allergy: localOrder.allergy, kitchen_note: localOrder.kitchenNote || "",
       scheduled_for: localOrder.scheduledFor, distance_km: distanceKm,
       tip_cents: localOrder.tipCents, discount_cents: 0,
       whatsapp_challenge_id: input.whatsappChallengeId || null,
@@ -903,7 +903,7 @@
           customer: String(input.customer || "").slice(0, 80),
           phone: String(input.phone || "").slice(0, 24),
           address: String(input.address || "").slice(0, 200),
-          notes: String(input.notes || "").slice(0, 300),
+          notes: String(input.notes || "").slice(0, 300), kitchenNote: String(input.kitchenNote || "").slice(0, 200),
           allergy: String(input.allergy || "").slice(0, 200),
           items: (input.items || []).map((l) => ({
             itemId: String(l.itemId || ""), name: String(l.name || "").slice(0, 120),
@@ -1186,6 +1186,7 @@
       mutate((s) => { s.tokens[orderId] = token; });
     },
     /* Your orders (customer page): receipts for the links this device holds. */
+    rating(slug) { return rpc("get_public_rating", { p_slug: slug }); },
     async pushKey() { const r = await request("/functions/v1/order-alert", { method: "POST", body: JSON.stringify({ action: "key" }) }); return r.key; },
     customerPush(orderId, p) { return rpc("customer_push_save", { p_token: load().tokens[orderId], p }); },
     trackingToken(orderId) { return load().tokens[orderId] || null; },

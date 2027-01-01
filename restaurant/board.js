@@ -129,7 +129,8 @@ function orderHtml(o){
     ${rs==="failed"?`<div class="note note-err">The refund could not be sent to the customer's card.${canSendBack()&&refundLeft(o)>0?" Send it again under More, or contact PlateBy support.":" Contact PlateBy support."}</div>`:""}
     ${sub?`<div class="note ${sub.state==="pending"?"note-amber":"note-info"}">Substitute for ${esc(sub.item)}: ${esc(sub.proposal)}. ${sub.state==="pending"?"Waiting for the customer. If there is no reply in 5 minutes, call them.":"The customer "+esc(sub.state)+" it."}</div>`:""}
     ${changeLines(o)}
-    ${o.notes?`<p class="tic-line">Note: ${esc(o.notes)}</p>`:""}
+    ${o.kitchenNote?`<p class="order-note">${icon("chat")}<span>${esc(o.kitchenNote)}</span></p>`:""}
+    ${o.notes?`<p class="tic-line">${o.fulfilment==="delivery"?"For the driver":"Note"}: ${esc(o.notes)}</p>`:""}
     ${o.address?`<p class="tic-line">${esc(o.address)}</p>`:""}
     ${f.line&&!notYet(o)&&!missed(o)?`<p class="tic-line s">${esc(f.line)}</p>`:""}
     ${o.rating?`<p class="tic-line">Rated ${esc(o.rating)} of 5${o.ratingComment?`: “${esc(o.ratingComment)}”`:""}</p>`:""}

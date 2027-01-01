@@ -294,7 +294,7 @@
       id: r.id, uuid: r.uuid, restaurantId: r.restaurant_slug || CONFIG.slug,
       source: r.source, fulfilment: r.fulfilment, status,
       customer: r.customer, phone: r.phone, address: r.address || "",
-      notes: r.notes || "", allergy: r.allergy || "",
+      notes: r.notes || "", allergy: r.allergy || "", kitchenNote: r.kitchen_note || "",
       items: (r.items || []).map((i) => ({
         lineId: i.id || "", itemId: i.client_key || "", name: i.name, qty: i.qty,
         priceCents: i.price_cents, opt: i.opt || "" })),
@@ -470,7 +470,7 @@
       customer: r.customer_name, phone: r.customer_phone,
       address: (r.delivery_address || {}).text || "",
       notes: (r.delivery_address || {}).notes || "",
-      allergy: r.allergy_note || "", scheduled_for: r.scheduled_for,
+      allergy: r.allergy_note || "", kitchen_note: r.kitchen_note || "", scheduled_for: r.scheduled_for,
       prep_minutes: r.prep_minutes, accepted_at: r.accepted_at,
       promised_ready_at: r.promised_ready_at, substitute_request: r.substitute_request, order_change: r.order_change, food_cents: r.food_cents,
       discount_cents: r.discount_cents, fee_cents: r.delivery_fee_cents,
@@ -875,6 +875,7 @@
     async pushKey() { const r = await request("/functions/v1/order-alert", { method: "POST", body: JSON.stringify({ action: "key" }) }); return r.key; },
     async pushTest(endpoint) { const r = await request("/functions/v1/order-alert", { method: "POST", body: JSON.stringify({ action: "test", endpoint }) }); if (!r || !r.ok) throw new Error("not sent"); },
     async preview() { return (await rpc("member_preview", {})).token; },
+    ratings() { return rpc("member_ratings", {}); },
     owed(from) { return rpc("member_delivery_owed", { p_from: from }); },
     disputes() { return rpc("member_disputes", {}); },
     notice() { return rpc("member_notice", {}); },
@@ -912,6 +913,17 @@
       throw new Error("No connection. Check the internet and try again.");
     },
     /* A photo from the owner's own website, copied so it can be kept with the menu. */
+    async findLogos(url) {
+      const res = await fetch(CONFIG.supabaseUrl + "/functions/v1/site-logo", { method: "POST", body: JSON.stringify({ url }), signal: AbortSignal.timeout(25000),
+        headers: { apikey: CONFIG.anonKey, Authorization: await authHeader(), "Content-Type": "application/json", ...forPlace() } });
+      const d = await res.json().catch(() => null); if (!res.ok || !d || !d.ok) throw new Error("Your website did not answer. Add the logo yourself.");
+      return d.logos || [];
+    },
+    async copyLogo(image, site) {
+      const res = await fetch(CONFIG.supabaseUrl + "/functions/v1/site-logo", { method: "POST", body: JSON.stringify({ image, site }), signal: AbortSignal.timeout(20000), headers: { apikey: CONFIG.anonKey, Authorization: await authHeader(), "Content-Type": "application/json" } });
+      if (!res.ok) throw new Error("That picture could not be copied. Add your logo yourself.");
+      return res.blob();
+    },
     async copyPhoto(url, site) {
       const res = await fetch(CONFIG.supabaseUrl + "/functions/v1/setup-helper", { method: "POST", body: JSON.stringify({ kind: "image", url, site }), signal: AbortSignal.timeout(20000),
         headers: { apikey: CONFIG.anonKey, Authorization: await authHeader(), "Content-Type": "application/json" } });

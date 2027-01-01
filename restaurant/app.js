@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.29.2";
+const VERSION="v3.30.0";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -542,7 +542,7 @@ function openPageSheet(){
     <button class="btn btn-p btn-block" id="openYes" type="button">Yes, open it</button><button class="btn btn-s btn-block" id="sheetClose" type="button">Not yet</button>`,"small");
   $("sheetClose").onclick=closeSheet;
   $("openYes").onclick=async()=>{const b=$("openYes");b.disabled=true;
-    try{const out=await CD.openPage();closeSheet();S.error="";EX.at=0;S.notice=out&&out.status==="asked"?"PlateBy will look at your page first. You get a message here when it is open.":"Your page is open. Customers can order now.";render();}
+    try{const out=await CD.openPage();closeSheet();S.error="";EX.at=0;EX.note=Object.assign({},EX.note,{asked:!!out&&out.status==="asked"});S.notice=out&&out.status==="asked"?"":"Your page is open. Customers can order now.";render();}
     catch(e){b.disabled=false;$("sheetError").innerHTML=`<div class="note note-err" role="alert">${esc(/^(Before you open|This page)/.test(e.message)?e.message:plain(e))}</div>`;}};
 }
 function setupLink(){
@@ -914,7 +914,7 @@ function viewHistory(){
     .filter(o=>!q||[o.id,o.customer,o.phone,o.address].join(" ").toLowerCase().includes(q))
     .slice().reverse();
   const chips=[["all","All"],["pickup","Pickup"],["delivery","Delivery"],["refunded","Refunded"],["complaints","Complaints"],["low","Low rating"]];
-  return `<div class="page-top"><h1>History</h1></div>
+  return `<div class="page-top"><h1>History</h1></div>${ratingsCard()}
   <div class="search">${icon("search")}<input id="historySearch" type="search" placeholder="Name, order, phone or address" aria-label="Search past orders" value="${esc(S.historySearch)}"></div>
   <div class="chips">${chips.map(([id,label])=>
     `<button class="chip ${f===id?"on":""}" data-history-filter="${id}" type="button" aria-pressed="${f===id}">${label}</button>`).join("")}</div>
@@ -1179,7 +1179,8 @@ function renderAlert(o,type){
     <div class="take-order">
       ${o.allergy?`<p class="allergy">${icon("warn")}<span>Allergy: ${esc(o.allergy)}</span></p>`:""}
       ${changeLines(o,editing)}
-      ${o.notes?`<p class="ticket-note">Note: ${esc(o.notes)}</p>`:""}
+      ${o.kitchenNote?`<p class="order-note">${icon("chat")}<span>${esc(o.kitchenNote)}</span></p>`:""}
+      ${o.notes?`<p class="ticket-note">${o.fulfilment==="delivery"?"For the driver":"Note"}: ${esc(o.notes)}</p>`:""}
       <div class="kv kv-total"><span>${o.source==="phone"?"To pay at the counter":o.now?"Total now":"Total paid"}</span><span>${money(nowOf(o).total)}</span></div></div>
     <div class="take-act">
     ${start?`<div id="alertError"></div><button class="btn btn-p btn-block" id="alertStart" type="button">Start cooking</button>`
@@ -1358,6 +1359,7 @@ function viewYourPage(){
     <p class="hint">Text on your colour turns black or white by itself, so it always stays readable.</p></section>
   <section><h2>Logo and type</h2>
     ${d.logo?`<div class="logo-row"><img src="${esc(photoSrc(d.logo))}" alt="Your logo"><button class="btn btn-s" id="logoRemove" type="button">Remove logo</button></div>`:""}
+    ${logoAsk()}${!d.logo&&!LG.list&&knownSite()?`<button class="btn btn-s" id="logoSite" type="button" ${LG.busy?"disabled":""}>${LG.busy?"Looking…":"Find it on my website"}</button>`:""}${LG.said?`<p class="hint">${esc(LG.said)}</p>`:""}
     <div class="field"><label class="btn btn-s file-btn" for="logoFile">${icon("plus")}<span>${d.logo?"Replace the logo":"Add a logo"}</span></label><input class="file-hide" id="logoFile" type="file" accept="image/*"></div>
     <div class="field"><label for="pageFont">Lettering</label>
       <select id="pageFont">${FONTS.map(([v,l])=>`<option value="${esc(v)}" ${d.font===v?"selected":""}>${l}</option>`).join("")}</select></div></section>
@@ -1794,7 +1796,8 @@ function printReceipt(o){
   ${o.address?`<p>${esc(o.address)}</p>`:""}
   ${(o.items||[]).map(i=>`<div class="kv"><span>${i.qty} × ${esc(i.name)}${i.opt?" ("+esc(i.opt)+")":""}</span><span>${money(i.priceCents*i.qty)}</span></div>`).join("")}
   ${o.allergy?`<p><b>Allergy: ${esc(o.allergy)}</b></p>`:""}
-  ${o.notes?`<p>Note: ${esc(o.notes)}</p>`:""}
+  ${o.kitchenNote?`<p><b>Note: ${esc(o.kitchenNote)}</b></p>`:""}
+  ${o.notes?`<p>${o.fulfilment==="delivery"?"For the driver":"Note"}: ${esc(o.notes)}</p>`:""}
   ${moneyRows(o)}
   ${o.refund?`<div class="kv"><span>Refunded</span><span>${money(o.refund.amountCents)}</span></div>`:""}`;
   window.print();
@@ -2333,13 +2336,10 @@ function bind(){
       S.notice=added+" item"+(added===1?"":"s")+" added to the menu."
         +(skipped.length?" Skipped duplicates: "+skipped.join(", ")+".":"");
     });});
-  const copyLink=async id=>{
-    const el=$(id);if(!el)return;
-    try{await navigator.clipboard.writeText(el.value);toast("Ordering link copied.");}
-    catch(e){el.select();toast("Link selected — copy it now.");}};
+  const copyLink=()=>{if(!(rest()||{}).slug)return toast("Your link is not ready yet. Try again in a moment.");return copyText(customerLink(),"Your ordering link is copied.");};
   on("copyLinkBtn",()=>copyLink("orderLink"));
   on("copyLinkBtn2",()=>copyLink("orderLink2"));
-  on("openPageBtn",openPageSheet);on("linkEdit",()=>{S.linkEdit=true;render();});on("linkCancel",()=>{S.linkEdit=false;S.fieldError=null;S.error="";render();});
+  wireLogo();on("rateOpen",ratingsSheet);on("openPageBtn",openOrPlan);on("linkEdit",()=>{S.linkEdit=true;render();});on("linkCancel",()=>{S.linkEdit=false;S.fieldError=null;S.error="";render();});
   on("linkSave",()=>guard(async()=>{const v=$("newLink").value.trim().toLowerCase().replace(/['’]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");
     try{await CD.setLink(v);}catch(e){fieldFail("newLink",e.message);}
     S.linkEdit=false;S.preview=null;S.notice="Your link is saved.";}));

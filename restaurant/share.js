@@ -33,6 +33,5 @@ function bindShare(){
   if(!$("printPoster"))return;
   $("printPoster").onclick=()=>printShare(false);$("printCards").onclick=()=>printShare(true);
   $("copyButton").onclick=async()=>{const code=websiteButton();
-    try{await navigator.clipboard.writeText(code);toast("Button code copied.");}
-    catch(e){openSheet(`<h2>Button code</h2><p>Press and hold the code to copy it.</p><textarea class="code" readonly rows="7">${esc(code)}</textarea>`);const t=document.querySelector("#sheet textarea");t.focus();t.select();}};
+    copyText(code,"Button code copied.");};
 }
