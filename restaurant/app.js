@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.23.0";
+const VERSION="v3.24.0";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -265,7 +265,7 @@ function identityFields(){
       <div id="addrSuggest" role="listbox" hidden></div>
       <p class="hint" id="addrHint">Pick a suggestion to pin your location for delivery distance, or type it yourself. Address search © OpenStreetMap contributors.</p>${fieldErr("rAddress")}</div>
     <div class="field"><label for="rPhone">Restaurant phone</label>
-      <input id="rPhone" type="tel" autocomplete="tel" inputmode="tel" placeholder="902-555-0100" value="${esc(r.phone||"")}">${fieldErr("rPhone")}</div>
+      <input id="rPhone" type="tel" autocomplete="tel" inputmode="tel" placeholder="902-555-0100" value="${esc(niceNumber(r.phone))}">${fieldErr("rPhone")}</div>
     <div>
       <div class="field"><label for="rGst">GST/HST number <span class="hint">optional</span></label>
         <input id="rGst" type="text" placeholder="Add later if unsure" value="${esc(sh.gst_hst||"")}">${fieldErr("rGst")}</div>
@@ -783,8 +783,8 @@ function viewMenu(){
   <div class="page-top"><div><h1>Menu</h1><p class="sub">${off?off+" sold out right now. ":""}Switch a dish off when it runs out.</p></div>
     ${S.role==="owner"?`<button class="btn btn-p" id="addItemDailyBtn" type="button">${icon("plus")}Add a dish</button>`:""}</div>
   ${S.role==="owner"?(S.menuScan||HP.busy||HP.rows||HP.sources.length?`${helperMenuCard()}<button class="quiet" id="menuScanClose" type="button" ${HP.busy?"disabled":""}>Close</button>`
-    :`<button class="btn btn-s" id="menuScanBtn" type="button">Scan a menu or website</button>${menuItems().length?` <button class="btn btn-s" id="photoBtn" type="button">Match my photos</button>`:""}${halfSections().some(x=>/pizza/i.test(x.g.name))?` <button class="btn btn-s" id="halfBtn" type="button">Half-and-half pizza</button>`:""}${helperLeftCard()}`):""}
-  ${S.role==="owner"&&!HP.busy&&!HP.rows?toppingBanner():""}
+    :`<div class="menu-tools"><button class="btn btn-s" id="menuScanBtn" type="button">Scan a menu or website</button>${menuItems().length?` <button class="btn btn-s" id="photoBtn" type="button">Match my photos</button>`:""}${halfSections().some(x=>/pizza/i.test(x.g.name))?` <button class="btn btn-s" id="halfBtn" type="button">Half-and-half pizza</button>`:""}</div>${helperLeftCard()}`):""}
+  ${S.role==="owner"&&!HP.busy&&!HP.rows?toppingBanner()+capsBanner():""}
   <div class="search">${icon("search")}<input id="menuSearch" type="search" placeholder="Find a dish" aria-label="Find a dish" value="${esc(S.menuSearch)}"></div>
   ${groups.map(g=>section(g.name,items.filter(i=>i.group_id===g.id&&match(i)))).join("")}
   ${section("Menu",items.filter(i=>!gname[i.group_id]&&match(i)))}
@@ -1666,15 +1666,15 @@ function itemSheet(item,keepDraft){
   <div class="grid2">
     <div class="field"><label for="eiPrice">Price ($)</label>
       <input id="eiPrice" type="text" inputmode="decimal" value="${k.price!=null?esc(k.price):item?(item.price_cents/100).toFixed(2):""}">${fieldErr("eiPrice")}</div>
-    <div class="field"><label for="eiGroup">Group</label>
+    <div class="field"><label for="eiGroup">Section</label>
       <input id="eiGroup" type="text" list="eiGroups" value="${esc(k.group!=null?k.group:item?(groups.find(g=>g.id===item.group_id)||{}).name||"":"")}">
       <datalist id="eiGroups">${groups.map(g=>`<option value="${esc(g.name)}">`).join("")}</datalist>
-      <p class="hint">Typing a new group name creates that group.</p></div>
+      <p class="hint">A new name makes a new section.</p></div>
   </div>
   <div class="field"><label for="eiDesc">Description <span class="hint">optional</span></label>
-    <input id="eiDesc" type="text" value="${esc(k.desc!=null?k.desc:item?item.description||"":"")}"></div>
+    <textarea id="eiDesc" rows="3" maxlength="400">${esc(k.desc!=null?k.desc:item?item.description||"":"")}</textarea></div>
   <div class="card">
-    ${switchRow("eiOffer","Deal / offer","Shows as a deal on the customer page. Switching the item out of stock hides the deal.",!!k.isOffer)}
+    ${switchRow("eiOffer","Deal / offer","Shows with a deal label on your page.",!!k.isOffer)}
     <div class="grid2">
       <div class="field"><label for="eiOfferLabel">Deal label</label>
         <input id="eiOfferLabel" type="text" placeholder="e.g. Family bundle · Serves 4" value="${esc(k.offerLabel||"")}"></div>
@@ -1684,7 +1684,7 @@ function itemSheet(item,keepDraft){
   </div>
   <div class="field"><label>Photo</label>
     <div id="eiPhotoWrap">${photoHtml}</div>
-    <label for="eiPhoto">Upload from camera or library — square crop, never stretched</label>
+    <label for="eiPhoto">Take or choose a photo</label>
     <input id="eiPhoto" type="file" accept="image/*">
     <label for="eiZoom">Zoom</label>
     <input id="eiZoom" type="range" min="1" max="2.5" step="0.1" value="${esc(k.zoom||1)}">
@@ -2381,7 +2381,7 @@ function bind(){
     catch(e){S.error=plain(e);render();}});
   document.querySelectorAll("[data-edit-item]").forEach(b=>b.onclick=()=>{
     const item=menuItems().find(i=>i.id===b.dataset.editItem);if(item)itemSheet(item);});
-  on("addItemDailyBtn",()=>itemSheet(null));
+  on("addItemDailyBtn",()=>itemSheet(null));on("capsFix",fixCaps);
   document.querySelectorAll("[data-empty-sec]").forEach(b=>b.onclick=async()=>{b.disabled=true;
     try{await CD.removeMenuGroup(b.dataset.emptySec);toast("Section removed.");render();}catch(e){b.disabled=false;toast(plain(e));}});
   /* The scan was only in sign-up, so a menu that stopped half way could never be finished (Noor, Dec 31). */

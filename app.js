@@ -2688,7 +2688,7 @@ function showSuggestions(features) {
   if (!features.length) { closeSuggestions(); return; }
   list.innerHTML = features.map((f, i) =>
     `<li role="option" id="addr-opt-${i}" data-addr="${i}" aria-selected="false">${esc(suggestionLabel(f.properties))}</li>`).join("");
-  list.hidden = false;
+  list.hidden = false; $("addressCredit").hidden = false;
   $("addressInput").setAttribute("aria-expanded", "true");
   addressActive = -1;
 }

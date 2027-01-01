@@ -372,8 +372,6 @@
          the shelf still load; the owner sees plain words, never the
          raw database error. */
       try {
-        try { await rpc("expire_stale_unpaid", {}); }
-        catch (e) { /* One missed try is harmless: every refresh tries again, and unpaid orders stay listed under "Not paid yet". */ }
         const rows = await request(
           "/rest/v1/orders?select=*" + mine() + "&order=placed_at.desc&limit=100", { method: "GET" });
         ordersCapped = !!(rows && rows.length >= 100);
@@ -1343,7 +1341,17 @@
   };
 
   track(refresh()).catch(() => {});
-  setInterval(() => { track(refresh()).catch(() => {}); }, CONFIG.pollMs);
+  /* Every few seconds the app asks one small question: did anything change? Only then is everything fetched again. This keeps a
+     tablet that is on all day from downloading the same orders and menu hundreds of times an hour. */
+  let pulse = "", pulseBusy = false;
+  async function beat() {
+    if (!CONFIG.restaurantApp || !getSession() || !membership || !membership.role || !ordersEnabled || !load().shelf || ordersError) { pulse = ""; return refresh(); }
+    const place = membership.restaurantId, now = await rpc("member_pulse", { p_restaurant_id: place });
+    if (now && now === pulse) return;
+    const out = await refresh(); pulse = ordersError || !membership || membership.restaurantId !== place ? "" : now; return out;
+  }
+  setInterval(() => { if (pulseBusy) return; pulseBusy = true;
+    track(beat()).catch(() => { pulse = ""; }).finally(() => { pulseBusy = false; }); }, CONFIG.pollMs);
   if (global.addEventListener)
     global.addEventListener("online", () => track(refresh()).catch(() => {}));
   global.CounterDoorEngine = Engine;
