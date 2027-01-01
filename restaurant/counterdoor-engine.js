@@ -843,18 +843,26 @@
     async uploadImage(blob, kind) {
       const rid = load().restaurantUuid || (membership && membership.restaurantId);
       if (!rid) throw new Error("Restaurant not loaded yet — try again in a moment.");
+      /* A dish photo also gets a small copy for lists, 320 pixels wide. Its name says so: "duo-". If the small one fails, only the big one is used. */
+      let small = null;
+      if (kind === "item" && blob.type === "image/jpeg" && typeof createImageBitmap === "function") try {
+        const pic = await createImageBitmap(blob), w = Math.min(320, pic.width), cv = document.createElement("canvas"); cv.width = w; cv.height = Math.round(pic.height * w / pic.width);
+        cv.getContext("2d").drawImage(pic, 0, 0, cv.width, cv.height); small = await new Promise((r) => cv.toBlob(r, "image/jpeg", 0.8));
+      } catch (e) { small = null; }
       const ext = blob.type === "image/png" ? "png" : blob.type === "image/webp" ? "webp" : "jpg";
-      const name = rid + "/" + (kind || "item") + "-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7) + "." + ext;
-      const res = await fetch(CONFIG.supabaseUrl + "/storage/v1/object/counterdoor-images/" + name, {
+      const put = async (name, data) => { const res = await fetch(CONFIG.supabaseUrl + "/storage/v1/object/counterdoor-images/" + name, {
         method: "POST",
         headers: { apikey: CONFIG.anonKey, Authorization: await authHeader(),
-                   "Content-Type": blob.type || "image/jpeg", "x-upsert": "true", "cache-control": "max-age=31536000" },
-        body: blob });
-      if (!res.ok) {
+                   "Content-Type": data.type || "image/jpeg", "x-upsert": "true", "cache-control": "max-age=31536000" },
+        body: data });
+        if (res.ok) return;
         let msg = "Photo upload failed. Check the connection and try again.";
         try { const d = await res.json(); if (d && d.message) msg = plainError(d.message); } catch (e) {}
-        throw new Error(msg);
-      }
+        throw new Error(msg); };
+      const mark = Date.now() + "-" + Math.random().toString(36).slice(2, 7), at = (k) => rid + "/" + k + "-" + mark;
+      if (small) try { await put(at("duo") + "-320.jpg", small); } catch (e) { small = null; }
+      const name = at(small ? "duo" : kind || "item") + "." + ext;
+      await put(name, blob);
       return CONFIG.supabaseUrl + "/storage/v1/object/public/counterdoor-images/" + name;
     },
     pushSave(p) { return rpc("member_push_save", { p }); },
@@ -867,6 +875,7 @@
     async pushKey() { const r = await request("/functions/v1/order-alert", { method: "POST", body: JSON.stringify({ action: "key" }) }); return r.key; },
     async pushTest(endpoint) { const r = await request("/functions/v1/order-alert", { method: "POST", body: JSON.stringify({ action: "test", endpoint }) }); if (!r || !r.ok) throw new Error("not sent"); },
     async preview() { return (await rpc("member_preview", {})).token; },
+    owed(from) { return rpc("member_delivery_owed", { p_from: from }); },
     disputes() { return rpc("member_disputes", {}); },
     notice() { return rpc("member_notice", {}); },
     sales(from, to) { return rpc("member_sales", { p_from: from, p_to: to }); },

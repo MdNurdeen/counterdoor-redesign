@@ -675,7 +675,7 @@ function photoTag(item, sizes, eager) {
   const photo = item.image || "";
   if (!photo) return foodArt(foodKind(item.name, item.sectionTitle || sectionTitleOf(item), item.desc));
   const local = photo.startsWith("images/");
-  return `<img src="${esc(photo)}"${local ? ` srcset="${esc(photo.replace(/\.jpg$/, "-320.jpg"))} 320w, ${esc(photo)} 480w"` : ""} sizes="${sizes}" alt="${esc(item.name)}" loading="${eager ? "eager" : "lazy"}" decoding="async" width="320" height="320">`;
+  return `<img src="${esc(photo)}"${local || /\/duo-[^/]+\.jpg$/.test(photo) ? ` srcset="${esc(photo.replace(/\.jpg$/, "-320.jpg"))} 320w, ${esc(photo)} 480w"` : ""} sizes="${sizes}" alt="${esc(item.name)}" loading="${eager ? "eager" : "lazy"}" decoding="async" width="320" height="320">`;
 }
 const SHAPE_SIZES = { deal: "200px", card: "(min-width: 700px) 240px, 180px", row: "72px" };
 function itemCard(item, isDeal, shape) {

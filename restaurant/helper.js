@@ -180,7 +180,10 @@ async function fixCaps(){const b=$("capsFix");b.disabled=true;b.textContent="Cha
     tags:i.tags||[],allergen_tags:i.allergen_tags||[],in_stock:!!i.in_stock,sort_order:i.sort_order||0},true);n++;}}
   catch(e){toast(plain(e));}
   await CD.syncNow().catch(()=>{});if(n)toast(n+(n===1?" name":" names")+" changed.");render();}
-function hpAddSource(label,items,left){left=left||[];(items||[]).forEach(i=>{i.name=calmName(i.name);i.section=calmName(i.section);});const s=HP.sources.find(x=>x.label===label);if(s){s.items=s.items.concat(items);s.left=(s.left||[]).concat(left);}else HP.sources.push({label,items,left});}
+function hpAddSource(label,items,left){left=left||[];(items||[]).forEach(i=>{i.name=calmName(i.name);i.section=calmName(i.section);});
+  /* "Windsor Street - Appetizers", "Windsor Street - Pasta": the same words in front of every section only fill the menu bar. */
+  {const fronts={};new Set((items||[]).map(i=>i.section)).forEach(x=>{const m=/^(.{3,40}?) - (.{3,})$/.exec(x||"");if(m)fronts[m[1]]=(fronts[m[1]]||0)+1;});
+   (items||[]).forEach(i=>{const m=/^(.{3,40}?) - (.{3,})$/.exec(i.section||"");if(m&&fronts[m[1]]>=3)i.section=m[2];});}const s=HP.sources.find(x=>x.label===label);if(s){s.items=s.items.concat(items);s.left=(s.left||[]).concat(left);}else HP.sources.push({label,items,left});}
 function bindHelper(){
   const on=(id,fn)=>{const b=$(id);if(b)b.onclick=fn;},each=(k,fn)=>document.querySelectorAll(`[data-hp-${k}]`).forEach(b=>b.onclick=()=>fn(b.getAttribute("data-hp-"+k)));
   document.querySelectorAll("[data-copy-menu]").forEach(b=>b.onclick=async()=>{b.disabled=true;b.textContent="Copying…";
