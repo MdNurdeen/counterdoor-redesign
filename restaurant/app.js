@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.24.1";
+const VERSION="v3.25.0";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -789,7 +789,7 @@ function viewMenu(){
   ${groups.map(g=>section(g.name,items.filter(i=>i.group_id===g.id&&match(i)))).join("")}
   ${section("Menu",items.filter(i=>!gname[i.group_id]&&match(i)))}
   ${S.role==="owner"&&!q&&items.length?groups.filter(g=>!items.some(i=>i.group_id===g.id)).map(g=>`<div class="empty-sec"><span class="grow"><b>${esc(g.name)}</b><span class="s">No dishes, so customers do not see it.</span></span><button class="btn btn-s" data-empty-sec="${esc(g.id)}" type="button" aria-label="Remove ${esc(g.name)}">Remove</button></div>`).join(""):""}
-  ${!items.length?`<p class="empty">No dishes yet.</p>`
+  ${!items.length?`${S.role==="owner"&&!S.menuScan?copyMenuCard():""}<p class="empty">No dishes yet.</p>`
     :q&&!items.some(match)?`<p class="empty">Nothing matches “${esc(S.menuSearch)}”. Try another word.</p>`:""}`;
 }
 function restaurantDayStart(daysAgo){

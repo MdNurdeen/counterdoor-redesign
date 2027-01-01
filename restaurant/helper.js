@@ -107,10 +107,16 @@ function helperLeftCard(){
   return `<div class="card hp" id="hpLeftCard"><h2>${l.length} thing${l.length===1?"":"s"} on your menu could not be added</h2>
     <p class="hint">Add ${l.length===1?"it":"them"} yourself if you need ${l.length===1?"it":"them"}, then tap Done.</p>${l.map(hpLeftRow).join("")}</div>`;
 }
+/* A second restaurant usually sells the same food. */
+function copyMenuCard(){
+  const now=(membership()||{}).restaurantId,l=CD.places().filter(p=>p.id!==now&&p.role==="owner");
+  if(menuItems().length||!l.length||HP.sources.length||HP.busy)return"";
+  return `<div class="card"><h2>Use a menu you already have</h2><p class="hint">Dishes, prices, choices and photos are copied. After that each menu is changed on its own.</p>${l.map(p=>`<button class="btn btn-s btn-block" data-copy-menu="${esc(p.id)}" type="button">Copy from ${esc(p.name)}</button>`).join("")}</div>`;
+}
 function helperMenuCard(){
   const site=knownSite();
   if(HP.rows)return helperReview();
-  return helperLeftCard()+`<div class="card hp"><h2>Fill my menu for me</h2>
+  return copyMenuCard()+helperLeftCard()+`<div class="card hp"><h2>Fill my menu for me</h2>
     <p class="hint">From photos, a PDF or your website.</p>
     ${HP.sources.map((s,i)=>`<div class="hp-src"><span class="grow"><b>${esc(s.label)}</b><br><span class="hint">${s.items.length} dishes read${(s.left||[]).length?`. ${s.left.length} thing${s.left.length===1?"":"s"} did not fit`:""}</span></span><button class="quiet" data-hp-drop="${i}" type="button">Remove</button></div>`).join("")}
     ${hpErr()}${hpBusy()}
@@ -177,6 +183,8 @@ async function fixCaps(){const b=$("capsFix");b.disabled=true;b.textContent="Cha
 function hpAddSource(label,items,left){left=left||[];(items||[]).forEach(i=>{i.name=calmName(i.name);i.section=calmName(i.section);});const s=HP.sources.find(x=>x.label===label);if(s){s.items=s.items.concat(items);s.left=(s.left||[]).concat(left);}else HP.sources.push({label,items,left});}
 function bindHelper(){
   const on=(id,fn)=>{const b=$(id);if(b)b.onclick=fn;},each=(k,fn)=>document.querySelectorAll(`[data-hp-${k}]`).forEach(b=>b.onclick=()=>fn(b.getAttribute("data-hp-"+k)));
+  document.querySelectorAll("[data-copy-menu]").forEach(b=>b.onclick=async()=>{b.disabled=true;b.textContent="Copying…";
+    try{const r=await CD.copyMenu(b.dataset.copyMenu);toast(r.dishes+" dishes copied. Check the prices.");}catch(e){toast(plain(e));}render();});
   on("hpFindBtn",()=>{HP.name=$("hpName").value.trim();HP.place=$("hpPlace").value.trim();if(HP.name.length<2){HP.error="Type your restaurant name first.";return render();}
     hpRun("Looking it up. This can take a minute.",async()=>{HP.matches=(await CD.setupHelper({kind:"find",name:HP.name,place:HP.place})).matches;});});
   each("yes",i=>{const m=HP.matches[+i];HP.found=m;HP.site=m.website||"";hpKeep();S.typeSelf=true;render();
