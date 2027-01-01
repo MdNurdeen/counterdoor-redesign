@@ -898,6 +898,18 @@
       const out = await rpc("member_upsert_menu_item", { p: item || {} });
       if (!later) await refresh(); return out;
     },
+    async removeMenuGroup(id) {
+      const out = await rpc("member_remove_menu_group", { p_id: id });
+      await refresh(); return out;
+    },
+    /* Takes this person's name, phone, address and messages off all their finished orders here. It cannot be undone. */
+    async forgetCustomer(orderId) {
+      const o = findOrder(load(), orderId) || older.find((x) => x.id === orderId);
+      const id = load().uuids[orderId] || (o && o.uuid);
+      const out = await rpc("member_forget_customer", { p_order_id: id });
+      older = older.map((x) => o && x.phone === o.phone ? { ...x, customer: "Removed", phone: "", address: "", notes: "", allergy: "", ratingComment: "", messages: [] } : x);
+      await refresh(); return out;
+    },
     async archiveMenuItem(itemId) {
       const out = await rpc("member_archive_menu_item", { p_item_id: itemId });
       await refresh(); return out;
@@ -1225,7 +1237,8 @@
       return rpc("member_set_pin", { p_role: role, p_pin: pin });
     },
     verifyPin(role, pin) {
-      return rpc("member_verify_pin", { p_role: role, p_pin: pin });
+      /* While locked the server only sends open orders, so the rest is fetched as soon as the PIN is right. */
+      return rpc("member_verify_pin", { p_role: role, p_pin: pin }).then((out) => { if (out && out.ok === true && ordersEnabled) track(refresh()).catch(() => {}); return out; });
     },
     /* Owner forgot the owner PIN: text code to the owner phone on
        file (server-side), then reset. Requires owner sign-in. */
