@@ -814,6 +814,7 @@
     places() { return places.slice(); },
     /* The page opens again on the other restaurant: nothing of this one may stay on the screen. */
     choosePlace(id) { try { localStorage.setItem(PLACE, id); } catch (e) {} save(clearRestaurantIdentity(load()), true, true); older = []; },
+    async copyMenu(from) { const out = await rpc("member_copy_menu", { p_from: from }); await refresh(); return out; },
     addRestaurant(name) { return rpc("member_add_restaurant", { p_name: String(name || "").trim() }); },
     async redeemInvite(code) {
       const out = await rpc("redeem_owner_invite", { p_code: String(code || "").trim() });
