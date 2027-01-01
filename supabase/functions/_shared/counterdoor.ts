@@ -54,6 +54,7 @@ export const corsHeaders: Record<string, string> = {
 };
 
 const CORS_ALLOWED_ORIGINS = new Set([
+  "https://order.plateby.com",
   "https://mdnurdeen.github.io",
 ]);
 
@@ -899,7 +900,7 @@ export async function handleStripeWebhook(
       const seen = await rpc(deps, "cd_payout_seen", { p_account: obj.id || account, p_data: obj });
       // Apple Pay and Google Pay need the ordering page's address on every restaurant's account.
       if (seen?.newly_on) {
-        const host = new URL(deps.env.PUBLIC_BASE_URL || "https://mdnurdeen.github.io").hostname;
+        const host = new URL(deps.env.PUBLIC_BASE_URL || "https://order.plateby.com").hostname;
         await stripeRequest({ ...deps, account: obj.id || account }, "POST",
           "payment_method_domains", { domain_name: host }).catch(() => null);
       }

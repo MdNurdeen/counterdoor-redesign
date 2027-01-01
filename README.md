@@ -7,7 +7,7 @@ Two apps on one engine, in plain HTML, CSS and JavaScript. There is no build ste
 | Ordering page | `/` | Customers |
 | Restaurant app | `/restaurant/` | Staff, managers and the owner |
 
-Live: https://mdnurdeen.github.io/counterdoor-redesign/ and https://mdnurdeen.github.io/counterdoor-redesign/restaurant/
+Live: https://order.plateby.com/ and https://order.plateby.com/restaurant/
 
 ## What is where
 
@@ -28,4 +28,4 @@ Readable source is in `supabase/functions/`. The four payment functions share `_
 
 ## Releasing a change
 
-Change `3.20.0` everywhere it appears: `index.html`, `app.js` and `sw.js` in both folders. That is what makes phones pick up the new version.
+Change `3.21.0` everywhere it appears: `index.html`, `app.js` and `sw.js` in both folders. That is what makes phones pick up the new version.

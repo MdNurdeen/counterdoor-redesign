@@ -4,8 +4,8 @@
 // Always asks Stripe before answering, so no webhook is needed. Practice or real follows the key; real also needs plans.live_ok.
 type Env = Record<string, string | undefined>;
 type Deps = { env: Env; fetchFn: typeof fetch };
-const ORIGINS = ["https://mdnurdeen.github.io"];
-const APP = "https://mdnurdeen.github.io/counterdoor-redesign/restaurant/";
+const ORIGINS = ["https://order.plateby.com", "https://mdnurdeen.github.io"];
+const APP = "https://order.plateby.com/restaurant/";
 const NOT_OPEN = "Plans are not open yet. You do not have to pay anything now.";
 
 function serviceKey(env: Env): string {
