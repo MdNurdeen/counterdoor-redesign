@@ -27,7 +27,7 @@ let RESTAURANT = {
   toggles: {}, searchChips: [],
 };
 let MENU = [];
-let POSTAL_KM = {};
+let POSTAL_KM = {}, POSTAL_MIN = null;
 
 function fmtHourLabel(hm) {
   if (!hm) return "";
@@ -82,7 +82,7 @@ function applyShelf(shelf) {
     deliveryOffers: c.delivery_offers && typeof c.delivery_offers === "object" ? c.delivery_offers : {},
     deliveryCompany: c.fee_company || "",
     deliveryZone: { label: zone.label || "", maxKm: Number(zone.max_km) || 0,
-                    postalKm: zone.postal_km || {} },
+                    postalKm: zone.postal_km || {}, postalMin: zone.postal_min || null },
     timezone: r.timezone || "America/Halifax",
     hoursByDay: c.hours || {}, holidayOverrides: c.holiday_overrides || [],
     lunch: sh.lunch || { days: [], until_hour: 0 },
@@ -106,7 +106,7 @@ function applyShelf(shelf) {
   };
   if (RESTAURANT.lunch.until_hour != null && RESTAURANT.lunch.untilHour == null)
     RESTAURANT.lunch.untilHour = RESTAURANT.lunch.until_hour;
-  POSTAL_KM = RESTAURANT.deliveryZone.postalKm || {};
+  POSTAL_KM = RESTAURANT.deliveryZone.postalKm || {}; POSTAL_MIN = RESTAURANT.deliveryZone.postalMin;
   const optionsByItem = {};
   (shelf.options || []).forEach((o) => {
     (optionsByItem[o.item_id] = optionsByItem[o.item_id] || []).push({
@@ -844,11 +844,10 @@ function roadKm(lat1, lon1, lat2, lon2) {
   const straight = Math.round(distanceKm(lat1, lon1, lat2, lon2) * 100); /* hundredths of a km */
   return Math.round(straight * 125 / 100) / 100;
 }
-/* A map point far closer than the postal area cannot be right, so the postal area counts. Country codes (a 0 in the middle) cover too
-   much ground to compare. The server does the same sum. */
+/* A map point closer than the nearest edge of its postal area cannot be right, so the middle of the area counts. The server does the same sum. */
 function pointKm(lat, lng, fsa) {
   const km = roadKm(RESTAURANT.lat, RESTAURANT.lon, lat, lng), area = Number(POSTAL_KM[fsa]);
-  return area > 0 && String(fsa)[1] !== "0" && km < area - Math.max(5, area * 0.5) ? area : km;
+  return area > 0 && km < (POSTAL_MIN ? Number(POSTAL_MIN[fsa]) || 0 : 0) ? area : km;
 }
 function feeText(km) {
   const full = deliveryFeeForKm(km), food = state.cart.reduce((sum, l) => sum + l.unitCents * l.qty, 0);
@@ -880,10 +879,8 @@ function estimateFromPostal() {
   const postal = ($("postalInput").value || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
   const addr = ($("addressInput").value || "").trim();
   const km = POSTAL_KM[postal.slice(0,3)];
-  /* Unknown B-prefix = outside the area we serve, never a free pass:
-     no fee is invented and checkout blocks delivery (audit 1). */
-  /* The table only covers the restaurant's own part of the country: a code from anywhere else is not known, so the map point decides. */
-  state.deliveryOutsideArea = postal.length >= 3 && km == null && Object.keys(POSTAL_KM).some((k) => k[0] === postal[0]);
+  /* The server lists every postal area within about 130 km, so a code that is not there is outside the area we serve. */
+  state.deliveryOutsideArea = postal.length >= 3 && km == null && Object.keys(POSTAL_KM).length > 0;
   if (addr && km != null) setDeliveryDistance(km, true);
   else if (state.deliveryDistanceEstimated) setDeliveryDistance(null, false);
   else renderCart();
@@ -1221,7 +1218,7 @@ function openItem(item, line) {
             <input type="${group.type === "single" ? "radio" : "checkbox"}"
               name="opt-${esc(group.id)}" value="${esc(c.id)}" data-price="${c.priceCents}" data-label="${esc(c.label)}"
               ${(had ? had.includes(c.label) : group.type === "single" && group.choices.length === 1 && group.required || c.id === group.defaultChoiceId) ? "checked" : ""}>
-            ${esc(c.half ? c.label.replace(group.label + ": ", "") : c.label)}
+            ${esc(c.label.startsWith(group.label + ": ") ? c.label.slice(group.label.length + 2) : c.label)}
           </span>
           <span class="option-price">${c.priceCents ? "+" + money(c.priceCents) : ""}</span>
         </label>`).join("")}</div>
@@ -2021,15 +2018,18 @@ $("postalInput").addEventListener("input", (e) => {
   /* Flag a wrong shape as soon as it is complete enough to judge —
      a US ZIP must not silently reformat into a fake postal code. */
   let msg = "";
-  if (/^\d{5}$/.test(raw)) msg = "That looks like a US ZIP code. We deliver in Halifax — enter a Canadian postal code, like B3K 1A1.";
+  if (/^\d{5}$/.test(raw)) msg = `That looks like a US ZIP code. Enter a Canadian postal code, like ${postalExample()}.`;
   else if (raw.length === 6 && !/^[A-Z]\d[A-Z]\d[A-Z]\d$/.test(raw))
-    msg = "That postal code does not look right. Example: B3K 1A1.";
-  else if (raw.length >= 3 && /^[A-Z]\d[A-Z]/.test(raw) && !(raw.slice(0, 3) in POSTAL_KM) &&
+    msg = `That postal code does not look right. Example: ${postalExample()}.`;
+  else if (raw.length >= 3 && /^[A-Z]\d[A-Z]/.test(raw) && Object.keys(POSTAL_KM).length && !(raw.slice(0, 3) in POSTAL_KM) &&
       !(state.deliveryDistanceKm != null && !state.deliveryDistanceEstimated))
     msg = "That postal code is outside our delivery area. Choose pickup, or call us and we will see what we can do.";
   if (!msg && raw.length === 6 && state.deliveryPoint && state.deliveryPoint.fsa && raw.slice(0, 3) !== state.deliveryPoint.fsa)
     msg = `That postal code does not match the address you picked (${state.deliveryPoint.fsa}). Check the postal code, or pick the address again.`;
   setFieldError(e.target, $("postalError"), msg);
+  /* A street picked without a postal code gets its area now, so the fee is the one the server will charge. */
+  const pt = state.deliveryPoint;
+  if (!msg && raw.length === 6 && pt && !pt.fsa) { pt.fsa = raw.slice(0, 3); setDeliveryDistance(pointKm(pt.lat, pt.lng, pt.fsa), false); }
 });
 let trackingStep = 0;
 function setFieldError(input, errorEl, message) {
@@ -2037,20 +2037,14 @@ function setFieldError(input, errorEl, message) {
   if (errorEl) { errorEl.hidden = !message; errorEl.textContent = message || ""; }
   return !message;
 }
-/* Address sanity (client-side only; real geocoding is server-side):
-   a street address needs a house number, and a typed city must not
-   contradict the postal code's area. */
+/* A street address needs a house number. (It used to refuse "700 Bedford Highway, B3M" because Bedford has other postal codes.) */
+/* Examples come from the restaurant's own address and phone, so they fit wherever it is. */
+const postalExample = () => ((RESTAURANT.address || "").match(/\b[A-Z]\d[A-Z] ?\d[A-Z]\d\b/i) || ["K1A 0B1"])[0].toUpperCase();
+const phoneExample = () => `(${((RESTAURANT.phoneHref || "").replace(/\D/g, "").match(/^1?(\d{3})\d{7}$/) || [0, "613"])[1]}) 555-0100`;
 function addressProblem() {
   const addr = $("addressInput").value.trim();
   if (!addr) return "Add your delivery address, or switch to pickup.";
   if (!/\d/.test(addr)) return "Add the house number and street, like 123 Robie Street.";
-  const postal = $("postalInput").value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
-  const areas = [["dartmouth", ["B2W","B2Y","B3A","B3B"]], ["bedford", ["B4A","B4B"]],
-    ["sackville", ["B4C","B4E","B4G"]], ["halifax", ["B3H","B3J","B3K","B3L","B3M","B3N","B3P","B3S","B3T","B3V","B3W","B3X","B3Y","B3Z"]]];
-  const lower = addr.toLowerCase();
-  for (const [city, prefixes] of areas)
-    if (lower.includes(city) && postal.length >= 3 && postal.slice(0,3) in POSTAL_KM && !prefixes.includes(postal.slice(0,3)))
-      return `That address says ${city[0].toUpperCase()+city.slice(1)} but the postal code is for a different area \u2014 check both.`;
   return "";
 }
 function nameProblem() {
@@ -2063,16 +2057,16 @@ function nameProblem() {
 function phoneProblem() {
   const digits = phoneDigits();
   if (/[a-z]/i.test($("phoneInput").value) || digits.length !== 10)
-    return "That number does not look right. Example: (902) 555-0100.";
+    return `That number does not look right. Example: ${phoneExample()}.`;
   if (/^(\d)\1{9}$/.test(digits) || /^[01]/.test(digits))
-    return "That number does not look right. Example: (902) 555-0100.";
+    return `That number does not look right. Example: ${phoneExample()}.`;
   return "";
 }
 function postalProblem() {
   const postal = $("postalInput").value.trim().toUpperCase();
   if (!postal) return "Add your postal code so we can check the delivery area.";
   if (!/^[A-Z]\d[A-Z][ -]?\d[A-Z]\d$/.test(postal))
-    return "That postal code does not look right. Example: B3K 1A1.";
+    return `That postal code does not look right. Example: ${postalExample()}.`;
   /* Muse: postal B4D with a picked B4C address went through unflagged. The area must match the address. */
   const pt = state.deliveryPoint;
   if (pt && /^[A-Z]\d[A-Z]$/.test(pt.fsa || "") && postal.replace(/[^A-Z0-9]/g, "").slice(0, 3) !== pt.fsa)
@@ -2137,7 +2131,7 @@ async function findTypedAddress() {
   let hit = null;
   try {
     const q = `${text}, ${postal.slice(0, 3)} ${postal.slice(3)}`;
-    const res = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${RESTAURANT.lat || HALIFAX.lat}&lon=${RESTAURANT.lon || HALIFAX.lon}&limit=6&lang=en&bbox=-141,42,-52,72`);
+    const res = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}${nearRestaurant()}&limit=6&lang=en&bbox=-141,42,-52,72`);
     if (!res.ok) throw new Error("geocode " + res.status);
     hit = ((await res.json()).features || []).find((f) => { const p = f.properties || {}, c = f.geometry && f.geometry.coordinates, st = words(p.street);
       return c && c.length === 2 && String(p.housenumber || "").toLowerCase() === civic && st && words(text).includes(st) &&
@@ -2649,11 +2643,12 @@ document.addEventListener("keydown", (e) => {
 });
 
 /* ---------- smart address autocomplete ----------
-   Photon (OpenStreetMap data, no API key), debounced, Halifax-biased.
+   Photon (OpenStreetMap data, no API key), debounced, nearest the restaurant first.
    Production at scale may need paid geocoding (Google/Mapbox) — Photon is
    a free community service with fair-use limits, so we debounce, cache,
    cap results, and never call it per keystroke. Manual typing always works. */
-const HALIFAX = { lat: 44.6488, lon: -63.5752 };
+/* Only when a restaurant has no map point yet: the search then covers the whole country. */
+const nearRestaurant = () => RESTAURANT.lat != null && RESTAURANT.lon != null ? `&lat=${RESTAURANT.lat}&lon=${RESTAURANT.lon}` : "";
 let addressTimer = null, addressAbort = null, addressCache = {}, addressActive = -1, addressResults = [];
 function addressLabel(p) {
   const street = [p.housenumber, p.street || p.name].filter(Boolean).join(" ");
@@ -2726,16 +2721,15 @@ async function fetchSuggestions(q) {
   if (addressAbort) addressAbort.abort();
   addressAbort = new AbortController();
   try {
-    const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${RESTAURANT.lat || HALIFAX.lat}&lon=${RESTAURANT.lon || HALIFAX.lon}&limit=6&lang=en&bbox=-141,42,-52,72`;
+    const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}${nearRestaurant()}&limit=6&lang=en&bbox=-141,42,-52,72`;
     const res = await fetch(url, { signal: addressAbort.signal });
     if (!res.ok) throw new Error("geocode " + res.status);
     const data = await res.json();
     let features = (data.features || []).filter((f) => f.properties && (f.properties.street || f.properties.name));
-    // Prefer Nova Scotia / Canada results, keep others after.
-    features.sort((a, b) => {
-      const score = (f) => (f.properties.state === "Nova Scotia" ? 0 : f.properties.country === "Canada" ? 1 : 2);
-      return score(a) - score(b);
-    });
+    /* In Canada, and near the restaurant before the same street name somewhere else. */
+    const far = (f) => { const c = f.geometry && f.geometry.coordinates;
+      return (f.properties.countrycode && f.properties.countrycode !== "CA" ? 1e5 : 0) + (c && RESTAURANT.lat != null && distanceKm(RESTAURANT.lat, RESTAURANT.lon, c[1], c[0]) > 60 ? 1 : 0); };
+    features.sort((a, b) => far(a) - far(b));
     features = features.slice(0, 5);
     addressCache[q] = features;
     $("addressStatus").textContent = features.length ? "" : "No matches — keep typing or enter it manually.";

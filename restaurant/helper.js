@@ -78,7 +78,7 @@ function helperFindCard(){
   return `<div class="card hp" id="hpFindCard"><h2>Find my restaurant</h2>
     <p class="hint">We look up the address, phone and hours. You check them.</p>
     <div class="grid2 stack"><div class="field"><label for="hpName">Restaurant name</label><input id="hpName" type="text" value="${esc(HP.name||"")}" placeholder="e.g. Punjabi Kitchen"></div>
-      <div class="field"><label for="hpPlace">Town or address</label><input id="hpPlace" type="text" value="${esc(HP.place||"")}" placeholder="e.g. Halifax"></div></div>
+      <div class="field"><label for="hpPlace">Town or address</label><input id="hpPlace" type="text" value="${esc(HP.place||"")}" placeholder="e.g. Ottawa"></div></div>
     ${hpErr()}${hpBusy()}
     <button class="btn btn-p btn-block" id="hpFindBtn" type="button" ${HP.busy?"disabled":""}>${m?"Search again":"Find it"}</button>
     ${m?m.length?`<h3>Is this you?</h3>`+m.map((x,i)=>`<div class="hp-match"><b>${esc(x.name)}</b><span>${esc(x.address||"Address not found")}</span><span>${esc(x.phone||"Phone not found")}</span>
