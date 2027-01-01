@@ -6,8 +6,8 @@
 // passwords are only ever typed on Stripe's pages. Test or live follows the key on the server.
 type Env = Record<string, string | undefined>;
 type Deps = { env: Env; fetchFn: typeof fetch };
-const ORIGINS = ["https://mdnurdeen.github.io"];
-const APP = "https://mdnurdeen.github.io/counterdoor-redesign/restaurant/";
+const ORIGINS = ["https://order.plateby.com", "https://mdnurdeen.github.io"];
+const APP = "https://order.plateby.com/restaurant/";
 const EVENTS = ["account.updated", "payment_intent.succeeded", "payment_intent.payment_failed", "payment_intent.canceled", "charge.refunded",
   "refund.created", "refund.updated", "refund.failed", "charge.dispute.created", "charge.dispute.updated", "charge.dispute.closed"];
 const NOT_OPEN = "Bank setup is not open yet. PlateBy has to finish its own sign-up with Stripe first.";

@@ -4,6 +4,10 @@ RewriteEngine On
 RewriteCond %{HTTPS} !=on
 RewriteCond %{HTTP_HOST} ^order\.plateby\.com$ [NC]
 RewriteRule ^(?!pull/)(.*)$ https://order.plateby.com/$1 [R=302,L]
+# Short links: /marios-pizza opens that restaurant. Apps that show a picture with a link get the restaurant's own name and picture.
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^([a-z0-9]+(?:-[a-z0-9]+)*)/?$ share.php?restaurant=$1 [NC,L,QSA]
 AddType application/manifest+json .webmanifest
 AddType font/woff2 .woff2
 AddDefaultCharset utf-8

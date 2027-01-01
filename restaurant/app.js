@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.20.0";
+const VERSION="v3.21.0";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -75,6 +75,8 @@ function setupComplete(){
 function customerLink(){
   const r=rest();const slug=r?r.slug:"";
   const base=new URL("../",location.href).href;
+  /* On our own address the link is short: order.plateby.com/marios-pizza. Names of our own folders keep the long form. */
+  if(slug&&location.hostname==="order.plateby.com"&&!/^(restaurant|images|fonts|pull)$/.test(slug))return base+slug;
   return slug?base+"?restaurant="+encodeURIComponent(slug):base;
 }
 function plain(e){return CD?CD.plainError(e&&e.message||e):String(e&&e.message||e);}
@@ -491,7 +493,7 @@ function setupPins(){
 }
 /* Noor, Dec 28: a new restaurant's page could never be opened, and its link was long with random numbers. */
 const pageOpen=()=>(rest()||{}).status==="live";
-const previewHref=()=>S.preview?customerLink()+"&preview="+S.preview.token:"";
+const previewHref=()=>S.preview?new URL("../",location.href).href+"?restaurant="+encodeURIComponent(rest().slug)+"&preview="+S.preview.token:"";
 /* The preview needs a pass from the server. It is fetched ahead, because a phone only opens a new page straight from the tap. */
 function readyPreview(){
   if(pageOpen()||S.previewBusy||!document.querySelector("[data-preview]"))return;

@@ -6,7 +6,7 @@
 // stripe-webhook would otherwise see an amount that is not the order total and refund it.
 type Env = Record<string, string | undefined>;
 type Deps = { env: Env; fetchFn: typeof fetch };
-const ORIGINS = ["https://mdnurdeen.github.io"];
+const ORIGINS = ["https://order.plateby.com", "https://mdnurdeen.github.io"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function serviceKey(env: Env): string {

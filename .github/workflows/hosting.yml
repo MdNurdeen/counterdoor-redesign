@@ -1,0 +1,19 @@
+name: Put the new version on order.plateby.com
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Ask the web space to fetch this version
+        run: |
+          for i in $(seq 1 12); do
+            R=$(curl -sS -m 90 "https://order.plateby.com/pull/?site=order" || true); echo "$R"
+            case "$R" in *"\"ok\":true,\"sha\":\"$GITHUB_SHA\""*) exit 0;; esac
+            sleep 15
+          done
+          exit 1

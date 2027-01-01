@@ -5,7 +5,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { ask, checkBody, plainError } from "./core.ts";
 import { onePhoto } from "./photos.ts";
 
-const ORIGINS = ["https://mdnurdeen.github.io"];
+const ORIGINS = ["https://order.plateby.com", "https://mdnurdeen.github.io"];
 Deno.serve(async (req) => {
   const o = req.headers.get("origin") || "";
   const h = { "access-control-allow-origin": ORIGINS.includes(o) ? o : ORIGINS[0], "access-control-allow-headers": "authorization, apikey, content-type",

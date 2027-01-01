@@ -6,7 +6,7 @@
 import { newKeys, push, type Keys } from "./push.ts";
 type Env = Record<string, string | undefined>;
 type Deps = { env: Env; fetchFn: typeof fetch };
-const ORIGINS = ["https://mdnurdeen.github.io"], CONTACT = "https://mdnurdeen.github.io/counterdoor-redesign/";
+const ORIGINS = ["https://order.plateby.com", "https://mdnurdeen.github.io"], CONTACT = "https://plateby.com/";
 function serviceKey(env: Env): string {
   try { const p = JSON.parse(env.SUPABASE_SECRET_KEYS || ""); const v = p.default || Object.values(p)[0]; if (v) return String(v); } catch { /* older key */ }
   return env.SUPABASE_SERVICE_ROLE_KEY || "";
