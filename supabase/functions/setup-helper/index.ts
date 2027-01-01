@@ -1,4 +1,4 @@
-// CounterDoor — setup-helper. Helps an owner sign up: finds the restaurant, reads its menu.
+// PlateBy: setup-helper. Helps an owner sign up: finds the restaurant, reads its menu.
 // It only suggests. Nothing is saved here: the owner checks everything in the app, and the app saves it.
 // The AI key comes only from the Edge Function secret ANTHROPIC_API_KEY.
 import { createClient } from "npm:@supabase/supabase-js@2";

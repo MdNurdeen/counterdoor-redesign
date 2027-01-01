@@ -61,3 +61,4 @@ begin
 end $$;
 revoke all on function public.member_add_restaurant(text) from public, anon;
 grant execute on function public.member_add_restaurant(text) to authenticated;
+-- applied to the live database Dec 31
