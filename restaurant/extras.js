@@ -1,0 +1,96 @@
+/* Launch list (Jan 1, 2027): messages from PlateBy, disputes, the sales file, blocking a number, and where the driver finished. */
+"use strict";
+/* Blocking waits for its database part, which Noor has to approve. */
+const BLOCK_READY=false;
+const EX={note:null,disputes:null,at:0,busy:false};
+const exNice=iso=>new Date(iso).toLocaleDateString("en-CA",{month:"short",day:"numeric"});
+async function extrasLoad(){
+  if(EX.busy||!S.role||S.role==="staff"||Date.now()-EX.at<300000)return;
+  EX.busy=true;
+  try{const[n,d]=await Promise.all([CD.notice(),S.role==="owner"?CD.disputes():[]]);const was=JSON.stringify([EX.note,EX.disputes]);
+    EX.note=n;EX.disputes=d||[];EX.at=Date.now();
+    if(JSON.stringify([n,EX.disputes])!==was&&S.screen==="app"&&!document.querySelector("#sheet .sheet")&&!document.querySelector(".takeover"))render();}
+  catch(e){EX.at=Date.now()-240000;}
+  EX.busy=false;
+}
+setInterval(extrasLoad,20000);
+const openDisputes=()=>(EX.disputes||[]).filter(d=>/needs_response|under_review/.test(d.status||""));
+const needAnswer=()=>openDisputes().filter(d=>/needs_response/.test(d.status));
+function extraBanners(){
+  const n=EX.note||{},bar=(c,t,b)=>`<div class="banner banner-${c}" role="status"><span>${t}</span>${b||""}</div>`,a=needAnswer();
+  return (n.why?bar("red",`<b>PlateBy stopped your page.</b> ${esc(n.why)}`):"")
+    +(n.asked?bar("amber","You asked to open. PlateBy is looking at your page and will tell you here."):"")
+    +(n.notice?bar("amber",esc(n.notice)):"")
+    +(S.role==="owner"&&a.length&&S.nav!=="money"?bar("red",a.length===1?`The bank is asking about order ${esc(a[0].order||"")}.`:`The bank is asking about ${a.length} orders.`,`<button class="quiet" data-nav="money" type="button">Look</button>`):"")
+    +(S.role==="owner"&&S.nav==="settings"&&(rest()||{}).status==="live"&&!taxNumberKnown()&&S.setPage!=="details"?bar("amber","Add your GST/HST number, or say you are not registered.",`<button class="quiet" data-set-page="details" type="button">Add</button>`):"");
+}
+function taxNumberKnown(){const sh=cfg().shelf||{};return !!sh.gst_hst||sh.no_gst===true||sh.no_gst==="true";}
+/* ---------- Money: disputes and the sales file ---------- */
+const DISPUTE={needs_response:["Answer needed","red"],warning_needs_response:["Answer needed","red"],under_review:["Bank is deciding","amber"],warning_under_review:["Bank is deciding","amber"],won:["You keep the money","green"],warning_closed:["Closed","green"],lost:["Money went back","red"]};
+function disputesCard(){const l=EX.disputes||[];if(S.role!=="owner"||!l.length)return"";
+  return `<section class="disputes"><h2>Disputed payments</h2>${l.slice(0,10).map(d=>{const s=DISPUTE[d.status]||[d.status,"amber"];
+    return `<div class="kv"><span><b>${esc(d.order||"Order")}</b>, ${money(d.amount_cents)}<br><span class="s">${esc(exNice(d.at))}${/needs_response/.test(d.status)&&d.deadline?`. Answer by ${esc(exNice(d.deadline))}`:""}</span></span><span class="badge ${s[1]}">${esc(s[0])}</span></div>`;}).join("")}
+    <p class="hint">A customer told their bank they do not agree with a card payment. Gather the receipt, your messages and the delivery photo. The answer goes to the bank through your Stripe account.</p></section>`;}
+const ymd=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+function salesSheet(){
+  const now=new Date(),y=now.getFullYear(),m=now.getMonth(),sets=[["This month",new Date(y,m,1),now],["Last month",new Date(y,m-1,1),new Date(y,m,0)],["Last 3 months",new Date(y,m-3,1),new Date(y,m,0)],["Last year",new Date(y-1,0,1),new Date(y-1,11,31)]];
+  openSheet(`<h2>Sales file</h2><p class="sub">Every finished order with its tax, for your accountant. It opens in Excel or Google Sheets.</p>
+    <div class="chips">${sets.map(([l],i)=>`<button class="chip" data-range="${i}" type="button">${l}</button>`).join("")}</div>
+    <div class="grid2"><div class="field"><label for="salesFrom">First day</label><input id="salesFrom" type="date" value="${ymd(sets[1][1])}"></div>
+    <div class="field"><label for="salesTo">Last day</label><input id="salesTo" type="date" value="${ymd(sets[1][2])}"></div></div>
+    <div id="sheetError"></div><button class="btn btn-p btn-block" id="salesGo" type="button">Download</button><button class="btn btn-s btn-block" id="sheetClose" type="button">Close</button>`,"small");
+  $("sheetClose").onclick=closeSheet;
+  document.querySelectorAll("[data-range]").forEach(b=>b.onclick=()=>{const s=sets[+b.dataset.range];$("salesFrom").value=ymd(s[1]);$("salesTo").value=ymd(s[2]);});
+  $("salesGo").onclick=async()=>{const b=$("salesGo"),f=$("salesFrom").value,t=$("salesTo").value;b.disabled=true;
+    try{const rows=await CD.sales(f,t);if(!rows.length)throw new Error("No finished orders in these days.");
+      saveFile(`sales-${f}-to-${t}.csv`,salesCsv(rows));closeSheet();toast(`${rows.length} ${rows.length===1?"order":"orders"} saved to your downloads.`);}
+    catch(e){b.disabled=false;$("sheetError").innerHTML=`<div class="note note-err" role="alert">${esc(plain(e))}</div>`;}};
+}
+function salesCsv(rows){
+  const d=c=>((c||0)/100).toFixed(2),sum=new Array(6).fill(0),cell=v=>{v=String(v==null?"":v);if(/^[=+\-@\t]/.test(v)&&!/^-?\d+(\.\d+)?$/.test(v))v="'"+v;return /[",\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v;};
+  const word=(how,st)=>st==="delivered"||st==="handed_over"?(how==="pickup"?"Picked up":"Delivered"):"Cancelled";
+  const body=rows.map(r=>{for(let i=0;i<6;i++)sum[i]+=r[4+i]||0;return[r[0],r[1],r[2],r[3]==="delivery"?"Delivery":"Pickup",...r.slice(4,10).map(d),word(r[3],r[10])];});
+  return "\ufeff"+[["Date","Time","Order","Type","Food","Tax","Delivery fee","Tip","Total paid","Sent back","Status"],...body,["Total","","","",...sum.map(d),""]].map(r=>r.map(cell).join(",")).join("\r\n");
+}
+function saveFile(name,text){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:"text/csv;charset=utf-8"}));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);}
+/* ---------- block a phone number ---------- */
+async function blockSheet(o){
+  openSheet(`<h2>Online orders from ${esc(firstName(o))}</h2><p class="sub" role="status">Checking…</p>`,"small");
+  let now;try{now=await CD.block(o.uuid,null);}catch(e){closeSheet();return toast(plain(e));}
+  const on=now.blocked;
+  openSheet(`<h2>${on?"Take":"Stop"} online orders from ${esc(firstName(o))}${on?" again":""}?</h2>
+    <p class="sub">${on?`${esc(niceNumber(o.phone))} is blocked now.`:`${esc(niceNumber(o.phone))} cannot order online from you after this. They are asked to call you. This order does not change.`}</p><div id="sheetError"></div>
+    <button class="btn ${on?"btn-p":"btn-danger"} btn-block" id="blockYes" type="button">${on?"Let them order again":"Block this number"}</button>
+    <button class="btn btn-s btn-block" id="sheetClose" type="button">Go back</button>`,"small");
+  $("sheetClose").onclick=()=>moreSheet(CD.getOrder(o.id)||o);
+  $("blockYes").onclick=async()=>{const b=$("blockYes");b.disabled=true;
+    try{await CD.block(o.uuid,!on);closeSheet();toast(on?"They can order online again.":"This number is blocked.");}
+    catch(e){b.disabled=false;$("sheetError").innerHTML=`<div class="note note-err" role="alert">${esc(plain(e))}</div>`;}};
+}
+/* ---------- where the driver finished ---------- */
+function proofPlace(d){const p=d.proof;if(!p||p.lat==null)return"";
+  const m=p.distance_m!=null?+p.distance_m:d.dropoff&&d.dropoff.lat!=null?metres([+p.lng,+p.lat],[+d.dropoff.lng,+d.dropoff.lat]):null;
+  return `${m==null?"":`<p class="s ${m>400?"is-far":""}">${m<50?"Finished at the address":`Finished ${esc(farText(m))} from the address`}</p>`}<button class="btn btn-s btn-block" id="proofMapBtn" type="button">See it on the map</button>`;}
+function proofMapSheet(d){const p=d.proof,to=d.dropoff&&d.dropoff.lat!=null?[+d.dropoff.lng,+d.dropoff.lat]:null,at=[+p.lng,+p.lat];
+  openSheet(`<h2>Where the driver finished</h2><div class="proof-map" id="proofMap"><p class="map-off">Loading the map…</p></div>
+    <button class="btn btn-s btn-block" id="sheetClose" type="button">Close</button>`,"small");$("sheetClose").onclick=closeSheet;
+  loadMapKit().then(()=>{const el=$("proofMap");if(!el)return;el.innerHTML="";
+    const map=new maplibregl.Map({container:el,style:"https://tiles.openfreemap.org/styles/positron",center:at,zoom:15,attributionControl:{compact:false},dragRotate:false,pitchWithRotate:false});
+    const pin=(c,w,t)=>{const e=document.createElement("div");e.className="mk is-"+c;e.textContent=t;new maplibregl.Marker({element:e}).setLngLat(w).addTo(map);};
+    if(to)pin("home",to,"Customer");pin("driver",at,"Driver");
+    if(to)map.fitBounds([[Math.min(to[0],at[0]),Math.min(to[1],at[1])],[Math.max(to[0],at[0]),Math.max(to[1],at[1])]],{padding:50,maxZoom:16.5,animate:false});
+  }).catch(()=>{const el=$("proofMap");if(el)el.innerHTML=`<p class="map-off">The map did not load.</p>`;});}
+/* ---------- allergens on a dish ---------- */
+const ALLERGENS=["Peanuts","Tree nuts","Milk","Egg","Wheat","Soy","Sesame","Fish","Shellfish","Mustard","Sulphites"];
+const allergenField=on=>`<div class="field"><span class="label">Contains <span class="hint">optional. Customers see it on the dish</span></span><div class="chips">${ALLERGENS.map(a=>
+  `<button class="chip ${on.includes(a)?"on":""}" data-allergen="${a}" type="button" aria-pressed="${on.includes(a)}">${a}</button>`).join("")}</div></div>`;
+const allergensOn=()=>[...document.querySelectorAll("[data-allergen].on")].map(b=>b.dataset.allergen);
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-allergen]");if(!b)return;const on=b.classList.toggle("on");b.setAttribute("aria-pressed",String(on));});
+/* A file button says what was picked. */
+document.addEventListener("change",e=>{const f=e.target;if(f.type!=="file"||!f.classList.contains("file-hide"))return;const t=document.querySelector(`label.file-btn[for="${f.id}"] span`);if(t&&f.files[0])t.textContent="Photo chosen. Tap to change";});
+/* ---------- search in More ---------- */
+document.addEventListener("input",e=>{if(e.target.id!=="moreFind")return;const q=e.target.value.trim().toLowerCase(),list=e.target.closest(".set-list");
+  list.querySelectorAll(".set-row").forEach(r=>{r.hidden=!!q&&!(r.textContent+" "+(MORE_WORDS[r.dataset.setPage]||"")).toLowerCase().includes(q);});
+  list.querySelectorAll(".o-group").forEach(h=>{let n=h.nextElementSibling,any=false;while(n&&n.classList.contains("set-row")){any=any||!n.hidden;n=n.nextElementSibling;}h.hidden=!any;});
+  const none=document.getElementById("moreNone");if(none)none.hidden=!!list.querySelector(".set-row:not([hidden])");});
+const MORE_WORDS={tax:"gst hst pst vat",payments:"stripe payout money card",plan:"subscription price bill",details:"address phone name gst number",pins:"password passcode staff",device:"sound ring alert notification dark printer",hours:"open close",daysoff:"vacation christmas closed",delivery:"driver dispatch",fee:"km distance charge",offers:"free delivery promo discount",account:"email sign out delete close",cook:"prep time ready",places:"second location branch",cancel:"refund"};

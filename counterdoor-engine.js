@@ -1186,6 +1186,8 @@
       mutate((s) => { s.tokens[orderId] = token; });
     },
     /* Your orders (customer page): receipts for the links this device holds. */
+    async pushKey() { const r = await request("/functions/v1/order-alert", { method: "POST", body: JSON.stringify({ action: "key" }) }); return r.key; },
+    customerPush(orderId, p) { return rpc("customer_push_save", { p_token: load().tokens[orderId], p }); },
     trackingToken(orderId) { return load().tokens[orderId] || null; },
     async orderByToken(token) { return mapRemoteOrder(await rpc("get_order_by_token", { p_token: token })); },
     async receipts(tokens) {

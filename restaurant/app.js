@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.27.0";
+const VERSION="v3.28.0";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -226,6 +226,7 @@ function viewAuth(){
   <div class="stack">
   <button class="btn btn-p btn-block" id="authBtn" type="button" ${S.busy?"disabled":""}>${S.busy?"Please wait…":create?"Create account":"Log in"}</button>
   <button class="btn btn-s btn-block" id="googleBtn" type="button">${googleG()} Continue with Google</button>
+  ${create?`<p class="hint">By creating an account you agree to the <a href="../terms.html" target="_blank" rel="noopener">terms</a> and <a href="../privacy.html" target="_blank" rel="noopener">privacy policy</a>.</p>`:""}
   ${S.linkExpired?`<button class="btn btn-s btn-block" id="resendBtn" type="button">Resend confirmation email</button>
   <p class="hint">For a password reset link, type your email above and tap Forgot password.</p>`:""}
   ${create?"":`<button class="quiet" id="forgotBtn" type="button">Forgot password?</button>`}</div>
@@ -287,8 +288,9 @@ function identityFields(){
     <div class="field"><label for="rPhone">Restaurant phone</label>
       <input id="rPhone" type="tel" autocomplete="tel" inputmode="tel" placeholder="613-555-0100" value="${esc(niceNumber(r.phone))}">${fieldErr("rPhone")}</div>
     <div>
-      <div class="field"><label for="rGst">GST/HST number <span class="hint">optional</span></label>
-        <input id="rGst" type="text" placeholder="Add later if unsure" value="${esc(sh.gst_hst||"")}">${fieldErr("rGst")}</div>
+      <div class="field"><label for="rGst">GST/HST number <span class="hint">needed before you open</span></label>
+        <input id="rGst" type="text" placeholder="123456789RT0001" value="${esc(sh.gst_hst||"")}">${fieldErr("rGst")}</div>
+      <label class="check-row"><input id="rNoGst" type="checkbox" ${String(sh.no_gst)==="true"?"checked":""}><span>I am not registered for GST/HST</span></label>
     </div>
   </div>`;
 }
@@ -351,8 +353,8 @@ function setupMenu(){
         <input id="itemGroup" type="text" list="groupList" placeholder="Mains">
         <datalist id="groupList">${groups.map(g=>`<option value="${esc(g.name)}">`).join("")}</datalist></div>
     </div>
-    <div class="field"><label for="itemPhoto">Photo <span class="hint">optional — camera or library, square crop, never stretched</span></label>
-      <input id="itemPhoto" type="file" accept="image/*"></div>
+    <div class="field"><span class="label">Photo <span class="hint">optional</span></span>
+      <label class="btn btn-s file-btn" for="itemPhoto">${icon("plus")}<span>Add a photo</span></label><input class="file-hide" id="itemPhoto" type="file" accept="image/*"></div>
     <button class="btn btn-s btn-block" id="addItemBtn" type="button">Add item</button>
     <div class="field"><label for="pasteMenu">Or paste a list <span class="hint">one per line: Name | price | group</span></label>
       <textarea id="pasteMenu" placeholder="Butter Chicken | 16.99 | Mains&#10;Garlic Naan | 4.49 | Breads"></textarea></div>
@@ -540,7 +542,7 @@ function openPageSheet(){
     <button class="btn btn-p btn-block" id="openYes" type="button">Yes, open it</button><button class="btn btn-s btn-block" id="sheetClose" type="button">Not yet</button>`,"small");
   $("sheetClose").onclick=closeSheet;
   $("openYes").onclick=async()=>{const b=$("openYes");b.disabled=true;
-    try{await CD.openPage();closeSheet();S.error="";S.notice="Your page is open. Customers can order now.";render();}
+    try{const out=await CD.openPage();closeSheet();S.error="";EX.at=0;S.notice=out&&out.status==="asked"?"PlateBy will look at your page first. You get a message here when it is open.":"Your page is open. Customers can order now.";render();}
     catch(e){b.disabled=false;$("sheetError").innerHTML=`<div class="note note-err" role="alert">${esc(/^(Before you open|This page)/.test(e.message)?e.message:plain(e))}</div>`;}};
 }
 function setupLink(){
@@ -601,7 +603,7 @@ function newCount(){return orders().filter(o=>unaccepted(o)).length;}
 function pageNotes(){const st=status();
   return `${offlineBanner()}${st.lastError&&!noNet()?`<div class="banner banner-red" role="alert"><span>${esc(st.lastError)}</span>
       <button class="quiet" id="retryBtn" type="button">Try again</button></div>`:""}${S.role==="owner"&&S.nav!=="yourpage"&&(rest()||{}).status==="setup"?`<div class="banner banner-amber"><span>Customers cannot see your page yet.</span>
-      <button class="quiet" id="bannerPage" type="button">Open it</button></div>`:""}${errNote()}${okNote()}`;}
+      <button class="quiet" id="bannerPage" type="button">Open it</button></div>`:""}${extraBanners()}${errNote()}${okNote()}`;}
 function viewApp(){
   const at=["yourpage","menu"].includes(S.nav)?"settings":S.nav,n=newCount();
   const body=S.nav==="orders"?viewOrders():S.nav==="money"?viewMoney():S.nav==="history"?viewHistory():viewSettings();
@@ -874,13 +876,14 @@ function viewMoney(){
     ${line("Comes to you",money(net),"kv-total")}
     <h2>For the delivery side</h2>${line("Delivery fees and tips",money(fees))}
     <p class="hint">Orders count once they are delivered or picked up. Money sent back counts from every order.</p></section>
-  <div>
+  <div>${disputesCard()}
   ${top.length?`<section><h2>Best sellers</h2><div class="sellers">${top.map(([n,c])=>
     `<div class="seller"><span>${esc(n)}</span><b>${c}</b><i style="width:${Math.round(c/top[0][1]*100)}%"></i></div>`).join("")}</div></section>`:""}
   ${S.role==="owner"?`<section><h2>Payouts</h2>
     ${line("Your bank",payBadge())}
     <button class="btn btn-s" data-set-page="payments" type="button">Payments and bank</button></section>`
   :`<section><p class="hint">Payouts and bank details are for the owner only.</p></section>`}
+  ${`<section><h2>For your accountant</h2><button class="btn btn-s" id="salesBtn" type="button">Download the sales file</button></section>`}
   </div></div>`;
 }
 let moneyBusy=false;
@@ -934,6 +937,7 @@ function viewSettings(){
   return `<div class="settings ${inner?"has-page":""}"><div class="set-list" data-keep="more"><div class="set-head"><div><h1>More</h1>
     <p class="s">${esc(r.name||"Restaurant")}, ${ROLE_LABEL[S.role]||""} access</p></div>
     <button class="btn btn-s set-lock" id="lockBtn" type="button">${icon("lock")}Lock</button></div>
+    ${owner?`<div class="search">${icon("search")}<input id="moreFind" type="search" placeholder="Find a setting" aria-label="Find a setting" autocomplete="off"></div><p class="hint" id="moreNone" hidden>Nothing by that name.</p>`:""}
     ${owner?ownerGroups().map(([g,rows])=>`<h2 class="o-group">${g}</h2>${rows.map(ownerRow(shown)).join("")}`).join("")
       :row("menu","Menu","Dishes, prices, sold out")+pages.map(([id,t,d])=>row(id,t,d)).join("")}
     <footer>PlateBy ${VERSION}</footer></div>
@@ -1062,6 +1066,9 @@ function notYet(o){return isSched(o)&&startCookAt(o)>Date.now();}
 /* Noor: an order nobody accepted in time is marked, so it is never mistaken
    for a fresh one: a scheduled order past its time, or one waiting 10+ min. */
 function missed(o){
+  /* An order left open for a day or more: money and lists stay wrong until someone closes it. */
+  const due=!unaccepted(o)&&["preparing","ready","delivery"].includes(o.status)?(o.promisedReadyAt?new Date(o.promisedReadyAt):new Date(o.placedAt)).getTime():0;
+  if(due&&Date.now()-due>86400000)return"Still open from "+new Date(due).toLocaleDateString("en-CA",{month:"short",day:"numeric"})+". Was it finished? Mark it done, or cancel it.";
   if(!unaccepted(o)||isSched(o))return"";
   if(o.scheduledFor){const at=new Date(o.scheduledFor).getTime();if(at<Date.now())return"Missed. It was due "+clock(at)+". The customer gets the money back.";}
   const w=Math.floor((Date.now()-new Date(o.placedAt).getTime())/60000);
@@ -1351,8 +1358,7 @@ function viewYourPage(){
     <p class="hint">Text on your colour turns black or white by itself, so it always stays readable.</p></section>
   <section><h2>Logo and type</h2>
     ${d.logo?`<div class="logo-row"><img src="${esc(photoSrc(d.logo))}" alt="Your logo"><button class="btn btn-s" id="logoRemove" type="button">Remove logo</button></div>`:""}
-    <div class="field"><label for="logoFile">${d.logo?"Replace the logo":"Add a logo"}</label>
-      <input id="logoFile" type="file" accept="image/*"></div>
+    <div class="field"><label class="btn btn-s file-btn" for="logoFile">${icon("plus")}<span>${d.logo?"Replace the logo":"Add a logo"}</span></label><input class="file-hide" id="logoFile" type="file" accept="image/*"></div>
     <div class="field"><label for="pageFont">Lettering</label>
       <select id="pageFont">${FONTS.map(([v,l])=>`<option value="${esc(v)}" ${d.font===v?"selected":""}>${l}</option>`).join("")}</select></div></section>
   <section><h2>Layout</h2>
@@ -1666,7 +1672,7 @@ function itemSheet(item,keepDraft){
   if(keepDraft&&$("eiName")){
     const prev=eiKeep||{};
     eiKeep={name:$("eiName").value,price:$("eiPrice").value,
-      group:$("eiGroup").value,desc:$("eiDesc").value,
+      group:$("eiGroup").value,desc:$("eiDesc").value,allergens:allergensOn(),
       isOffer:$("eiOffer")?$("eiOffer").classList.contains("on"):prev.isOffer,
       offerLabel:$("eiOfferLabel")?$("eiOfferLabel").value:prev.offerLabel,
       offerBadge:$("eiOfferBadge")?$("eiOfferBadge").value:prev.offerBadge,
@@ -1694,6 +1700,7 @@ function itemSheet(item,keepDraft){
   </div>
   <div class="field"><label for="eiDesc">Description <span class="hint">optional</span></label>
     <textarea id="eiDesc" rows="3" maxlength="400">${esc(k.desc!=null?k.desc:item?item.description||"":"")}</textarea></div>
+  ${allergenField(k.allergens||(item?item.allergen_tags||[]:[]))}
   <div class="card">
     ${switchRow("eiOffer","Deal / offer","Shows with a deal label on your page.",!!k.isOffer)}
     <div class="grid2" id="eiOfferBox" ${k.isOffer?"":"hidden"}>
@@ -1705,8 +1712,7 @@ function itemSheet(item,keepDraft){
   </div>
   <div class="field"><label>Photo</label>
     <div id="eiPhotoWrap">${photoHtml}</div>
-    <label for="eiPhoto">Take or choose a photo</label>
-    <input id="eiPhoto" type="file" accept="image/*">
+    <label class="btn btn-s file-btn" for="eiPhoto">${icon("plus")}<span>${k.photoUrl||k.photoFile?"Change the photo":"Add a photo"}</span></label><input class="file-hide" id="eiPhoto" type="file" accept="image/*">
     <label for="eiZoom" ${k.photoUrl||k.photoFile?"":"hidden"}>Zoom</label>
     <input id="eiZoom" ${k.photoUrl||k.photoFile?"":"hidden"} type="range" min="1" max="2.5" step="0.1" value="${esc(k.zoom||1)}">
     ${k.photoUrl||k.photoFile?`<button class="btn btn-s" id="eiPhotoRemove" type="button">Remove photo</button>`:""}
@@ -1763,7 +1769,7 @@ function itemSheet(item,keepDraft){
       const offer={...(item?item.offer||{}:{}),
         label:$("eiOfferLabel").value.trim(),badge:$("eiOfferBadge").value.trim()||"Deal"};
       if(!isOffer){delete offer.label;delete offer.badge;}
-      await saveMenuItem($("eiName").value,$("eiPrice").value,$("eiGroup").value,$("eiDesc").value,item,photoUrl,options,{isOffer,offer});
+      await saveMenuItem($("eiName").value,$("eiPrice").value,$("eiGroup").value,$("eiDesc").value,item,photoUrl,options,{isOffer,offer,allergens:allergensOn()});
       eiKeep=null;closeSheet();toast("Menu item saved.");render();}
     catch(e){$("eiError").innerHTML=`<div class="note note-err">${esc(plain(e))}</div>`;
       if(e.field&&$(e.field))$(e.field).focus();}};
@@ -2077,7 +2083,7 @@ async function saveMenuItem(name,price,groupName,desc,existing,photoUrl,options,
     is_offer:deal?!!deal.isOffer:(existing?!!existing.is_offer:false),
     ...(options!==undefined?{options}:{}),
     offer:deal?deal.offer:(existing?existing.offer||{}:{}),tags:existing?existing.tags||[]:[],
-    allergen_tags:existing?existing.allergen_tags||[]:[],
+    allergen_tags:deal&&deal.allergens?deal.allergens:existing?existing.allergen_tags||[]:[],
     in_stock:existing?!!existing.in_stock:true,sort_order:existing?existing.sort_order||0:menuItems().length});
 }
 function trivialPin(pin,len=6){
@@ -2141,7 +2147,7 @@ async function setupNext(){
       fieldFail("rAddress","Add your postal code to the address, like K1A 0B1. Delivery companies need it.");
     if(!status().memberRole)await CD.createOwnRestaurant(name,phone);
     const content={name,address:addr,phone,
-      shelf:{gst_hst:gst,...(HP.site?{website:String(HP.site).slice(0,250)}:{}),
+      shelf:{gst_hst:gst,no_gst:!gst&&$("rNoGst").checked,...(HP.site?{website:String(HP.site).slice(0,250)}:{}),
         ...(pt?{location:{lat:pt.lat,lng:pt.lng},lat:pt.lat,lon:pt.lng,...(pt.city?{city:pt.city}:{})}:{})}};
     /* The server works out the delivery areas and the time zone from the address. */
     await CD.updateRestaurantContent(content);
@@ -2375,7 +2381,7 @@ function bind(){
   document.querySelectorAll("#root [data-act]").forEach(b=>b.onclick=()=>orderAct(b.dataset.act,b.dataset.id));
   on("resumeBtn",()=>guard(async()=>{CD.setConfig({pausedUntil:0});await CD.whenSettled();}));
   const ms=$("menuSearch");if(ms)ms.oninput=()=>{S.menuSearch=ms.value;render();};
-  on("moneyAgain",()=>{S.srvMoney=null;render();});
+  on("salesBtn",salesSheet);on("moneyAgain",()=>{S.srvMoney=null;render();});
   on("olderBtn",async()=>{
     const q=S.historySearch.trim().toLowerCase(),times=(S.older||[]).filter(o=>!q||[o.id,o.customer,o.phone,o.address].join(" ").toLowerCase().includes(q)).map(o=>new Date(o.placedAt).getTime());
     S.olderBusy=true;render();

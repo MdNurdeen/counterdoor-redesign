@@ -182,13 +182,14 @@ function moreSheet(o){
     ${d&&d.company_phone?li("","phone",`Call ${esc(d.company||"the delivery company")}`,"",tel(d.company_phone)):""}
     ${mgr&&left>0&&["new","scheduled","preparing","ready","delivery","delivered","cancelled","rejected"].includes(o.status)?li("refundOpen","money","Send money back"):""}
     ${cancel?li("cancelBtn","x","Cancel the order","is-red"):""}
+    ${BLOCK_READY&&mgr&&o.phone?li("blockOpen","lock","Block this phone number"):""}
     ${forget?li("forgetOpen","x","Delete this customer's details"):""}</div>
     ${!mgr?`<p class="hint">Cancelling and refunds need the manager or owner PIN.</p>`
       :o.status==="delivery"?`<p class="hint">This order is on its way, so it cannot be cancelled here. Call the customer or the driver if something is wrong.</p>`
       :left<=0&&already>0?`<p class="hint">${foodOnly(o)&&!fullyRefunded(o)?"All of the food price is already sent back.":"This order is fully refunded."}</p>`:""}
     <button class="btn btn-s btn-block" id="sheetClose" type="button">Close</button>`,"small");
   $("sheetClose").onclick=closeSheet;const on=(id,fn)=>{const b=$(id);if(b)b.onclick=fn;};
-  on("subBtn",()=>changeSheet(o));on("cancelBtn",()=>cancelSheet(o));on("refundOpen",()=>refundSheet(o));on("forgetOpen",()=>forgetSheet(o));
+  on("subBtn",()=>changeSheet(o));on("cancelBtn",()=>cancelSheet(o));on("refundOpen",()=>refundSheet(o));on("forgetOpen",()=>forgetSheet(o));on("blockOpen",()=>blockSheet(o));
 }
 /* For a customer who asks for it. Their name, phone, address and messages go; the dishes and the money stay for the tax records. */
 function forgetSheet(o){
@@ -254,9 +255,10 @@ function drawDelivery(o,err){
   put(foot,`${d.company||["new","offering","assigned","at_restaurant"].includes(st)&&!bad?`<p class="s dlv-by">${d.company?esc(d.company)+". ":""}${["new","offering","assigned","at_restaurant"].includes(st)?`The driver will show order ${esc(o.id)}.`:""}${moving&&!map?" The map shows here once the driver's phone sends their place.":""}</p>`:""}
     ${d.no_driver?`<div class="note note-amber">No driver has taken it yet.${d.company_phone?` <a class="btn btn-s btn-block" href="tel:${esc(String(d.company_phone).replace(/[^+0-9]/g,""))}">Call ${esc(d.company||"the delivery company")}</a>`:""}</div>`:""}
     ${bad&&d.problem?`<p class="s">${esc(String(d.problem).charAt(0).toUpperCase()+String(d.problem).slice(1))}.</p>`:""}
-    ${p?`<p class="s">${p.kind==="door"?"Left at the door":"Handed to the customer"}${p.note?`. “${esc(p.note)}”`:""}</p>${p.photo_url&&/^https:\/\//.test(p.photo_url)?`<a class="btn btn-s btn-block" href="${esc(p.photo_url)}" target="_blank" rel="noopener">See the proof photo</a>`:""}`:""}
+    ${p?`<p class="s">${p.kind==="door"?"Left at the door":"Handed to the customer"}${p.note?`. “${esc(p.note)}”`:""}</p>${p.photo_url&&/^https:\/\//.test(p.photo_url)?`<a class="btn btn-s btn-block" href="${esc(p.photo_url)}" target="_blank" rel="noopener">See the proof photo</a>`:""}${proofPlace(d)}`:""}
     ${d.can_send?`<button class="btn btn-p btn-block" id="dlvSend" type="button">${bad?"Send to delivery again":"Send to delivery"}</button>`
       :st==="not_sent"&&d.why_not&&!/pickup/i.test(d.why_not)?`<p class="s">${esc(d.why_not)}</p>`:""}<div id="dlvErr"></div>`);
+  const pm=foot.querySelector("#proofMapBtn");if(pm)pm.onclick=()=>proofMapSheet(d);
   const b=foot.querySelector("#dlvSend");if(b)b.onclick=async()=>{b.disabled=true;
     try{await DL.send(o.uuid);toast("Sending to your delivery company.");loadDelivery(o.uuid);}
     catch(e){b.disabled=false;foot.querySelector("#dlvErr").innerHTML=`<div class="note note-err" role="alert">${esc(e.message)}</div>`;}};
