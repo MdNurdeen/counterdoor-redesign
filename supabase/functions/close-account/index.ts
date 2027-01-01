@@ -21,6 +21,8 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
   try {
     for (const c of await call(d, "/rest/v1/rpc/cd_close_due", "POST", {}) as any[]) {
       try {
+        // The restaurant was removed earlier but the login was not: only the login is left.
+        if (c.login_only) { await call(d, `/auth/v1/admin/users/${c.user_id}`, "DELETE"); done++; continue; }
         // Pictures first: once the restaurant is gone nothing says whose they were.
         for (let i = 0; i < c.files.length; i += 100) await call(d, "/storage/v1/object/counterdoor-images", "DELETE", { prefixes: c.files.slice(i, i + 100) });
         const r = await call(d, "/rest/v1/rpc/cd_close_purge", "POST", { p_restaurant: c.restaurant_id });

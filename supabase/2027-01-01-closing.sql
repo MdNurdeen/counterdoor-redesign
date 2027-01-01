@@ -47,9 +47,13 @@ grant execute on function public.member_close(boolean, text), public.member_clos
 
 -- Used only by the close-account function on the server, once the 14 days are over.
 create or replace function public.cd_close_due() returns jsonb language sql stable security definer set search_path to 'public' as $f$
-  select coalesce(jsonb_agg(jsonb_build_object('restaurant_id', c.restaurant_id, 'user_id', c.user_id, 'account', c.account,
-      'files', (select coalesce(jsonb_agg(o.name), '[]') from storage.objects o where o.bucket_id = 'counterdoor-images' and o.name like c.restaurant_id::text || '/%'))), '[]')
-    from (select * from closings where done_at is null and due_at <= now() order by due_at limit 10) c join restaurants r on r.id = c.restaurant_id and r.status = 'exited' $f$;
+  select coalesce((select jsonb_agg(jsonb_build_object('restaurant_id', c.restaurant_id, 'user_id', c.user_id, 'account', c.account,
+      'files', (select coalesce(jsonb_agg(o.name), '[]') from storage.objects o where o.bucket_id = 'counterdoor-images' and o.name like c.restaurant_id::text || '/%')))
+    from (select * from closings where done_at is null and due_at <= now() order by due_at limit 10) c join restaurants r on r.id = c.restaurant_id and r.status = 'exited'), '[]')
+  -- if removing the login failed once, it is tried again every hour
+  || coalesce((select jsonb_agg(distinct jsonb_build_object('user_id', c.user_id, 'login_only', true)) from closings c join auth.users u on u.id = c.user_id
+    where c.account and c.done_at is not null and u.created_at < c.asked_at and not exists (select 1 from profiles p where p.id = c.user_id)
+      and not exists (select 1 from restaurant_members m where m.user_id = c.user_id) and not exists (select 1 from closings x where x.user_id = c.user_id and x.done_at is null)), '[]') $f$;
 
 create or replace function public.cd_close_purge(p_restaurant uuid) returns jsonb language plpgsql security definer set search_path to 'public' as $f$
 declare c closings; ids uuid[]; gone boolean := false;
@@ -81,7 +85,7 @@ begin
 end $f$;
 create or replace function public.cd_close_tick() returns void language plpgsql security definer set search_path to 'public' as $f$
 begin
-  if exists (select 1 from closings where done_at is null and due_at <= now()) then
+  if cd_close_due() <> '[]' then
     perform net.http_post(url := 'https://rdvoqnplljmwikmqquuw.supabase.co/functions/v1/close-account', headers := '{"content-type":"application/json"}'::jsonb, body := '{"action":"due"}'::jsonb, timeout_milliseconds := 30000);
   end if;
 end $f$;
