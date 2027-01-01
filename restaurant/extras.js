@@ -1,7 +1,5 @@
 /* Launch list (Jan 1, 2027): messages from PlateBy, disputes, the sales file, blocking a number, and where the driver finished. */
 "use strict";
-/* Blocking waits for its database part, which Noor has to approve. */
-const BLOCK_READY=false;
 const EX={note:null,disputes:null,at:0,busy:false};
 const exNice=iso=>new Date(iso).toLocaleDateString("en-CA",{month:"short",day:"numeric"});
 async function extrasLoad(){

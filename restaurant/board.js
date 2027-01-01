@@ -182,7 +182,7 @@ function moreSheet(o){
     ${d&&d.company_phone?li("","phone",`Call ${esc(d.company||"the delivery company")}`,"",tel(d.company_phone)):""}
     ${mgr&&left>0&&["new","scheduled","preparing","ready","delivery","delivered","cancelled","rejected"].includes(o.status)?li("refundOpen","money","Send money back"):""}
     ${cancel?li("cancelBtn","x","Cancel the order","is-red"):""}
-    ${BLOCK_READY&&mgr&&o.phone?li("blockOpen","lock","Block this phone number"):""}
+    ${mgr&&o.phone?li("blockOpen","lock","Block this phone number"):""}
     ${forget?li("forgetOpen","x","Delete this customer's details"):""}</div>
     ${!mgr?`<p class="hint">Cancelling and refunds need the manager or owner PIN.</p>`
       :o.status==="delivery"?`<p class="hint">This order is on its way, so it cannot be cancelled here. Call the customer or the driver if something is wrong.</p>`
