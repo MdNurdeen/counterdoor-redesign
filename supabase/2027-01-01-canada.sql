@@ -14,7 +14,7 @@ create or replace function public.cd_road_km(a_lat double precision, a_lng doubl
 -- km: how far the middle of each area is. min: the closest an address in that area can be; a closer map point does not belong to the postal code.
 create or replace function public.cd_postal_table(p_lat double precision, p_lng double precision) returns jsonb language sql stable security definer set search_path to 'public' as $f$
   select jsonb_build_object('postal_km', coalesce(jsonb_object_agg(fsa, greatest(1, round(km))), '{}'), 'postal_min', coalesce(jsonb_object_agg(fsa, least_km) filter (where least_km > 0), '{}'))
-  from (select fsa, km, floor(km - (size_km * 1.3 + 3) * 1.25) least_km from (select fsa, size_km, cd_road_km(p_lat, p_lng, lat, lng) km from postal_areas
+  from (select fsa, km, floor(km - (size_km * 1.3 + 3)::numeric * 1.25) least_km from (select fsa, size_km, cd_road_km(p_lat, p_lng, lat, lng) km from postal_areas
       where lat between p_lat - 1.2 and p_lat + 1.2 and lng between p_lng - 2.2 and p_lng + 2.2) a where km <= 130) b $f$;
 
 create or replace function public.cd_zone_follow() returns trigger language plpgsql security definer set search_path to 'public' as $f$
@@ -56,7 +56,7 @@ begin
   raw := p_config.delivery_zone->'postal_min'->>fsa_; if raw ~ '^[0-9]+(\.[0-9]+)?$' then least_km := raw::numeric; end if;
   if area is null and sla is not null and slo is not null then -- a real postal code too far away to be in the restaurant's own table
     select * into a from postal_areas where fsa = fsa_;
-    if found then area := greatest(1, round(cd_road_km(sla, slo, a.lat, a.lng))); least_km := floor(area - (a.size_km * 1.3 + 3) * 1.25); end if;
+    if found then area := greatest(1, round(cd_road_km(sla, slo, a.lat, a.lng))); least_km := floor(area - (a.size_km * 1.3 + 3)::numeric * 1.25); end if;
   end if;
   if la between 41 and 84 and lo between -142 and -52 and sla between -90 and 90 and slo between -180 and 180 then
     hav := cd_road_km(sla, slo, la, lo);

@@ -107,7 +107,7 @@ const OWNER_PAGES={
     read:()=>({minimum_order_cents:Math.round(oNum("minimum","Minimum order",0,1000)*100)})},
   fee:{t:"Delivery fee",s:"What customers pay for delivery.",
     body:c=>{const z=c.delivery_zone||{};return `<div class="card">${companyFee()?companyFeeBox("set-",z).replace("add a delivery offer below","add a delivery offer"):ownFeeFields("set-",c,z)}
-      <div class="field"><label for="set-zoneLabel">Area you deliver to</label><input id="set-zoneLabel" type="text" placeholder="e.g. Halifax peninsula and nearby" value="${esc(z.label||"")}"></div></div>
+      <div class="field"><label for="set-zoneLabel">Area you deliver to</label><input id="set-zoneLabel" type="text" placeholder="e.g. Downtown and nearby" value="${esc(z.label||"")}"></div></div>
       <button class="quiet" data-set-page="offers" type="button">See delivery offers</button>`;},
     read:c=>{const z=c.delivery_zone||{},out={delivery_zone:{...z,label:$("set-zoneLabel").value.trim()||z.label||"",max_km:oNum("zoneMax","Farthest delivery",1,100)}};
       if($("set-feeBase"))Object.assign(out,{fee_base_cents:Math.round(oNum("feeBase","Base fee",.01,100)*100),fee_base_km:oNum("feeKm","Base distance",.5,50),fee_per_km_cents:Math.round(oNum("feePerKm","Extra per km",.01,100)*100)});
