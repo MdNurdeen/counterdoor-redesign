@@ -11,3 +11,7 @@ ul { padding-left: 22px; }
 a { color: var(--accent); }
 .back { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: 12px; font-weight: 600; text-decoration: none; }
 .version { margin-top: 48px; color: var(--muted); font-size: .875rem; text-align: center; }
+
+details { border-bottom: 1px solid rgba(128,128,128,.35); }
+summary { padding: 14px 0; font-weight: 600; cursor: pointer; }
+details p { margin: 0 0 16px; }
