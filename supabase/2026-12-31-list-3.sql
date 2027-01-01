@@ -93,3 +93,4 @@ begin
 end $$;
 revoke all on function public.member_remove_menu_group(uuid) from public, anon;
 grant execute on function public.member_remove_menu_group(uuid) to authenticated;
+-- applied to the live database Dec 31
