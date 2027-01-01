@@ -815,6 +815,10 @@
     /* The page opens again on the other restaurant: nothing of this one may stay on the screen. */
     choosePlace(id) { try { localStorage.setItem(PLACE, id); } catch (e) {} save(clearRestaurantIdentity(load()), true, true); older = []; },
     async copyMenu(from) { const out = await rpc("member_copy_menu", { p_from: from }); await refresh(); return out; },
+    /* Closing takes the page offline at once. Everything is removed after 14 days; keepRestaurant() stops it before then. */
+    async closeRestaurant(account, name) { const out = await rpc("member_close", { p_account: !!account, p_name: name }); await refresh(); return out; },
+    closing() { return rpc("member_closing", {}); },
+    async keepRestaurant() { const out = await rpc("member_keep", {}); await refresh(); return out; },
     addRestaurant(name) { return rpc("member_add_restaurant", { p_name: String(name || "").trim() }); },
     async redeemInvite(code) {
       const out = await rpc("redeem_owner_invite", { p_code: String(code || "").trim() });
