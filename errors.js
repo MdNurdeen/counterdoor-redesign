@@ -1,8 +1,10 @@
+/* The apps moved to order.plateby.com. Old links, printed codes and home screen icons go there with everything they carried. */
+if (location.hostname === "mdnurdeen.github.io") location.replace("https://order.plateby.com" + location.pathname.replace(/^\/[^/]+/, "") + location.search + location.hash);
 /* Tells us when a page breaks: what broke, where in our code, which version and what kind of device.
    Never what was typed, who it is, or the page address. At most 5 a visit, each once. */
 (function () {
   "use strict";
-  var VERSION = "3.21.0", seen = {}, sent = 0;
+  var VERSION = "3.21.1", seen = {}, sent = 0;
   var app = /\/restaurant\//.test(location.pathname) ? "restaurant" : "order";
   function device() {
     var u = navigator.userAgent, os = /iPhone|iPad/.test(u) ? "iPhone or iPad" : /Android/.test(u) ? "Android" : /Mac/.test(u) ? "Mac" : /Windows/.test(u) ? "Windows" : "Other";
