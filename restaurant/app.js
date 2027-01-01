@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.21.1";
+const VERSION="v3.22.0";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -788,6 +788,7 @@ function viewMenu(){
   <div class="search">${icon("search")}<input id="menuSearch" type="search" placeholder="Find a dish" aria-label="Find a dish" value="${esc(S.menuSearch)}"></div>
   ${groups.map(g=>section(g.name,items.filter(i=>i.group_id===g.id&&match(i)))).join("")}
   ${section("Menu",items.filter(i=>!gname[i.group_id]&&match(i)))}
+  ${S.role==="owner"&&!q&&items.length?groups.filter(g=>!items.some(i=>i.group_id===g.id)).map(g=>`<div class="empty-sec"><span class="grow"><b>${esc(g.name)}</b><span class="s">No dishes, so customers do not see it.</span></span><button class="btn btn-s" data-empty-sec="${esc(g.id)}" type="button" aria-label="Remove ${esc(g.name)}">Remove</button></div>`).join(""):""}
   ${!items.length?`<p class="empty">No dishes yet.</p>`
     :q&&!items.some(match)?`<p class="empty">Nothing matches “${esc(S.menuSearch)}”. Try another word.</p>`:""}`;
 }
@@ -2379,6 +2380,8 @@ function bind(){
   document.querySelectorAll("[data-edit-item]").forEach(b=>b.onclick=()=>{
     const item=menuItems().find(i=>i.id===b.dataset.editItem);if(item)itemSheet(item);});
   on("addItemDailyBtn",()=>itemSheet(null));
+  document.querySelectorAll("[data-empty-sec]").forEach(b=>b.onclick=async()=>{b.disabled=true;
+    try{await CD.removeMenuGroup(b.dataset.emptySec);toast("Section removed.");render();}catch(e){b.disabled=false;toast(plain(e));}});
   /* The scan was only in sign-up, so a menu that stopped half way could never be finished (Noor, Dec 31). */
   if(S.nav==="menu"&&S.role==="owner"){bindHelper();
     on("halfBtn",halfSheet);

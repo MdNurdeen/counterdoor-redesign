@@ -175,18 +175,31 @@ function moreSheet(o){
   const li=(id,ic,label,cls,href)=>href?`<a class="li" href="${esc(href)}">${icon(ic)}<span class="grow">${label}</span></a>`:`<button class="li ${cls||""}" id="${id}" type="button">${icon(ic)}<span class="grow">${label}</span></button>`;
   const tel=p=>"tel:"+String(p).replace(/[^+0-9]/g,"");
   const cancel=mgr&&["new","scheduled","preparing","ready"].includes(o.status)&&!fullyRefunded(o);
+  const forget=S.role==="owner"&&!laneOf(o)&&!!o.phone;
   openSheet(`<h2>${esc(o.customer||"Customer")}</h2><p class="sub">${esc(o.id)}</p><div class="li-list">
     ${canChange(o)?li("subBtn","swap","Change the order"):""}
     ${o.phone?li("","phone",`Call ${esc(firstName(o))}, ${esc(niceNumber(o.phone))}`,"",tel(o.phone)):""}
     ${d&&d.company_phone?li("","phone",`Call ${esc(d.company||"the delivery company")}`,"",tel(d.company_phone)):""}
     ${mgr&&left>0&&["new","scheduled","preparing","ready","delivery","delivered","cancelled","rejected"].includes(o.status)?li("refundOpen","money","Send money back"):""}
-    ${cancel?li("cancelBtn","x","Cancel the order","is-red"):""}</div>
+    ${cancel?li("cancelBtn","x","Cancel the order","is-red"):""}
+    ${forget?li("forgetOpen","x","Delete this customer's details"):""}</div>
     ${!mgr?`<p class="hint">Cancelling and refunds need the manager or owner PIN.</p>`
       :o.status==="delivery"?`<p class="hint">This order is on its way, so it cannot be cancelled here. Call the customer or the driver if something is wrong.</p>`
       :left<=0&&already>0?`<p class="hint">${foodOnly(o)&&!fullyRefunded(o)?"All of the food price is already sent back.":"This order is fully refunded."}</p>`:""}
     <button class="btn btn-s btn-block" id="sheetClose" type="button">Close</button>`,"small");
   $("sheetClose").onclick=closeSheet;const on=(id,fn)=>{const b=$(id);if(b)b.onclick=fn;};
-  on("subBtn",()=>changeSheet(o));on("cancelBtn",()=>cancelSheet(o));on("refundOpen",()=>refundSheet(o));
+  on("subBtn",()=>changeSheet(o));on("cancelBtn",()=>cancelSheet(o));on("refundOpen",()=>refundSheet(o));on("forgetOpen",()=>forgetSheet(o));
+}
+/* For a customer who asks for it. Their name, phone, address and messages go; the dishes and the money stay for the tax records. */
+function forgetSheet(o){
+  openSheet(`<h2>Delete ${esc(firstName(o))}'s details?</h2><p class="sub">Use this when a customer asks for it. The name, phone, address and messages leave all of their finished orders here. The dishes and the money stay, for your tax records.</p>
+    <p class="hint">This cannot be undone. You cannot call them about these orders after that.</p><div id="sheetError"></div>
+    <button class="btn btn-danger btn-block" id="forgetYes" type="button">Delete the details</button>
+    <button class="btn btn-s btn-block" id="sheetClose" type="button">Go back</button>`,"small");
+  $("sheetClose").onclick=()=>moreSheet(CD.getOrder(o.id)||o);
+  $("forgetYes").onclick=async()=>{const b=$("forgetYes");b.disabled=true;
+    try{const r=await CD.forgetCustomer(o.id);if(S.older)S.older=S.older.map(x=>CD.getOrder(x.id)||x);closeSheet();toast(`Details removed from ${r.orders} ${r.orders===1?"order":"orders"}.`);render();}
+    catch(e){b.disabled=false;$("sheetError").innerHTML=`<div class="note note-err" role="alert">${esc(plain(e))}</div>`;}};
 }
 function refundSheet(o){
   const left=refundLeft(o),already=o.refund?o.refund.amountCents:0;

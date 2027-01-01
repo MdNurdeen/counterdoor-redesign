@@ -43,7 +43,7 @@ async function ensureEvents(d: Deps, live: boolean) {
   const name = `connect_webhook_${live ? "live" : "test"}`;
   if ((await db(d, `pay_secrets?select=name&name=eq.${name}`)).length) return;
   const w = await stripe(d, "POST", "v1/webhook_endpoints", { url: `${d.env.SUPABASE_URL}/functions/v1/stripe-webhook`, connect: true,
-    api_version: "2024-06-20", description: "CounterDoor: payments on restaurants' own accounts", enabled_events: EVENTS }, { key: `counterdoor-${name}-1` });
+    api_version: "2024-06-20", description: "PlateBy: payments on restaurants' own accounts", enabled_events: EVENTS }, { key: `counterdoor-${name}-1` });
   if (!/^whsec_/.test(w?.secret || "")) throw new Error("no signing secret");
   await db(d, "pay_secrets?on_conflict=name", "POST", { name, value: w.secret }, "resolution=ignore-duplicates,return=minimal");
 }
