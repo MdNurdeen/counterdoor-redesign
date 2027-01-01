@@ -51,7 +51,7 @@
     if (/^Order change: /.test(m) && m.length < 240) return m.slice(14); /* our own sentences */
     if (/refund is recorded, but it could not be sent/i.test(m)) return m;
     /* Our own field-validation sentences pass verbatim. */
-    if (/cannot be set to 0|cannot be below 0|must start with https|GST\/HST number looks|must be between 1 and 180|looks too high|must be a number|Give every option|Option group|Option prices|Nothing was added|already on this item|Pick opening|Pick at least|Opening and closing|Type a valid|Type the item|Type a price|Create the .* PIN|must all be different|valid owner recovery/.test(m)
+    if (/account password|That password is not right|less obvious PIN|PIN needs 6 digits|cannot be set to 0|cannot be below 0|must start with https|GST\/HST number looks|must be between 1 and 180|looks too high|must be a number|Give every option|Option group|Option prices|Nothing was added|already on this item|Pick opening|Pick at least|Opening and closing|Type a valid|Type the item|Type a price|Create the .* PIN|must all be different|valid owner recovery/.test(m)
         && m.length<=220 && !/https?:\/\/[^\s]*\/(rpc|functions)\/|sql|postgres|supabase/i.test(m)) return m;
     if (/sold out|out of stock/i.test(m)) return "Something in the order just sold out. Remove it or pick a substitute, then try again.";
     if (/paused/i.test(m)) return "The restaurant is temporarily not taking orders right now. Schedule for later, or check back soon.";
@@ -695,6 +695,17 @@
       }
       /* Email confirmation required: no session until the link is opened. */
       return { needsConfirm: true, memberRole: null };
+    },
+    /* A fresh sign-in with the password, used only for this one change: the server looks at when the password was typed. */
+    async resetOwnerPin(password, pin) {
+      const email = this.status().email, head = { apikey: CONFIG.anonKey, "Content-Type": "application/json" };
+      const res = await fetch(CONFIG.supabaseUrl + "/auth/v1/token?grant_type=password", { method: "POST", headers: head, body: JSON.stringify({ email, password }) });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data || !data.access_token) throw new Error(res.status === 400 ? "That password is not right." : (data && (data.msg || data.error_description || data.message)) || "Server error " + res.status);
+      const out = await fetch(CONFIG.supabaseUrl + "/rest/v1/rpc/member_reset_owner_pin", { method: "POST", headers: { ...head, Authorization: "Bearer " + data.access_token }, body: JSON.stringify({ p_pin: pin }) });
+      if (!out.ok) { const e = await out.json().catch(() => null); throw new Error((e && e.message) || "Server error " + out.status); }
+      setSession(data);
+      return true;
     },
     async resetPassword(email, redirectTo) {
       const res = await fetch(CONFIG.supabaseUrl + "/auth/v1/recover" +

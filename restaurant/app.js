@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.19.0";
+const VERSION="v3.20.0";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -483,12 +483,9 @@ function setupPins(){
     <input id="pin-${role}-again" type="password" inputmode="numeric" autocomplete="new-password" maxlength="${pinLen(role)}"
       placeholder="Type the same ${pinLen(role)} digits">${fieldErr("pin-"+role+"-again")}</div>`;
   return `<h1>Staff access</h1>
-  <p class="sub">Three different PINs for the shared tablet: 4 digits for staff, 6 for the manager and the owner. Staff see orders and stock; managers can refund; the owner sees everything.</p>
+  <p class="sub">Three different PINs. Staff see orders and stock, managers can refund, and the owner sees everything.</p>
   <div class="card">
     ${row("staff",p.staff_set)}${row("manager",p.manager_set)}${row("owner",p.owner_set)}
-    <div class="field"><label for="ownerPhone">Owner recovery phone <span class="hint">optional, for a forgotten owner PIN</span></label>
-      <input id="ownerPhone" type="tel" autocomplete="tel" inputmode="tel" placeholder="902-555-0100" value="${esc((cfg().shelf||{}).owner_phone||"")}">${fieldErr("ownerPhone")}</div>
-    <p>PINs are stored hashed on the server, never on this device. Five wrong tries pause that login.</p>
   </div>
   ${setupNav("Save PINs and continue")}`;
 }
@@ -1933,26 +1930,30 @@ function rejectSheet(o){
       await CD.whenSynced(o.id);closeSheet();toast("Order rejected. "+(o.source==="phone"?"If they already paid at the counter, give the money back.":"Full refund sent to the customer's card."));render();releaseAlert();}
     catch(e){S.error=plain(e);closeSheet();render();toast(plain(e));releaseAlert();}});
 }
+/* The owner proves it with the account password (typed now, not a sign-in this tablet still has). It needs no text message. */
 function forgotPinSheet(){
-  openSheet(`<h2>Forgot owner PIN?</h2>
-  <p class="sub">We send a code to the owner recovery phone on file. Codes reset the PIN — PINs are never shown.</p>
+  openSheet(`<h2>Forgot the owner PIN?</h2>
+  <p class="sub">Type the password of ${esc(status().email||"your account")}, then pick a new PIN.</p>
   <div id="fpError"></div>
-  <button class="btn btn-p btn-block" id="fpStart" type="button">Send code to owner phone</button>
-  <div class="field"><label for="fpCode">Code from the message</label>
-    <input id="fpCode" type="text" inputmode="numeric" autocomplete="one-time-code"></div>
-  <div class="field"><label for="fpPin">New owner PIN (6 digits)</label>
-    <input id="fpPin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></div>
-  <button class="btn btn-s btn-block" id="fpReset" type="button">Reset owner PIN</button>
+  <div class="field"><label for="fpPass">Account password</label>
+    <input id="fpPass" type="password" autocomplete="current-password"></div>
+  <div class="field"><label for="fpPin">New owner PIN</label>
+    <input id="fpPin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="6 digits"></div>
+  <button class="btn btn-p btn-block" id="fpReset" type="button">Save the new PIN</button>
+  <button class="quiet btn-block" id="fpMail" type="button">I sign in with Google, or forgot the password</button>
   <button class="quiet btn-block" id="sheetClose" type="button">Close</button>`);
   $("sheetClose").onclick=closeSheet;
-  const fail=e=>{$("fpError").innerHTML=`<div class="note note-err">${esc(plain(e))}</div>`;};
-  $("fpStart").onclick=async()=>{try{await CD.ownerRecoveryStart();toast("Code sent to the owner phone on file.");}catch(e){fail(e);}};
+  const say=(m,ok)=>{$("fpError").innerHTML=`<div class="note ${ok?"note-info":"note-err"}" role="${ok?"status":"alert"}">${esc(m)}</div>`;};
+  $("fpMail").onclick=async()=>{const b=$("fpMail");b.disabled=true;
+    try{await CD.resetPassword(status().email,location.origin+location.pathname);say("We sent a link to "+status().email+". Open it, set a password, then come back here.",true);}
+    catch(e){say(plain(e));b.disabled=false;}};
   $("fpReset").onclick=async()=>{
-    if(!$("fpCode").value.trim()){fail(new Error("Type the code from the message first."));return;}
-    if(trivialPin($("fpPin").value.trim())){fail(new Error("New owner PIN must be 6 digits, not repeated or a simple sequence."));return;}
-    try{await CD.ownerRecoveryReset($("fpCode").value.trim(),$("fpPin").value.trim());
-      closeSheet();toast("Owner PIN reset. Use the new PIN to log in.");}
-    catch(e){fail(e);}};
+    const pass=$("fpPass").value,pin=$("fpPin").value.trim(),b=$("fpReset");
+    if(!pass)return say("Type your account password first.");
+    if(trivialPin(pin))return say("The new PIN must be 6 digits, not repeated or a simple sequence.");
+    b.disabled=true;
+    try{await CD.resetOwnerPin(pass,pin);await refreshPinStatus();closeSheet();toast("The new owner PIN is saved. Use it to open the app.");render();}
+    catch(e){b.disabled=false;say(plain(e));}};
 }
 
 /* ---------- Actions ---------- */
@@ -2158,10 +2159,6 @@ async function setupNext(){
       fieldFail("pin-"+entered[entered.length-1][0],"Staff, Manager and Owner PINs must all be different.");
     for(const role of["staff","manager","owner"])
       if(pins[role])await CD.setPin(role,pins[role]);
-    const phone=$("ownerPhone").value.trim();
-    if(phone&&phone.replace(/\D/g,"").length<10)
-      fieldFail("ownerPhone","Type a valid owner recovery phone, or leave it blank.");
-    if(phone)await CD.setOwnerPhone(phone);
     await refreshPinStatus();
     if(!pinsReady())throw new Error("PINs did not save. Check the connection and try again.");
   }else if(step===7){
