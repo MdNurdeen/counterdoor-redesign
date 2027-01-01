@@ -2340,7 +2340,7 @@ function renderTrackingRecap(o) {
     (o.tipCents ? `<div class="total-row"><span>Tip</span><span>${money(o.tipCents)}</span></div>` : "") +
     `<div class="total-row total-grand"><span>Total</span><span>${money(o.now ? o.now.total : o.totalCents)}</span></div>` + changedMoneyRows(o);
 }
-const UNREAD_NOTICE = "New message from the restaurant. Tap Message restaurant to read it.";
+const UNREAD_NOTICE = "New message from the restaurant. Tap Message to read it.";
 function syncTrackingFromEngine() {
   if (!CD || !currentOrderId) return;
   const o = CD.getOrder(currentOrderId); if (!o) return;
@@ -2429,7 +2429,7 @@ function syncTrackingFromEngine() {
     ? o.messages.filter((m) => m.from === "restaurant" && new Date(m.at).getTime() > seenMsgs).length : 0;
   const msgBtn = $("messageRestaurantButton");
   msgBtn.hidden = !canMessage;
-  msgBtn.innerHTML = "Message restaurant" + (unread ? `<span class="msg-badge">${unread}</span>` : "");
+  msgBtn.innerHTML = "Message" + (unread ? `<span class="msg-badge">${unread}</span>` : "");
   $("trackingActions").hidden = !canMessage && $("cancelOrderButton").hidden && $("messageDriverButton").hidden && $("trackingCall").hidden;
   /* Unread notice sits BESIDE the status, never replaces it (B4). */
   if (unread) { showTrackingNotice(UNREAD_NOTICE); }
@@ -3663,3 +3663,10 @@ window.__refreshCheckoutLabels = () => {
 };
 window.__refreshCheckoutLabels();
 ["nameInput", "phoneInput", "addressInput", "postalInput"].forEach((id) => { const el = $(id); if (el) el.addEventListener("input", updatePlaceOrderButton); });
+
+/* On a computer the order and its price stay open beside the checkout. */
+(function () {
+  const wide = matchMedia("(min-width: 960px)"), more = $("sumMore"), food = document.querySelector(".sum-food");
+  const set = () => { if (!wide.matches || !more || !food) return; more.open = true; food.open = true; };
+  set(); wide.addEventListener("change", set); new MutationObserver(set).observe($("checkoutView"), { attributes: true, attributeFilter: ["hidden"] });
+})();

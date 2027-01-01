@@ -481,4 +481,12 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, te
 
 .by { display: inline-flex; align-items: center; min-height: 44px; }
 
-@media (max-width: 350px) { .modal-foot .btn { padding-inline: 14px; gap: 8px; } .modal-foot .btn > span:first-child { white-space: nowrap; } }
+@media (max-width: 350px) { .modal-foot .qty-stepper { grid-template-columns: 38px 18px 38px; } .modal-foot .btn { padding-inline: 12px; gap: 6px; font-size: .875rem; } .modal-foot .btn > span:first-child { white-space: nowrap; } }
+
+/* ---------- checkout on a computer: the order stays in view beside the form ---------- */
+@media (min-width: 960px) {
+  #checkoutView { width: 920px; max-width: 920px; padding-right: calc(352px + var(--gutter)); }
+  #checkoutView .totals { position: fixed; z-index: 30; top: 84px; left: calc(50% + 460px - 320px - var(--gutter)); width: 320px; max-height: calc(100vh - 190px); overflow-y: auto; margin: 0; padding: 18px 20px; border: 0; border-radius: 20px; background: var(--wash); }
+  #checkoutView .totals .line-qty { background: var(--ground); } #checkoutView .sum-more > summary { display: none; }
+  #checkoutStickyBar { padding-inline: max(var(--gutter), calc((100vw - 920px) / 2 + var(--gutter))) calc((100vw - 920px) / 2 + 352px + var(--gutter)); }
+}
