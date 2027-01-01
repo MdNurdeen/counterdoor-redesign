@@ -203,6 +203,11 @@
     }
     return "Bearer " + ((sess && sess.access_token) || CONFIG.anonKey);
   }
+  /* One account can have more than one restaurant. Each device remembers its own, and says so with every call. */
+  const PLACE = "counterdoor-place";
+  let places = [];
+  function forPlace() { return CONFIG.restaurantApp && membership && membership.restaurantId ? { "x-plateby-restaurant": membership.restaurantId } : {}; }
+  function mine() { return CONFIG.restaurantApp && membership && membership.restaurantId ? "&restaurant_id=eq." + encodeURIComponent(membership.restaurantId) : ""; }
   async function request(path, options) {
     const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
     const timer = ctrl ? setTimeout(() => ctrl.abort(), options.wait || 10000) : null;
@@ -211,7 +216,7 @@
         ...options,
         signal: ctrl ? ctrl.signal : undefined,
         headers: { apikey: CONFIG.anonKey, Authorization: await authHeader(),
-                   "Content-Type": "application/json", ...(options.headers || {}) },
+                   "Content-Type": "application/json", ...(path.startsWith("/rest/") ? forPlace() : {}), ...(options.headers || {}) },
       });
       const text = await res.text();
       let data = null;
@@ -370,13 +375,13 @@
         try { await rpc("expire_stale_unpaid", {}); }
         catch (e) { /* One missed try is harmless: every refresh tries again, and unpaid orders stay listed under "Not paid yet". */ }
         const rows = await request(
-          "/rest/v1/orders?select=*&order=placed_at.desc&limit=100", { method: "GET" });
+          "/rest/v1/orders?select=*" + mine() + "&order=placed_at.desc&limit=100", { method: "GET" });
         ordersCapped = !!(rows && rows.length >= 100);
         ordersFrom = ordersCapped ? new Date(rows[rows.length - 1].placed_at).getTime() : 0;
         /* An order that is still open never drops off the board, however many came after it (one for next week, on a busy day). */
         if (ordersCapped) {
           const have = new Set(rows.map((r) => r.id));
-          const open = await request("/rest/v1/orders?select=*&status=in.(new,preparing,ready,picked_up,delivering)&placed_at=lte." +
+          const open = await request("/rest/v1/orders?select=*" + mine() + "&status=in.(new,preparing,ready,picked_up,delivering)&placed_at=lte." +
             encodeURIComponent(rows[rows.length - 1].placed_at) + "&order=placed_at.desc&limit=100", { method: "GET" });
           for (const r of open || []) if (!have.has(r.id)) rows.push(r);
         }
@@ -458,7 +463,7 @@
     const menuKeys = {};
     try {
       const shelfItems = await request(
-        "/rest/v1/menu_items?select=id,client_key", { method: "GET" });
+        "/rest/v1/menu_items?select=id,client_key" + mine(), { method: "GET" });
       for (const m of shelfItems) menuKeys[m.id] = m.client_key;
     } catch (e) {}
     return rows.map((r) => mapRemoteOrder({
@@ -555,9 +560,13 @@
       if (!now || now.access_token !== sess.access_token) return membership;
       now.user = user; setSession(now); sess.user = user; }
     const rows = await request(
-      "/rest/v1/restaurant_members?select=role,restaurant_id,restaurants(slug,name)&user_id=eq." +
+      "/rest/v1/restaurant_members?select=role,restaurant_id,created_at,restaurants(slug,name)&user_id=eq." +
       encodeURIComponent(sess.user.id), { method: "GET" });
-    const row = (rows || [])[0];
+    /* This device's own restaurant, or the first one, in the order the server uses. */
+    let pick = ""; try { pick = localStorage.getItem(PLACE) || ""; } catch (e) {}
+    const list = (rows || []).slice().sort((a, b) => (ROLE_RANK[b.role] || 0) - (ROLE_RANK[a.role] || 0) || String(a.created_at || "").localeCompare(String(b.created_at || "")));
+    places = list.map((r) => ({ id: r.restaurant_id, role: r.role, name: (r.restaurants && r.restaurants.name) || "Restaurant" }));
+    const row = list.find((r) => r.restaurant_id === pick) || list[0];
     membership = row ? { role: row.role, restaurantId: row.restaurant_id,
                          slug: (row.restaurants && row.restaurants.slug) || null,
                          restaurantName: (row.restaurants && row.restaurants.name) || null,
@@ -702,7 +711,7 @@
       const res = await fetch(CONFIG.supabaseUrl + "/auth/v1/token?grant_type=password", { method: "POST", headers: head, body: JSON.stringify({ email, password }) });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data || !data.access_token) throw new Error(res.status === 400 ? "That password is not right." : (data && (data.msg || data.error_description || data.message)) || "Server error " + res.status);
-      const out = await fetch(CONFIG.supabaseUrl + "/rest/v1/rpc/member_reset_owner_pin", { method: "POST", headers: { ...head, Authorization: "Bearer " + data.access_token }, body: JSON.stringify({ p_pin: pin }) });
+      const out = await fetch(CONFIG.supabaseUrl + "/rest/v1/rpc/member_reset_owner_pin", { method: "POST", headers: { ...head, ...forPlace(), Authorization: "Bearer " + data.access_token }, body: JSON.stringify({ p_pin: pin }) });
       if (!out.ok) { const e = await out.json().catch(() => null); throw new Error((e && e.message) || "Server error " + out.status); }
       setSession(data);
       return true;
@@ -804,6 +813,10 @@
       save(load(), false, true);
       return { result: out, memberRole: membership && membership.role || null };
     },
+    places() { return places.slice(); },
+    /* The page opens again on the other restaurant: nothing of this one may stay on the screen. */
+    choosePlace(id) { try { localStorage.setItem(PLACE, id); } catch (e) {} save(clearRestaurantIdentity(load()), true, true); older = []; },
+    addRestaurant(name) { return rpc("member_add_restaurant", { p_name: String(name || "").trim() }); },
     async redeemInvite(code) {
       const out = await rpc("redeem_owner_invite", { p_code: String(code || "").trim() });
       membership = null;
@@ -862,7 +875,7 @@
       const longOne = ["site", "photo", "match", "webmatch"].includes(body.kind);
       if (longOne) body = { ...body, job: true };
       const res = await fetch(CONFIG.supabaseUrl + "/functions/v1/setup-helper", { method: "POST", body: JSON.stringify(body), signal: AbortSignal.timeout(150000),
-        headers: { apikey: CONFIG.anonKey, Authorization: await authHeader(), "Content-Type": "application/json" } })
+        headers: { apikey: CONFIG.anonKey, Authorization: await authHeader(), "Content-Type": "application/json", ...forPlace() } })
         .catch((e) => { throw new Error(/abort|timeout/i.test(String(e && e.name)) ? "That took too long. Try one page at a time." : "The helper did not answer. Check the internet and try again."); });
       const out = await res.json().catch(() => null);
       if (!res.ok || !out || !out.ok) throw new Error(out && out.error || (res.status === 404 ? "The sign-up helper is not switched on yet. You can type everything in for now." : "The helper could not do that. Try again."));
@@ -964,7 +977,7 @@
     /* Finished orders older than the newest 100, 50 at a time; with words, only the ones that match. */
     async olderOrders({ before, find } = {}) {
       const w = String(find || "").replace(/[^\p{L}\p{N} '-]/gu, " ").replace(/\s+/g, " ").trim();
-      let path = "/rest/v1/orders?select=*&status=not.in.(awaiting_payment,new,preparing,ready,picked_up,delivering)&order=placed_at.desc&limit=50";
+      let path = "/rest/v1/orders?select=*" + mine() + "&status=not.in.(awaiting_payment,new,preparing,ready,picked_up,delivering)&order=placed_at.desc&limit=50";
       if (before) path += "&placed_at=lt." + encodeURIComponent(new Date(before).toISOString());
       if (w) { const q = encodeURIComponent('"*' + w + '*"'); path += "&or=(" + ["order_number", "customer_name", "customer_phone", "delivery_address->>text"].map((k) => encodeURIComponent(k) + ".ilike." + q).join(",") + ")"; }
       const rows = await request(path, { method: "GET" }), out = await memberOrders(rows);
