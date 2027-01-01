@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.28.1";
+const VERSION="v3.29.0";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -807,7 +807,7 @@ function viewMenu(){
     ${S.role==="owner"?`<button class="btn btn-p" id="addItemDailyBtn" type="button">${icon("plus")}Add a dish</button>`:""}</div>
   ${S.role==="owner"?(S.menuScan||HP.busy||HP.rows||HP.sources.length?`${helperMenuCard()}<button class="quiet" id="menuScanClose" type="button" ${HP.busy?"disabled":""}>Close</button>`
     :`<div class="menu-tools"><button class="btn btn-s" id="menuScanBtn" type="button">Scan a menu or website</button>${menuItems().length?` <button class="btn btn-s" id="photoBtn" type="button">Match my photos</button>`:""}${halfSections().some(x=>/pizza/i.test(x.g.name))?` <button class="btn btn-s" id="halfBtn" type="button">Half-and-half pizza</button>`:""}</div>${helperLeftCard()}`):""}
-  ${S.role==="owner"&&!HP.busy&&!HP.rows?toppingBanner()+capsBanner():""}
+  ${S.role==="owner"&&!HP.busy&&!HP.rows?toppingBanner()+capsBanner()+sectionTip():""}
   <div class="search">${icon("search")}<input id="menuSearch" type="search" placeholder="Find a dish" aria-label="Find a dish" value="${esc(S.menuSearch)}"></div>
   ${groups.map(g=>section(g.name,items.filter(i=>i.group_id===g.id&&match(i)))).join("")}
   ${section("Menu",items.filter(i=>!gname[i.group_id]&&match(i)))}
@@ -874,7 +874,7 @@ function viewMoney(){
     ${line("Food",money(food))}${line("Tax collected",money(tax))}${line("Sent back to customers",(refunds?"−":"")+money(refunds))}
     ${covered?line("Delivery you covered","−"+money(covered)):""}${kept?line("Delivery fees you kept",money(kept)):""}
     ${line("Comes to you",money(net),"kv-total")}
-    <h2>For the delivery side</h2>${line("Delivery fees and tips",money(fees))}
+    <h2>For the delivery side</h2>${line("Delivery fees and tips",money(fees))}${owedRows(from)}
     <p class="hint">Orders count once they are delivered or picked up. Money sent back counts from every order.</p></section>
   <div>${disputesCard()}
   ${top.length?`<section><h2>Best sellers</h2><div class="sellers">${top.map(([n,c])=>
@@ -2381,7 +2381,7 @@ function bind(){
   document.querySelectorAll("#root [data-act]").forEach(b=>b.onclick=()=>orderAct(b.dataset.act,b.dataset.id));
   on("resumeBtn",()=>guard(async()=>{CD.setConfig({pausedUntil:0});await CD.whenSettled();}));
   const ms=$("menuSearch");if(ms)ms.oninput=()=>{S.menuSearch=ms.value;render();};
-  on("salesBtn",salesSheet);on("moneyAgain",()=>{S.srvMoney=null;render();});
+  on("salesBtn",salesSheet);wireSectionTip();on("moneyAgain",()=>{S.srvMoney=null;render();});
   on("olderBtn",async()=>{
     const q=S.historySearch.trim().toLowerCase(),times=(S.older||[]).filter(o=>!q||[o.id,o.customer,o.phone,o.address].join(" ").toLowerCase().includes(q)).map(o=>new Date(o.placedAt).getTime());
     S.olderBusy=true;render();

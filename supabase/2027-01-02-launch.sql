@@ -313,3 +313,5 @@ revoke all on function public.member_disputes(), public.member_sales(date,date),
 grant execute on function public.member_disputes(), public.member_sales(date,date), public.admin_state(), public.admin_push_save(jsonb), public.admin_overview(), public.admin_restaurant(uuid), public.admin_orders(text,text), public.admin_set(text,jsonb), public.member_notice() to authenticated;
 revoke all on function public.customer_push_save(text,jsonb) from public; grant execute on function public.customer_push_save(text,jsonb) to anon, authenticated;
 select cron.schedule('cd-watch', '*/5 * * * *', 'select public.cd_watch()');
+
+-- Later on Jan 1: admin_state with need_code, admin_numbers, admin_activity, admin_ready, admin_tell, member_notice with a note for one restaurant, member_delivery_owed: migration admin_panel_numbers.

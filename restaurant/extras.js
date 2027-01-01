@@ -20,7 +20,7 @@ function extraBanners(){
   const n=EX.note||{},bar=(c,t,b)=>`<div class="banner banner-${c}" role="status"><span>${t}</span>${b||""}</div>`,a=needAnswer();
   return (n.why?bar("red",`<b>PlateBy stopped your page.</b> ${esc(n.why)}`):"")
     +(n.asked?bar("amber","You asked to open. PlateBy is looking at your page and will tell you here."):"")
-    +(n.notice?bar("amber",esc(n.notice)):"")
+    +(n.note?bar("amber",`<b>PlateBy:</b> ${esc(n.note)}`):"")+(n.notice?bar("amber",esc(n.notice)):"")
     +(S.role==="owner"&&a.length&&S.nav!=="money"?bar("red",a.length===1?`The bank is asking about order ${esc(a[0].order||"")}.`:`The bank is asking about ${a.length} orders.`,`<button class="quiet" data-nav="money" type="button">Look</button>`):"")
     +(S.role==="owner"&&S.nav==="settings"&&(rest()||{}).status==="live"&&!taxNumberKnown()&&S.setPage!=="details"?bar("amber","Add your GST/HST number, or say you are not registered.",`<button class="quiet" data-set-page="details" type="button">Add</button>`):"");
 }
@@ -53,6 +53,30 @@ function salesCsv(rows){
   return "\ufeff"+[["Date","Time","Order","Type","Food","Tax","Delivery fee","Tip","Total paid","Sent back","Status"],...body,["Total","","","",...sum.map(d),""]].map(r=>r.map(cell).join(",")).join("\r\n");
 }
 function saveFile(name,text){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:"text/csv;charset=utf-8"}));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);}
+/* ---------- what the restaurant owes each delivery company ---------- */
+let owedBusy=false;
+function owedRows(from){const key=S.moneyRange+":"+from,o=EX.owed;
+  if(!o||o.key!==key||Date.now()-o.at>120000){if(!owedBusy){owedBusy=true;CD.owed(new Date(from).toISOString()).then(l=>{EX.owed={key,at:Date.now(),l:l||[]};},()=>{EX.owed={key,at:Date.now(),l:[]};}).finally(()=>{owedBusy=false;if(S.screen==="app"&&S.nav==="money"&&!document.querySelector("#sheet .sheet"))render();});}
+    if(!o||o.key!==key)return"";}
+  return o.l.map(x=>`<div class="kv"><span>You owe <b>${esc(x.company)}</b><br><span class="s">${x.n} ${x.n===1?"delivery":"deliveries"}, ${money(x.fees)}${x.tips?` and ${money(x.tips)} in tips`:""}</span></span><span>${money(x.fees+x.tips)}</span></div>`).join("")+(o.l.length?`<p class="hint">You pay them directly. This is for the days picked above.</p>`:"");}
+/* ---------- menu sections: shorter names and small ones that belong together ---------- */
+const shareWord=(a,b)=>{const w=s=>String(s).toLowerCase().split(/[^a-z]+/).filter(x=>x.length>3);const y=new Set(w(b));return w(a).some(x=>y.has(x));};
+function sectionTips(){
+  const n=id=>menuItems().filter(i=>i.group_id===id).length,gs=menuGroups().filter(g=>n(g.id));let hide=[];try{hide=JSON.parse(localStorage.getItem("cd-v2-section-tips")||"[]");}catch(e){}
+  for(let i=0;i<gs.length;i++)for(let j=i+1;j<gs.length;j++){const a=gs[i],b=gs[j],k="join:"+a.id+b.id;if(n(a.id)<=3&&n(b.id)<=3&&shareWord(a.name,b.name)&&!hide.includes(k)){const keep=a.name.length>=b.name.length?a:b,gone=keep===a?b:a;return{k,keep,gone,text:`<b>${esc(a.name)}</b> and <b>${esc(b.name)}</b> are both small. Put them together as ${esc(keep.name)}?`,yes:"Put together"};}}
+  const long=gs.filter(g=>/ - |: /.test(g.name)&&g.name.length>18&&!hide.includes("short:"+g.id));
+  if(long.length){const g=long[0],short=g.name.split(/ - |: /).slice(1).join(" ").trim();if(short.length>2&&!gs.some(x=>x.name.toLowerCase()===short.toLowerCase()))return{k:"short:"+g.id,g,short,text:`<b>${esc(g.name)}</b> is too long for the menu bar. Call it ${esc(short)}?`,yes:"Shorten"};}
+  return null;
+}
+function sectionTip(){const t=S.role==="owner"?sectionTips():null;return t?`<div class="banner banner-amber sec-tip"><span>${t.text}</span><span class="tip-acts"><button class="quiet" id="secYes" type="button">${t.yes}</button><button class="quiet" id="secNo" type="button">No</button></span></div>`:"";}
+function wireSectionTip(){const t=$("secYes")&&sectionTips();if(!t)return;
+  $("secNo").onclick=()=>{try{const h=JSON.parse(localStorage.getItem("cd-v2-section-tips")||"[]");localStorage.setItem("cd-v2-section-tips",JSON.stringify(h.concat(t.k).slice(-60)));}catch(e){}render();};
+  $("secYes").onclick=async()=>{const b=$("secYes");b.disabled=true;
+    try{if(t.g)await CD.upsertMenuGroup({id:t.g.id,name:t.short,sort_order:t.g.sort_order,layout:t.g.layout});
+      else for(const i of menuItems().filter(i=>i.group_id===t.gone.id))await CD.upsertMenuItem({id:i.id,client_key:i.client_key,group_id:t.keep.id,name:i.name,description:i.description||"",price_cents:i.price_cents,photo_url:i.photo_url||"",is_offer:!!i.is_offer,offer:i.offer||{},tags:i.tags||[],allergen_tags:i.allergen_tags||[],in_stock:!!i.in_stock,sort_order:i.sort_order||0});
+      toast(t.g?"Section renamed.":"Sections are together now.");}
+    catch(e){toast(plain(e));}render();};
+}
 /* ---------- block a phone number ---------- */
 async function blockSheet(o){
   openSheet(`<h2>Online orders from ${esc(firstName(o))}</h2><p class="sub" role="status">Checking…</p>`,"small");
