@@ -70,11 +70,11 @@ function ownerGroups(){
       ["hours","clock","Opening hours",hoursText(c.hours)],
       ["daysoff","cal","Holidays and days off",daysOffText()],
       ["cook","pot","Cooking time",realPrep(c.prep_default_min,PREP_DEFAULT)+" minutes"],
-      ["cancel","undo","Canceling scheduled orders","Until "+cutHours()+(cutHours()===1?" hour":" hours")+" before"],
+      ["cancel","undo","Cancelling scheduled orders","Until "+cutHours()+(cutHours()===1?" hour":" hours")+" before"],
       ["delivery","car","Delivery companies",c.delivery_connection_on?"Connected":"Not connected"]]],
     ["Your menu and page",[
       ["menu","menu","Menu",n+(n===1?" dish":" dishes"),n?"":"todo"],
-      ["yourpage","link","Your ordering page","Link, poster, logo, color"]]],
+      ["yourpage","link","Your ordering page","Link, poster, logo, colour"]]],
     ["Restaurant and app",[
       ["details","store","Restaurant details",r.address||"Add your address",r.address?"":"todo"],
       ["pins","key","PINs",p.staff_set&&p.manager_set&&p.owner_set?"Staff, manager and owner":"Not all set"],
@@ -123,7 +123,7 @@ const OWNER_PAGES={
   daysoff:{t:"Holidays and days off",s:"Customers cannot order for a day you are closed.",body:()=>daysOffPage(),own:true},
   cook:{t:"Cooking time",s:"The time a new order starts with. Staff can change it for each order.",
     body:c=>oField("prepMin","Minutes",realPrep(c.prep_default_min,PREP_DEFAULT),"From 5 to 180.","1"),read:()=>({prep_default_min:Math.round(oNum("prepMin","Cooking time",PREP_MIN,PREP_MAX))})},
-  cancel:{t:"Canceling scheduled orders",s:"Customers can cancel an order for later by themselves until this long before it. After that they have to message you. Once you accept an order, they cannot cancel it.",
+  cancel:{t:"Cancelling scheduled orders",s:"Customers can cancel an order for later by themselves until this long before it. After that they have to message you. Once you accept an order, they cannot cancel it.",
     body:()=>oField("cutoff","Hours before",cutHours(),"From 1 to 72.","1"),read:()=>({scheduled_cutoff_hours:oNum("cutoff","Hours",1,72)})},
 };
 function oField(id,label,value,hint,step){return `<div class="card"><div class="field"><label for="set-${id}">${label}</label><input id="set-${id}" class="o-num" type="number" min="0" step="${step||"0.01"}" inputmode="decimal" value="${esc(value)}"><p class="hint">${hint}</p>${fieldErr("set-"+id)}</div></div>`;}

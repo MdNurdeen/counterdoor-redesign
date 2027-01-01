@@ -1229,10 +1229,11 @@
   const DONE = ["delivered", "cancelled", "rejected", "noshow"];
   const waiting = () => { const s = load(); return (s.orders || []).some((o) => s.tokens && s.tokens[o.id] && !DONE.includes(o.status)
     && Date.now() - new Date(o.placedAt || 0).getTime() < 2 * 864e5); };
+  let gone = false; /* a closed page or a wrong link: no need to keep asking */
   setInterval(() => {
     const hidden = global.document && document.hidden, busy = waiting();
-    const every = busy ? (hidden ? 60000 : 0) : hidden ? Infinity : lastError ? 10000 : 30000;
-    if (Date.now() - lastRefresh >= every) track(refresh()).catch(() => {});
+    const every = gone ? 300000 : busy ? (hidden ? 60000 : 0) : hidden ? Infinity : lastError ? 10000 : 30000;
+    if (Date.now() - lastRefresh >= every) track(refresh()).then(() => { gone = false; }, (e) => { gone = /not available|not found/i.test(String(e && e.message)); });
   }, CONFIG.pollMs);
   if (global.document) document.addEventListener("visibilitychange", () => {
     if (!document.hidden && Date.now() - lastRefresh > 5000) track(refresh()).catch(() => {}); });

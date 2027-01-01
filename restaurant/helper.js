@@ -164,7 +164,17 @@ function hpSite(d){if(!d.readable)throw new Error((d.problem||"No menu found the
 /* The restaurant's website is kept with its details, so it is typed once and filled in everywhere after (Noor, Dec 31). */
 function knownSite(){const f=hpFound();return HP.site||(cfg().shelf||{}).website||(f&&f.website)||"";}
 async function keepSite(url){url=String(url||"").trim();if(!url||!rest()||(cfg().shelf||{}).website===url)return;try{await CD.updateRestaurantContent({shelf:{website:url.slice(0,250)}});}catch(e){/* it can be typed again */}}
-function hpAddSource(label,items,left){left=left||[];const s=HP.sources.find(x=>x.label===label);if(s){s.items=s.items.concat(items);s.left=(s.left||[]).concat(left);}else HP.sources.push({label,items,left});}
+/* MOZZA STICKS becomes Mozza Sticks. Short names that are all capitals on purpose, like BLT or TMAC, stay. */
+const shouts=n=>{const w=String(n||"").match(/\p{L}+/gu)||[];return!/\p{Ll}/u.test(n)&&w.some(x=>x.length>4)||(!/\p{Ll}/u.test(n)&&w.length>1&&w.join("").length>6);};
+const calmName=n=>!shouts(n)?n:String(n).toLowerCase().replace(/\p{L}[\p{L}'’]*/gu,(w,i)=>i&&/^(and|with|or|of|the|in|on|a|de|la|le|al|alla|con|e|n)$/.test(w)?w:w[0].toUpperCase()+w.slice(1)).replace(/\b(Bbq|Blt|Ny|Xl)\b/g,m=>m.toUpperCase());
+function capsBanner(){const n=menuItems().filter(i=>shouts(i.name));if(!n.length)return"";
+  return `<div class="banner banner-amber"><span><b>${n.length} ${n.length===1?"dish name is":"dish names are"} in capital letters.</b> ${esc(n[0].name)} would become ${esc(calmName(n[0].name))}.</span><span class="banner-acts"><button class="quiet" id="capsFix" type="button">Change ${n.length===1?"it":"them"}</button></span></div>`;}
+async function fixCaps(){const b=$("capsFix");b.disabled=true;b.textContent="Changing…";let n=0;
+  try{for(const i of menuItems().filter(i=>shouts(i.name))){await CD.upsertMenuItem({id:i.id,client_key:i.client_key,name:calmName(i.name),description:i.description||"",price_cents:i.price_cents,group_id:i.group_id,photo_url:i.photo_url||"",is_offer:!!i.is_offer,offer:i.offer||null,
+    tags:i.tags||[],allergen_tags:i.allergen_tags||[],in_stock:!!i.in_stock,sort_order:i.sort_order||0},true);n++;}}
+  catch(e){toast(plain(e));}
+  await CD.syncNow().catch(()=>{});if(n)toast(n+(n===1?" name":" names")+" changed.");render();}
+function hpAddSource(label,items,left){left=left||[];(items||[]).forEach(i=>{i.name=calmName(i.name);i.section=calmName(i.section);});const s=HP.sources.find(x=>x.label===label);if(s){s.items=s.items.concat(items);s.left=(s.left||[]).concat(left);}else HP.sources.push({label,items,left});}
 function bindHelper(){
   const on=(id,fn)=>{const b=$(id);if(b)b.onclick=fn;},each=(k,fn)=>document.querySelectorAll(`[data-hp-${k}]`).forEach(b=>b.onclick=()=>fn(b.getAttribute("data-hp-"+k)));
   on("hpFindBtn",()=>{HP.name=$("hpName").value.trim();HP.place=$("hpPlace").value.trim();if(HP.name.length<2){HP.error="Type your restaurant name first.";return render();}
