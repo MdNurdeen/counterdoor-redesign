@@ -5,11 +5,12 @@
 declare(strict_types=1);
 $slug = strtolower((string)($_GET['restaurant'] ?? ''));
 if (!preg_match('~^[a-z0-9]+(-[a-z0-9]+)*$~', $slug) || strlen($slug) > 60) { header('Location: /', true, 302); exit; }
-$more = $_GET; unset($more['restaurant']);
+$more = $_GET; unset($more['restaurant'], $more['card']);
 $to = '/?restaurant=' . $slug . ($more ? '&' . http_build_query($more) : '');
 header('Cache-Control: no-cache'); header('Vary: User-Agent');
 $bot = preg_match('~facebookexternalhit|facebot|whatsapp|twitterbot|slackbot|telegrambot|linkedinbot|discordbot|skypeuripreview|pinterest|redditbot|googlebot|bingbot|applebot|embedly|iframely~i', $_SERVER['HTTP_USER_AGENT'] ?? '');
-if (!$bot) { header("Location: $to", true, 302); exit; }
+if (!$bot && !isset($_GET['card'])) { /* ?card=1 shows the card page, to check it */
+  header("Location: $to", true, 302); exit; }
 $c = curl_init('https://rdvoqnplljmwikmqquuw.supabase.co/rest/v1/rpc/get_public_shelf');
 curl_setopt_array($c, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 6, CURLOPT_POSTFIELDS => json_encode(['p_slug' => $slug]),
   CURLOPT_HTTPHEADER => ['apikey: sb_publishable_XHR2eTewZrJ3ONryrGi00w_aO3GtTvi', 'Content-Type: application/json']]);
