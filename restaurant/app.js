@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.26.1";
+const VERSION="v3.27.0";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -96,6 +96,7 @@ function route(){
      Wait only until the server has answered: a new owner has no restaurant, and was stuck on Loading (Noor, Dec 28). */
   else if(!st.memberRole&&!st.memberChecked){S.screen="boot";}
   else if(!st.memberRole){S.screen="setup";S.step=2;}
+  else if((rest()||{}).status==="exited"){if(S.screen!=="closed"){S.screen="closed";S.role=null;S.closing=null;CD.closing().then(c=>{S.closing=c||{};if(S.screen==="closed")render();}).catch(()=>{});}}
   else if(st.memberRole!=="owner"&&!pinsReady()){S.screen="waiting";}
   else if(!setupComplete()||S.editingSetup||(S.screen==="setup"&&S.step>=6)){
     /* A3: a completed setup never traps the owner in the wizard on
@@ -114,9 +115,27 @@ function route(){
   if(CD.setOrdersEnabled)CD.setOrdersEnabled(S.screen==="app"||S.screen==="lock"||(S.screen==="setup"&&S.editingSetup));
   render();
 }
+/* The owner closed this restaurant or the whole account. One tap brings it back until the day it is removed. */
+const closingDay=()=>S.closing&&S.closing.due_at?new Date(S.closing.due_at).toLocaleDateString("en-CA",{weekday:"long",month:"long",day:"numeric"}):"";
+function viewClosed(){const r=rest()||{},owner=status().memberRole==="owner",other=CD.places().filter(p=>p.id!==(membership()||{}).restaurantId);
+  return `<div class="wrap">${brand("Restaurant app")}<div class="card"><h2>${esc(r.name||"This restaurant")} is closed</h2>
+    <p>Customers cannot order. ${closingDay()?`Everything is removed on ${esc(closingDay())}.`:""} ${owner?"Until then you can open it again, just as it was.":"Ask the owner if this is a mistake."}</p>
+    ${owner?`<button class="btn btn-p btn-block" id="keepBtn" type="button">Open it again</button>`:""}
+    ${other.map(p=>`<button class="btn btn-s btn-block" data-place="${esc(p.id)}" type="button">Go to ${esc(p.name)}</button>`).join("")}
+    <button class="quiet btn-block" id="closedOut" type="button">Sign out</button></div>${errNote()}</div>`;}
+function closeSheetFor(account){const r=rest()||{},all=CD.places(),many=account&&all.length>1;
+  openSheet(`<h2>${account?"Delete your account?":"Close "+esc(r.name)+"?"}</h2>
+    <p>${many?"All your restaurants go":"Your page goes"} offline right away${many?": "+esc(all.map(p=>p.name).join(", ")):""}. You have 14 days to change your mind: log in and open it again.</p>
+    <p>After 14 days the menu, photos, PINs and customer details are removed for good${account?", and so is your login":""}. Dishes and amounts of past orders stay for tax records.</p>
+    <div class="field"><label for="closeName">Type <b>${esc(r.name)}</b> to confirm</label><input id="closeName" type="text" autocomplete="off" autocapitalize="off">${fieldErr("closeName")}</div><div id="closeErr"></div>
+    <button class="btn btn-danger btn-block" id="closeYes" type="button">${account?"Delete my account":"Close this restaurant"}</button><button class="quiet btn-block" id="closeNo" type="button">Keep it</button>`);
+  $("closeNo").onclick=closeSheet;
+  $("closeYes").onclick=async()=>{const b=$("closeYes");b.disabled=true;$("closeErr").innerHTML="";
+    try{await CD.closeRestaurant(account,$("closeName").value);closeSheet();route();}
+    catch(e){b.disabled=false;$("closeErr").innerHTML=`<div class="note note-err" role="alert">${esc(plain(e))}</div>`;}};}
 function stateKey(){
   const st=status(),r=rest();
-  return [st.signedIn,st.memberRole,r?r.slug:"",pinsReady(),S.screen,S.step,S.role].join("|");
+  return [st.signedIn,st.memberRole,r?r.slug+r.status:"",pinsReady(),S.screen,S.step,S.role].join("|");
 }
 function captureForm(){
   const vals={},switches={},days={};let focus=null;
@@ -163,6 +182,7 @@ function render(){
     r.innerHTML=`<div class="wrap">${brand()}<p class="sub">${le?"Can't load your restaurant yet. Check the internet; it keeps trying.":"Loading…"}</p></div>`;}
   else if(S.screen==="auth")r.innerHTML=viewAuth();
   else if(S.screen==="recovery")r.innerHTML=viewRecovery();
+  else if(S.screen==="closed")r.innerHTML=viewClosed();
   else if(S.screen==="waiting")r.innerHTML=viewWaiting();
   else if(S.screen==="setup")r.innerHTML=viewSetup();
   else if(S.screen==="lock")r.innerHTML=viewLock();
@@ -705,7 +725,8 @@ function settingsBody(page){
     <div class="kv"><span>Signed in as</span><span>${esc(status().email||"")}</span></div>
     <div class="kv"><span>Access on this device</span><span>${ROLE_LABEL[S.role]||""}</span></div>
     ${S.role==="owner"?`<p>Signing out removes this restaurant from the device. To hand the tablet over, use Lock instead.</p>
-    <button class="btn btn-s btn-block" id="signOutBtn2" type="button">Sign out</button>`
+    <button class="btn btn-s btn-block" id="signOutBtn2" type="button">Sign out</button>
+    <div class="close-acts">${CD.places().length>1?`<button class="quiet" id="closePlaceBtn" type="button">Close this restaurant</button>`:""}<button class="quiet" id="closeAccountBtn" type="button">Delete my account</button></div>`
     :`<p>To hand the tablet over, use Lock. Only the owner can sign this device out.</p>`}`;
   return `<h2>This device</h2>
     ${alertsSetting()}
@@ -2169,7 +2190,9 @@ async function setupNext(){
 
 function bind(){
   const on=(id,fn)=>{const el=$(id);if(el)el.onclick=fn;};
-  on("signOutBtn",signOut);on("signOutBtn2",signOut);
+  on("signOutBtn",signOut);on("signOutBtn2",signOut);on("closedOut",signOut);
+  on("closeAccountBtn",()=>closeSheetFor(true));on("closePlaceBtn",()=>closeSheetFor(false));on("keepBtn",()=>guard(async()=>{await CD.keepRestaurant();S.closing=null;S.screen="boot";route();}));
+  if(S.screen==="closed")document.querySelectorAll("[data-place]").forEach(b=>b.onclick=()=>openPlace(b.dataset.place));
   on("tabLogin",()=>{S.authMode="login";S.error="";S.notice="";render();});
   on("tabCreate",()=>{S.authMode="create";S.error="";S.notice="";render();});
   document.querySelectorAll("[data-show-pw]").forEach(b=>b.onclick=()=>{

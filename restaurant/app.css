@@ -385,3 +385,5 @@ input[type="time"] { -webkit-appearance: none; appearance: none; min-width: 0; m
 .poster > p { font-size: 20pt; margin: 0; } .poster > .ways { font-size: 15pt; margin-top: 3mm; } .poster > .addr { font-size: 11pt; margin-top: 3mm; overflow-wrap: anywhere; }
 .cards { display: grid; grid-template-columns: 1fr 1fr; } .bag { box-sizing: border-box; height: 62mm; padding: 5mm; border: .3mm dashed #999; display: flex; gap: 3mm; align-items: center; break-inside: avoid; } .bag > .qr { width: 42mm; height: 42mm; flex: none; } .bag b { font-size: 14pt; line-height: 1.15; display: block; overflow-wrap: anywhere; } .bag p { font-size: 11pt; margin: 2mm 0 0; }
 .bring { margin: 32px 0; } .bring > h2 { margin-bottom: 12px; } .bring > h3 { margin-bottom: 10px; } .bring > .hint { margin: 10px 0 12px; }
+
+.close-acts { display: flex; flex-wrap: wrap; gap: 4px 20px; justify-content: center; margin-top: 28px; } .close-acts .quiet { color: var(--ink-2); }
