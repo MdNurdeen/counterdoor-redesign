@@ -397,3 +397,4 @@ label.file-btn:has(+ .file-hide:focus-visible) { outline: 3px solid var(--go); o
 .set-row[hidden], .o-group[hidden] { display: none; }
 .s.is-far { color: var(--red-text, #a32020); font-weight: 600; }
 .proof-map { position: relative; height: 280px; margin: 12px 0; border-radius: 12px; overflow: hidden; background: var(--press); }
+.help-link { margin-top: 20px; } .help-link a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }

@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.28.0";
+const VERSION="v3.28.1";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -940,7 +940,7 @@ function viewSettings(){
     ${owner?`<div class="search">${icon("search")}<input id="moreFind" type="search" placeholder="Find a setting" aria-label="Find a setting" autocomplete="off"></div><p class="hint" id="moreNone" hidden>Nothing by that name.</p>`:""}
     ${owner?ownerGroups().map(([g,rows])=>`<h2 class="o-group">${g}</h2>${rows.map(ownerRow(shown)).join("")}`).join("")
       :row("menu","Menu","Dishes, prices, sold out")+pages.map(([id,t,d])=>row(id,t,d)).join("")}
-    <footer>PlateBy ${VERSION}</footer></div>
+    <p class="help-link"><a href="../help.html" target="_blank" rel="noopener">Help</a></p><footer>PlateBy ${VERSION}</footer></div>
   <section class="set-page ${["menu","yourpage"].includes(shown)?"is-wide":""}">${shown==="menu"?viewMenu():shown==="yourpage"?viewYourPage():`<button class="quiet set-back" data-set-page="" type="button">${icon("left")}More</button>${settingsBody(shown)}`}</section>
   </div>`;
 }
