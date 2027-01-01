@@ -140,7 +140,7 @@ function helperReview(){
       ${r.odd?`<p class="hint">${r.layout==="half_and_half"?"Leave this out. After your pizzas are added, tap Half-and-half pizza on the Menu page.":"This one does not fit a normal dish."} ${r.keep?"It will be added as a simple dish.":"It is left out for now."}</p>`:r.note?`<p class="hint">${esc(r.note)}</p>`:""}
       ${r.options.length?`<p class="hint">${r.options.map(o=>esc(o.name)+": "+o.choices.map(c=>esc(c.name)+(c.bySize?" +"+Object.values(c.bySize).map(money).join(" / "):c.cents?" +"+money(c.cents):"")).join(", ")).join("<br>")}</p>`:""}</div>`;};
   const need=rows.filter(r=>r.keep&&(HelperCore.waiting([r]).length||r.picked!=null)),rest_=rows.filter(r=>!need.includes(r)),secs=[...new Set(rest_.map(r=>r.section))];
-  return `<div class="card hp"><h2>Check your menu</h2>
+  return `${logoAsk()}<div class="card hp"><h2>Check your menu</h2>
     <p>${kept.length} dishes. ${wait.length?`<b>${wait.length} need you.</b>`:"All prices are set."}${HP.had?` ${HP.had} more ${HP.had===1?"is":"are"} already on your menu.`:""}</p>${hpErr()}${hpBusy()}
     ${left.length?`<div class="note note-amber" id="hpLeftNote"><b>${left.length} thing${left.length===1?"":"s"} on this menu could not be added.</b> We keep the list on your Menu page.</div>${left.map(x=>hpLeftRow(x)).join("")}`:""}
     ${asks.length>1?`<button class="btn btn-s btn-block" id="hpLowest" type="button">Use the lowest price for all ${asks.length}</button><p class="hint">Delivery apps often show higher prices to cover their fee.</p>`:""}
@@ -202,7 +202,7 @@ function bindHelper(){
         catch(x){bad.push(`Page ${i+1}: ${x.message}`);if(/limit|resting|not switched|not available/i.test(x.message))break;}}
       if(bad.length)throw new Error(bad.join(" "));});};
   on("hpSiteBtn",()=>{const url=$("hpSite").value.trim();if(!url){HP.error="Type your website first.";return render();}HP.site=url;
-    hpRun("Reading your website. This can take a minute or two. You can leave the app and come back.",async()=>{hpSite(await CD.setupHelper({kind:"site",url,place:(rest()||{}).address||""}));await keepSite(url);});});
+    hpRun("Reading your website. This can take a minute or two. You can leave the app and come back.",async()=>{hpSite(await CD.setupHelper({kind:"site",url,place:(rest()||{}).address||""}));await keepSite(url);if(!cfg().logo_url)logoFind(url,true);});});
   /* A scan that was still running when the app was closed. */
   if(!HP.busy&&!HP.rows&&!HP.sources.length)try{const s=JSON.parse(localStorage.getItem("counterdoor-scan")||"null");
     if(s&&(Date.now()-s.at>3600000||s.who!==status().email))localStorage.removeItem("counterdoor-scan");

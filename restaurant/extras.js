@@ -14,11 +14,16 @@ async function extrasLoad(){
 setInterval(extrasLoad,20000);
 const openDisputes=()=>(EX.disputes||[]).filter(d=>/needs_response|under_review/.test(d.status||""));
 const needAnswer=()=>openDisputes().filter(d=>/needs_response/.test(d.status));
+/* A message from PlateBy goes away on this device once the owner closes it. A new message shows again. */
+const NOTES_SHUT="cd-v2-closed-notes",noteClosed=t=>{try{return JSON.parse(localStorage.getItem(NOTES_SHUT)||"[]").includes(t);}catch(e){return false;}};
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-close-note]");if(!b)return;
+  try{localStorage.setItem(NOTES_SHUT,JSON.stringify(JSON.parse(localStorage.getItem(NOTES_SHUT)||"[]").concat(b.dataset.closeNote).slice(-20)));}catch(x){}b.closest(".banner").remove();});
 function extraBanners(){
   const n=EX.note||{},bar=(c,t,b)=>`<div class="banner banner-${c}" role="status"><span>${t}</span>${b||""}</div>`,a=needAnswer();
   return (n.why?bar("red",`<b>PlateBy stopped your page.</b> ${esc(n.why)}`):"")
-    +(n.asked?bar("amber","You asked to open. PlateBy is looking at your page and will tell you here."):"")
-    +(n.note?bar("amber",`<b>PlateBy:</b> ${esc(n.note)}`):"")+(n.notice?bar("amber",esc(n.notice)):"")
+    +(n.asked?bar("amber","<b>Not open yet.</b> PlateBy is checking your page. You get a message when customers can order."):"")
+    +(S.role==="owner"&&S.nav==="settings"&&S.setPage!=="plan"&&(rest()||{}).status==="live"&&plan.d&&["none","ended"].includes(plan.d.state)?bar("amber","Choose your PlateBy plan.",`<button class="quiet" data-set-page="plan" type="button">Choose</button>`):"")
+    +[n.note,n.notice].map(t=>S.role==="owner"&&t&&!noteClosed(t)?bar("amber",`<b>PlateBy:</b> ${esc(t)}`,`<button class="note-x" data-close-note="${esc(t)}" type="button" aria-label="Close this message">${icon("x")}</button>`):"").join("")
     +(S.role==="owner"&&a.length&&S.nav!=="money"?bar("red",a.length===1?`The bank is asking about order ${esc(a[0].order||"")}.`:`The bank is asking about ${a.length} orders.`,`<button class="quiet" data-nav="money" type="button">Look</button>`):"")
     +(S.role==="owner"&&S.nav==="settings"&&(rest()||{}).status==="live"&&!taxNumberKnown()&&S.setPage!=="details"?bar("amber","Add your GST/HST number, or say you are not registered.",`<button class="quiet" data-set-page="details" type="button">Add</button>`):"");
 }
@@ -51,6 +56,68 @@ function salesCsv(rows){
   return "\ufeff"+[["Date","Time","Order","Type","Food","Tax","Delivery fee","Tip","Total paid","Sent back","Status"],...body,["Total","","","",...sum.map(d),""]].map(r=>r.map(cell).join(",")).join("\r\n");
 }
 function saveFile(name,text){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:"text/csv;charset=utf-8"}));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);}
+/* ---------- copy ----------
+   Some browsers refuse the normal way and say nothing useful, so the old clipboard stayed and people pasted the wrong thing (Noor, Jan 1). */
+async function copyText(text,said){
+  let ok=false;try{await navigator.clipboard.writeText(text);ok=true;}catch(e){}
+  if(!ok){const t=document.createElement("textarea"),was=document.activeElement;t.value=text;t.setAttribute("readonly","");t.style.cssText="position:fixed;top:0;left:0;opacity:0";document.body.appendChild(t);t.select();t.setSelectionRange(0,text.length);
+    try{ok=document.execCommand("copy");}catch(e){}t.remove();if(was&&was.focus)was.focus({preventScroll:true});}
+  if(ok)return toast(said);
+  openSheet(`<h2>Not copied yet</h2><p>This browser does not let us copy. Press and hold the text, then tap Copy.</p><textarea class="code" readonly rows="4">${esc(text)}</textarea><button class="btn btn-s btn-block" id="sheetClose" type="button">Close</button>`,"small");
+  $("sheetClose").onclick=closeSheet;const a=document.querySelector("#sheet textarea");a.focus();a.select();
+}
+/* ---------- choose a plan before opening ---------- */
+async function openOrPlan(){
+  const m=membership(),b=$("openPageBtn")||$("planOpen");if(b){b.disabled=true;b.textContent="One moment…";}
+  let d=null;try{d=await CD.plan(m.slug,"state");plan.d=d;}catch(e){/* the plan desk does not answer: opening still works */}
+  if(b){b.disabled=false;b.textContent="Open for customers";}
+  if(!d||!["none","ended"].includes(d.state))return openPageSheet();
+  openSheet(`<h2>Choose your plan</h2><p class="sub">The last step before customers can order.</p>
+    <p class="plan-price"><b>${oMoney(d.cents)}</b> a month</p>${d.trial_days&&d.state==="none"?`<p>First ${d.trial_days} days free. Cancel any time.</p>`:"<p>Cancel any time.</p>"}
+    <ul class="plan-has">${PLAN_HAS.map(t=>`<li>${oIcon("tick")}<span>${t}</span></li>`).join("")}</ul>${d.live?"":`<p class="hint">Practice mode. No real money moves.</p>`}<div id="sheetError"></div>
+    <button class="btn btn-p btn-block" id="planPick" type="button">${d.trial_days&&d.state==="none"?"Start my free month":"Start my plan"}</button><button class="btn btn-s btn-block" id="sheetClose" type="button">Not now</button>`,"small");
+  $("sheetClose").onclick=closeSheet;
+  $("planPick").onclick=async()=>{const p=$("planPick");p.disabled=true;p.textContent="Opening Stripe…";
+    try{const r=await CD.plan(m.slug,"start");if(!r.url||!/^https:\/\/[a-z.]*stripe\.com\//.test(r.url))throw new Error("Stripe did not answer. Try again.");location.href=r.url;}
+    catch(e){p.disabled=false;p.textContent="Try again";$("sheetError").innerHTML=`<div class="note note-err" role="alert">${esc(plain(e))}</div>`;}};
+}
+/* ---------- the logo from the restaurant's own website ---------- */
+const LG={list:null,at:0,busy:false,url:"",said:""};
+async function logoFind(url,quiet){
+  url=String(url||"").trim();if(!url||LG.busy)return;LG.url=/^https?:/i.test(url)?url:"https://"+url;LG.busy=true;LG.said="";if(!quiet)render();
+  try{LG.list=await CD.findLogos(LG.url);LG.at=0;if(!LG.list.length)LG.said="No logo found there. Add it yourself below.";}
+  catch(e){LG.list=[];LG.said=e.message;}
+  LG.busy=false;if(quiet)LG.said="";render();
+}
+/* Any shape is fitted whole into a square. A light logo made for a dark background gets a dark one. */
+async function fitLogo(blob){
+  const url=URL.createObjectURL(blob);
+  try{const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error("That picture could not be read."));i.src=url;});
+    const w=img.naturalWidth||600,h=img.naturalHeight||600,k=Math.min(1,900/Math.max(w,h))*(Math.max(w,h)<400?400/Math.max(w,h):1),a=document.createElement("canvas");a.width=Math.round(w*k);a.height=Math.round(h*k);
+    const x=a.getContext("2d");x.drawImage(img,0,0,a.width,a.height);const p=x.getImageData(0,0,a.width,a.height).data;
+    let l=a.width,t=a.height,r=-1,b=-1,sum=0,n=0,clear=0;
+    for(let i=0;i<p.length;i+=4){const q=i/4,cx=q%a.width,cy=(q/a.width)|0;if(p[i+3]<40){clear++;continue;}if(cx<l)l=cx;if(cx>r)r=cx;if(cy<t)t=cy;if(cy>b)b=cy;sum+=.3*p[i]+.59*p[i+1]+.11*p[i+2];n++;}
+    if(!n)throw new Error("That picture is empty.");
+    const seeThrough=clear>p.length/4*.03,light=seeThrough&&sum/n>190,cw=r-l+1,ch=b-t+1,c=document.createElement("canvas");c.width=c.height=512;const y=c.getContext("2d");
+    /* A full picture keeps its own edge colour around it. */
+    y.fillStyle=seeThrough?(light?"#1c1510":"#ffffff"):`rgb(${p[0]},${p[1]},${p[2]})`;y.fillRect(0,0,512,512);
+    const room=seeThrough?440:512,s=Math.min(room/cw,room/ch);y.imageSmoothingQuality="high";y.drawImage(a,l,t,cw,ch,(512-cw*s)/2,(512-ch*s)/2,cw*s,ch*s);
+    return await new Promise(ok=>c.toBlob(ok,"image/png"));
+  }finally{URL.revokeObjectURL(url);}
+}
+function logoAsk(){
+  const u=LG.list&&LG.list[LG.at];if(!u||cfg().logo_url||S.role&&S.role!=="owner")return"";
+  return `<div class="card logo-ask"><div class="row"><span class="logo-try"><img src="${esc(u)}" alt="Logo from your website" referrerpolicy="no-referrer"></span><span class="grow"><b>Is this your logo?</b><br><span class="hint">From your website.</span></span></div>
+    <div class="btn-row"><button class="btn btn-s" id="logoNo" type="button" ${LG.busy?"disabled":""}>${LG.at<LG.list.length-1?"Show another":"No"}</button><button class="btn btn-p" id="logoYes" type="button" ${LG.busy?"disabled":""}>${LG.busy?"Saving…":"Use it"}</button></div></div>`;
+}
+function wireLogo(){
+  if($("logoNo"))$("logoNo").onclick=()=>{if(LG.at<LG.list.length-1)LG.at++;else LG.list=null;render();};
+  if($("logoYes"))$("logoYes").onclick=async()=>{const u=LG.list[LG.at];LG.busy=true;$("logoYes").disabled=true;$("logoYes").textContent="Saving…";
+    try{const at=await CD.uploadImage(await fitLogo(await CD.copyLogo(u,LG.url)),"logo");await CD.updateRestaurantContent({logo_url:at});if(pageDraft)pageDraft.logo=at;LG.list=null;toast("Your logo is on your page.");}
+    catch(e){toast(plain(e));}LG.busy=false;render();};
+  if($("logoSite"))$("logoSite").onclick=()=>logoFind(knownSite());
+  document.querySelectorAll(".logo-try img").forEach(i=>i.onerror=()=>{if(LG.at<LG.list.length-1)LG.at++;else LG.list=null;render();});
+}
 /* ---------- what the restaurant owes each delivery company ---------- */
 let owedBusy=false;
 function owedRows(from){const key=S.moneyRange+":"+from,o=EX.owed;
@@ -74,6 +141,25 @@ function wireSectionTip(){const t=$("secYes")&&sectionTips();if(!t)return;
       else for(const i of menuItems().filter(i=>i.group_id===t.gone.id))await CD.upsertMenuItem({id:i.id,client_key:i.client_key,group_id:t.keep.id,name:i.name,description:i.description||"",price_cents:i.price_cents,photo_url:i.photo_url||"",is_offer:!!i.is_offer,offer:i.offer||{},tags:i.tags||[],allergen_tags:i.allergen_tags||[],in_stock:!!i.in_stock,sort_order:i.sort_order||0});
       toast(t.g?"Section renamed.":"Sections are together now.");}
     catch(e){toast(plain(e));}render();};
+}
+/* ---------- what customers think ---------- */
+const stars=n=>`<span class="stars" role="img" aria-label="${n} of 5">${[1,2,3,4,5].map(i=>`<i class="${i<=Math.round(n)?"on":""}"></i>`).join("")}</span>`;
+function ratingsCard(){
+  if(S.role==="staff")return"";const r=EX.rate;
+  if(!r||Date.now()-r.at>300000){if(!EX.rateBusy){EX.rateBusy=true;CD.ratings().then(d=>{EX.rate=Object.assign({at:Date.now()},d);},()=>{EX.rate={at:Date.now()-240000,n:0};}).finally(()=>{EX.rateBusy=false;if(S.screen==="app"&&S.nav==="history"&&document.activeElement.id!=="historySearch"&&!document.querySelector("#sheet .sheet"))render();});}
+    if(!r)return"";}
+  return r.n?`<button class="rate-card" id="rateOpen" type="button"><b class="rate-big">${Number(r.avg).toFixed(1)}</b><span class="grow">${stars(r.avg)}<span class="s">${r.n} ${r.n===1?"rating":"ratings"} from customers</span></span>${icon("chev")}</button>`:`<p class="hint">No ratings yet. Customers can rate an order once they have it.</p>`;
+}
+function ratingsSheet(){const r=EX.rate;if(!r)return;const most=Math.max(1,...(r.each||[])),owner=S.role==="owner",hid=String((cfg().shelf||{}).hide_rating)==="true";
+  openSheet(`<h2>${Number(r.avg).toFixed(1)} of 5</h2><p class="sub">${r.n} ${r.n===1?"rating":"ratings"}</p>
+    ${(r.each||[]).map((n,i)=>`<div class="rate-row"><span>${5-i}</span><i><b style="width:${Math.round(n/most*100)}%"></b></i><span>${n}</span></div>`).join("")}
+    ${owner?switchRow("rateShow","Show it on my ordering page",r.n<5?"Customers see it once you have 5 ratings.":"Only the stars and the number. Never what people wrote.",!hid):""}
+    <h3>Latest</h3>${r.last.map(x=>`<button class="rate-one" data-rate="${esc(x.order)}" type="button"><span class="grow">${stars(x.stars)}<b>${esc(x.who||"Customer")}</b>${x.text?`<span>${esc(x.text)}</span>`:""}<span class="s">${esc(x.order)}, ${esc(exNice(x.at))}</span></span></button>`).join("")}
+    <button class="btn btn-s btn-block" id="sheetClose" type="button">Close</button>`,"side");
+  $("sheetClose").onclick=closeSheet;
+  document.querySelectorAll("[data-rate]").forEach(b=>b.onclick=()=>{closeSheet();S.historySearch=b.dataset.rate;S.historyFilter="all";render();});
+  const sw=$("rateShow");if(sw)sw.onclick=async()=>{const on=!sw.classList.contains("on");sw.classList.toggle("on",on);sw.setAttribute("aria-checked",on);
+    try{await CD.updateRestaurantContent({shelf:{hide_rating:!on}});toast(on?"Customers can see your rating.":"Your rating is hidden.");}catch(e){sw.classList.toggle("on",!on);sw.setAttribute("aria-checked",!on);toast(plain(e));}};
 }
 /* ---------- block a phone number ---------- */
 async function blockSheet(o){

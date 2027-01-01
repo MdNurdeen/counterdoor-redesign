@@ -18,7 +18,7 @@ async function planAsk(action){
   finally{plan.busy="";if(S.screen==="app"&&S.role==="owner"&&!document.querySelector("#sheet .sheet")&&(S.setPage==="plan"||(!S.setPage&&S.nav==="settings")))render();}
 }
 function planLoad(){if(!plan.busy&&S.role==="owner"&&(!plan.asked||(plan.err&&Date.now()-plan.asked>60000)))setTimeout(()=>planAsk("state"),0);}
-function planRow(){planLoad();const w=plan.d&&PLAN_WORDS[plan.d.state];return["plan","card","Your PlateBy plan",w?w[0]:plan.err?"Not open yet":"Checking…",plan.d&&plan.d.state==="late"?"todo":""];}
+function planRow(){planLoad();const w=plan.d&&PLAN_WORDS[plan.d.state];return["plan","card","Your PlateBy plan",w?w[0]:plan.err?"Not open yet":"Checking…",plan.d&&["late","none","ended"].includes(plan.d.state)?"todo":""];}
 const PLAN_HAS=["Your own ordering page","The kitchen app on every device you own","Menu setup from your website or a photo","Pickup, delivery and orders for later","No commission on orders"];
 function planPage(){
   planLoad();const d=plan.d,w=d&&PLAN_WORDS[d.state],offer=d&&(d.state==="none"||d.state==="ended"),go=plan.busy==="start"||plan.busy==="manage";
@@ -30,11 +30,13 @@ function planPage(){
       <ul class="plan-has">${PLAN_HAS.map(t=>`<li>${oIcon("tick")}<span>${t}</span></li>`).join("")}</ul>
       <button class="btn btn-p btn-block" id="planStart" type="button" ${go?"disabled":""}>${go?"Opening Stripe…":d.state==="ended"?"Start again":"Start my plan"}</button></div>
       <p class="hint">Cancel any time. The plan then stays on until the end of the month you paid for. Stripe still takes its card fee from each order.</p>`:""}
+    ${d&&!offer&&(rest()||{}).status==="setup"&&!(EX.note||{}).asked?`<button class="btn btn-p btn-block" id="planOpen" type="button">Open for customers</button>`:""}
     ${!d?plan.err?`<button class="btn btn-s btn-block" id="planRetry" type="button">Try again</button>`:`<p>Checking…</p>`:""}`;
 }
 function bindPlan(){
   const out=a=>async()=>{if(plan.busy)return;const ask=planAsk(a);render();const r=await ask;if(r&&r.url&&/^https:\/\/[a-z.]*stripe\.com\//.test(r.url))location.href=r.url;};
   if($("planStart"))$("planStart").onclick=out("start");
+  if($("planOpen"))$("planOpen").onclick=openOrPlan;
   if($("planManage"))$("planManage").onclick=out("manage");
   if($("planRetry"))$("planRetry").onclick=()=>{const p=planAsk("state");render();return p;};
 }

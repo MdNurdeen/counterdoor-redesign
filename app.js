@@ -957,6 +957,39 @@ function priceToday(item, detail) {
   }
   return labels.length ? null : cents;
 }
+/* ---------- notes: one for a dish, one for the whole order (Noor, Jan 1) ---------- */
+const NOTE_RE = /(?:^|, )Note: (.*)$/;
+const noteOf = (detail) => (String(detail || "").match(NOTE_RE) || [])[1] || "";
+let noteEdit = null; /* { key, place, text } while a dish note is being typed */
+function noteHtml(l, place) {
+  const has = noteOf(l.detail);
+  if (!noteTyping(l, place))
+    return `<button type="button" class="text-button line-edit" data-note-line="${esc(l.key)}" data-place="${place}" aria-label="${has ? "Change the note for" : "Add a note for"} ${esc(l.name)}">${has ? "Change note" : "Add note"}</button>`;
+  return "";
+}
+const noteTyping = (l, place) => !!noteEdit && noteEdit.key === l.key && noteEdit.place === place;
+function noteBox(l, place) {
+  return !noteTyping(l, place) ? "" : `<form class="line-note" data-note-form><input type="text" maxlength="120" enterkeyhint="done" autocomplete="off" aria-label="Note for ${esc(l.name)}" placeholder="No onions, extra sauce" value="${esc(noteEdit.text)}"><button type="submit" class="btn btn-secondary">Save</button></form>`;
+}
+function saveLineNote(text) {
+  const l = noteEdit && state.cart.find((x) => x.key === noteEdit.key), at = noteEdit; noteEdit = null;
+  if (!l) return renderCart();
+  const base = String(l.detail || "").replace(NOTE_RE, ""), note = String(text || "").trim().slice(0, Math.max(0, Math.min(120, 590 - base.length)));
+  const detail = [base, note ? "Note: " + note : ""].filter(Boolean).join(", "), key = l.itemId + "|" + detail, twin = state.cart.find((x) => x !== l && x.key === key);
+  if (twin) { twin.qty = Math.min(MAX_QTY, twin.qty + l.qty); state.cart = state.cart.filter((x) => x !== l); } else Object.assign(l, { key, detail });
+  renderCart(); announce(note ? "Note saved." : "Note removed.");
+  const b = document.querySelector(`[data-note-line="${CSS.escape(key)}"][data-place="${at.place}"]`); if (b) b.focus({ preventScroll: true });
+}
+document.addEventListener("input", (e) => {
+  if (e.target.closest("[data-note-form]") && noteEdit) noteEdit.text = e.target.value;
+  if (e.target.matches(".order-note input")) { state.orderNote = e.target.value.slice(0, 200); document.querySelectorAll(".order-note input").forEach((x) => { if (x !== e.target) x.value = state.orderNote; }); drawOrderNote(); saveCart(); }
+});
+document.addEventListener("submit", (e) => { if (!e.target.matches("[data-note-form]")) return; e.preventDefault(); saveLineNote(e.target.querySelector("input").value); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && noteEdit && e.target.closest("[data-note-form]")) { e.stopPropagation(); noteEdit = null; renderCart(); } });
+/* Leaving the box keeps what was typed: nobody should lose a note because they did not see Save. */
+document.addEventListener("focusout", (e) => { const f = e.target.closest && e.target.closest("[data-note-form]"); if (!f || !noteEdit) return;
+  const was = noteEdit; setTimeout(() => { if (noteEdit === was && !(document.activeElement && document.activeElement.closest("[data-note-form]"))) saveLineNote(was.text); }, 150); });
+function drawOrderNote() { const p = $("summaryNote"); if (p) { const t = (state.orderNote || "").trim(); p.hidden = !t; p.textContent = "Note: " + t; } }
 function addLine(item, qty, detail, unitCents) {
   const key = item.id + "|" + detail;
   const existing = state.cart.find((l) => l.key === key);
@@ -993,11 +1026,11 @@ function renderCart() {
   $("checkoutButton").disabled = t.count === 0;
   $("cartFootTotal").textContent = money(t.subtotal);
 
-  const lineHtml = (l) => `<li class="cart-line">
+  const lineHtml = (l, place) => `<li class="cart-line">
       <div class="cart-line-body">
         <div class="cart-line-name">${esc(l.name)}</div>
         ${l.detail ? `<div class="cart-line-detail">${esc(l.detail)}</div>` : ""}
-        ${hasChoices(findItem(l.itemId) || {}) ? `<button type="button" class="text-button line-edit" data-edit-line="${esc(l.key)}" aria-label="Change ${esc(l.name)}">Edit</button>` : ""}
+        ${hasChoices(findItem(l.itemId) || {}) ? `<button type="button" class="text-button line-edit" data-edit-line="${esc(l.key)}" aria-label="Change ${esc(l.name)}">Edit</button>` : ""}${noteHtml(l, place)}
       </div>
       <div class="cart-line-side">
         <span class="cart-line-price">${money(l.unitCents * l.qty)}</span>
@@ -1007,14 +1040,17 @@ function renderCart() {
           <button type="button" data-inc="${esc(l.key)}" aria-label="Add one ${esc(l.name)}">+</button>
         </span>
       </div>
-    </li>`;
-  $("cartLines").innerHTML = state.cart.map(lineHtml).join("");
+    ${noteBox(l, place)}</li>`;
+  const typing = document.activeElement && document.activeElement.closest("[data-note-form]") ? document.activeElement.selectionStart : null;
+  $("cartLines").innerHTML = state.cart.map((l) => lineHtml(l, "cart")).join("");
   /* Quantity steppers live in the checkout summary too, so changing a
      quantity never needs an Edit-cart trip. */
-  $("summaryLines").innerHTML = state.cart.map(lineHtml).join("");
+  $("summaryLines").innerHTML = state.cart.map((l) => lineHtml(l, "summary")).join("");
   $("sumFoodLabel").textContent = `Food, ${t.count} item${t.count === 1 ? "" : "s"}`;
   /* On a computer the order stays beside the menu. */
-  $("panelLines").innerHTML = state.cart.map(lineHtml).join("");
+  $("panelLines").innerHTML = state.cart.map((l) => lineHtml(l, "panel")).join("");
+  if (typing !== null) { const box = document.querySelector("[data-note-form] input"); if (box) { box.focus({ preventScroll: true }); try { box.setSelectionRange(typing, typing); } catch (e) {} } }
+  document.querySelectorAll(".order-note").forEach((x) => { x.hidden = t.count === 0; const b = x.querySelector("input"); if (b !== document.activeElement) b.value = state.orderNote || ""; }); drawOrderNote();
   $("panelEmpty").hidden = t.count > 0; $("panelFull").hidden = t.count === 0;
   $("panelFood").textContent = $("panelTotal").textContent = money(t.subtotal);
   $("panelFeeRow").hidden = state.fulfilment !== "delivery";
@@ -1646,7 +1682,7 @@ function renderOrderAgain() {
       /* Full device clear (audit S8/M25): session, caches, cart,
          details, tokens, theme — every PlateBy key. */
       clearAllDeviceData();
-      state.cart = []; currentOrderId = null;
+      state.cart = []; state.orderNote = ""; currentOrderId = null;
       ["nameInput","phoneInput","addressInput","unitInput","postalInput","notesInput"]
         .forEach((id) => { if ($(id)) $(id).value = ""; });
       $("savedDetailsNote").hidden = true;
@@ -1737,6 +1773,10 @@ document.addEventListener("click", (e) => {
     }
     return;
   }
+  const addNote = e.target.closest("[data-note-line]");
+  if (addNote) { const l = state.cart.find((x) => x.key === addNote.dataset.noteLine); if (!l) return;
+    noteEdit = { key: l.key, place: addNote.dataset.place, text: noteOf(l.detail) }; renderCart();
+    const box = document.querySelector("[data-note-form] input"); if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); } return; }
   const change = e.target.closest("[data-edit-line]");
   if (change) { const l = state.cart.find((x) => x.key === change.dataset.editLine), it = l && findItem(l.itemId); if (it) openItem(it, l); return; }
   const inc = e.target.closest("[data-inc]"), dec = e.target.closest("[data-dec]");
@@ -2248,7 +2288,7 @@ async function placeCheckoutOrder(useExpress) {
       fulfilment: state.fulfilment,
       customer: $("nameInput").value.trim(), phone: $("phoneInput").value.trim(),
       address: state.fulfilment === "delivery" ? [$("addressInput").value.trim(), $("unitInput").value.trim(), $("postalInput").value.trim()].filter(Boolean).join(", ") : "",
-      notes: ($("notesInput") ? $("notesInput").value.trim() : ""),
+      notes: ($("notesInput") ? $("notesInput").value.trim() : ""), kitchenNote: (state.orderNote || "").trim(),
       items: state.cart.map((l) => ({ itemId: l.itemId, name: l.name, qty: l.qty, priceCents: l.unitCents, opt: l.detail })),
       foodCents: t.subtotal, feeCents: t.deliveryFee, tipCents: t.tip, taxCents: t.tax, totalCents: t.total,
       scheduledFor: state.when === "scheduled" && scheduleDate() ? restaurantWallToInstant(scheduleDate()).toISOString() : null,
@@ -2329,6 +2369,7 @@ function renderTrackingRecap(o) {
   recap.innerHTML = head + "<h2>What you ordered</h2>" +
     (o.items || []).map((l) =>
       `<div class="total-row"><span>${l.qty} &times; ${esc(l.name)}${l.opt ? " (" + esc(l.opt) + ")" : ""}</span><span>${money(l.priceCents * l.qty)}</span></div>`).join("") +
+    (o.kitchenNote ? `<p class="recap-when">Note: ${esc(o.kitchenNote)}</p>` : "") +
     (o.feeCents ? `<div class="total-row"><span>Delivery fee</span><span>${money(o.feeCents)}</span></div>` : "") +
     ((o.now || {}).tax || o.taxCents ? `<div class="total-row"><span>Tax</span><span>${money(o.now ? o.now.tax : o.taxCents)}</span></div>` : "") +
     (o.tipCents ? `<div class="total-row"><span>Tip</span><span>${money(o.tipCents)}</span></div>` : "") +
@@ -3203,7 +3244,7 @@ async function finishPaidOrder(orderId) {
   $("ratingComment").value = "";
   const order = CD.getOrder(orderId);
   if (order) renderTrackingRecap(order);
-  state.cart = []; saveCart();
+  state.cart = []; state.orderNote = ""; saveCart();
   showView("tracking");
   syncTrackingFromEngine();
   let flipped = false;
@@ -3286,15 +3327,17 @@ async function handlePaymentLink() {
     syncTrackingFromEngine();
   }
 }
+/* Only boxes that open a keyboard. Picking a day or a time does not, and there the pay button must stay (Noor, Jan 1). */
+const TYPING = "#checkoutView input:not([type=radio]):not([type=checkbox]):not([type=range]), #checkoutView textarea";
 /* Keyboard open: the checkout sticky bar steps aside while typing so it
    never covers the focused field; it returns when typing ends. */
 document.addEventListener("focusin", (e) => {
-  if (e.target.matches("#checkoutView input, #checkoutView textarea, #checkoutView select"))
+  if (e.target.matches(TYPING))
     document.body.classList.add("keyboard-open");
 });
 document.addEventListener("focusout", () => {
   setTimeout(() => {
-    if (!document.activeElement?.matches?.("#checkoutView input, #checkoutView textarea, #checkoutView select"))
+    if (!document.activeElement?.matches?.(TYPING))
       document.body.classList.remove("keyboard-open");
   }, 60);
 });
@@ -3303,7 +3346,7 @@ document.addEventListener("focusout", () => {
 /* ---------- cart persistence / offline / back button ---------- */
 function saveCart() {
   writeStored(LS.cart,
-    { cart: state.cart, fulfilment: state.fulfilment,
+    { cart: state.cart, fulfilment: state.fulfilment, orderNote: state.orderNote || "",
       tipPercent: state.tipPercent, tipChosen: state.tipChosen });
 }
 function restoreCart() {
@@ -3326,6 +3369,7 @@ function restoreCart() {
           unitCents: priceToday(item, detail) ?? item.priceCents + extra,
           qty: Math.min(MAX_QTY, Math.max(1, Math.floor(l.qty) || 1)),
           detail }; });
+    state.orderNote = typeof saved.orderNote === "string" ? saved.orderNote.slice(0, 200) : "";
     if (saved.fulfilment === "delivery" || saved.fulfilment === "pickup") state.fulfilment = saved.fulfilment;
     if (typeof saved.tipPercent === "number" && saved.tipPercent >= 0 && saved.tipPercent <= 100) state.tipPercent = saved.tipPercent;
     if (saved.tipChosen) state.tipChosen = true;
@@ -3407,6 +3451,7 @@ function fillRestaurantInfo() {
   set("infoArea", RESTAURANT.deliveryZone.label
     || RESTAURANT.deliveryBaseFeeCents ? ["Delivery" + (RESTAURANT.deliveryZone.label ? ": " + RESTAURANT.deliveryZone.label : ""), RESTAURANT.deliveryBaseFeeCents ? "from " + money(RESTAURANT.deliveryBaseFeeCents) : "", RESTAURANT.minimumDeliveryCents ? money(RESTAURANT.minimumDeliveryCents) + " minimum" : ""].filter(Boolean).join(" \u00b7 ") : "");
   $("restaurantName").textContent = contentLoaded ? RESTAURANT.name : "";
+  loadRating();
   $("restaurantTitle").textContent = contentLoaded ? RESTAURANT.name : "";
   document.title = "Order — " + RESTAURANT.name;
   const hero = $("heroImage");
@@ -3464,6 +3509,14 @@ function linkNamesRestaurant() {
   return !!(q.get("restaurant") || q.get("pay") || q.get("paid"));
 }
 const previewing = /[?&]preview=/.test(location.search);
+/* What customers gave it. The server answers only from 5 ratings, and not when the owner hides it. */
+let ratingFor = "";
+async function loadRating() {
+  const slug = RESTAURANT.id; if (!contentLoaded || !slug || ratingFor === slug || !CD || !CD.rating || previewing) return; ratingFor = slug;
+  try { const r = await CD.rating(slug), p = $("placeRating"); if (!r || !p) return;
+    p.innerHTML = `<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg><b>${Number(r.avg).toFixed(1)}</b> <span>${Number(r.n)} ratings</span>`; p.setAttribute("aria-label", `${Number(r.avg).toFixed(1)} of 5 stars, ${Number(r.n)} ratings`); p.hidden = false; }
+  catch (e) { /* the page is fine without it */ }
+}
 function missingNow() {
   if (previewing) showMissingRestaurant("This preview has ended", "Open it again from the restaurant app. A preview lasts two hours.");
   else showMissingRestaurant("We can't find this restaurant", "Check the link with the restaurant. It may have changed its ordering link.");
