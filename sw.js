@@ -2,8 +2,8 @@
    Caches are shared by every site on this address, so this worker only ever
    removes its own old caches. */
 const PREFIX = "counterdoor-order-";
-const CACHE = PREFIX + "3.27.0";
-const SHELL = ["./", "index.html", "styles.css", "app.js", "errors.js", "theme.js", "start.js", "food.js", "counterdoor-engine.js", "driver-map.js", "driver-chat.js", "order-change.js", "your-orders.js",
+const CACHE = PREFIX + "3.28.0";
+const SHELL = ["./", "index.html", "styles.css", "app.js", "errors.js", "theme.js", "start.js", "food.js", "counterdoor-engine.js", "driver-map.js", "driver-chat.js", "order-change.js", "your-orders.js", "notify.js",
   "fonts/libre-franklin-latin.woff2", "images/hero.jpg", "manifest.webmanifest",
   "icon.svg", "icon-192.png", "favicon-32.png"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE)
@@ -26,3 +26,14 @@ self.addEventListener("fetch", (e) => {
       (e.request.mode === "navigate" ? cache.match("./", { ignoreSearch: true }) : Response.error());
   }));
 });
+/* News about one order, for a customer who turned it on. A tap opens the page they turned it on from. */
+self.addEventListener("push", (e) => e.waitUntil((async () => {
+  let d = {}; try { d = e.data.json(); } catch (x) {}
+  await self.registration.showNotification(String(d.title || "Your order").slice(0, 80), { body: String(d.body || "Open to see it.").slice(0, 160), tag: "my-order", renotify: true, icon: "icon-192.png", badge: "favicon-32.png" });
+})()));
+self.addEventListener("notificationclick", (e) => { e.notification.close(); e.waitUntil((async () => {
+  const kitchen = new URL("restaurant/", self.registration.scope).href;
+  const mine = (await self.clients.matchAll({ type: "window", includeUncontrolled: true })).find((c) => c.url.startsWith(self.registration.scope) && !c.url.startsWith(kitchen));
+  if (mine) return mine.focus();
+  const saved = await (await caches.open("plateby-notify")).match("page").catch(() => null), to = saved ? await saved.text() : self.registration.scope;
+  return self.clients.openWindow(to.startsWith(self.registration.scope) ? to : self.registration.scope); })()); });

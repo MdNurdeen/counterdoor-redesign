@@ -32,11 +32,11 @@ export async function pass(endpoint: string, k: Keys, contact: string) {
 }
 const OK = /^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9.-]+\.push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com)\//;
 /* "sent", "gone" (the device turned alerts off or was reset) or "failed". */
-export async function push(d: Device, text: string, k: Keys, contact: string, f: typeof fetch): Promise<"sent" | "gone" | "failed"> {
+export async function push(d: Device, text: string, k: Keys, contact: string, f: typeof fetch, ttl = 120): Promise<"sent" | "gone" | "failed"> {
   if (!OK.test(d.endpoint)) return "gone";
   try {
     const r = await f(d.endpoint, { method: "POST", redirect: "manual", signal: AbortSignal.timeout(8000), body: await encrypt(d, text) as BodyInit,
-      headers: { authorization: await pass(d.endpoint, k, contact), "content-encoding": "aes128gcm", "content-type": "application/octet-stream", ttl: "120", urgency: "high" } });
+      headers: { authorization: await pass(d.endpoint, k, contact), "content-encoding": "aes128gcm", "content-type": "application/octet-stream", ttl: String(ttl), urgency: "high" } });
     await r.body?.cancel();
     if (r.status === 404 || r.status === 410) return "gone";
     if (!r.ok) console.error("order-alert", new URL(d.endpoint).hostname, r.status);

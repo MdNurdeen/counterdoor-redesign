@@ -15,3 +15,11 @@ end $f$;
 
 revoke all on function public.member_block(uuid,boolean) from public, anon;
 grant execute on function public.member_block(uuid,boolean) to authenticated;
+
+-- A customer's device is forgotten a day after the order ends, and sent notes after three days.
+create or replace function public.cd_tidy_notes() returns void language sql security definer set search_path to 'public' as $f$
+  delete from customer_devices d using orders o where o.id = d.order_id and o.status in ('delivered','handed_over','cancelled','rejected','expired') and o.updated_at < now() - interval '1 day';
+  delete from push_notes where at < now() - interval '3 days';
+$f$;
+revoke all on function public.cd_tidy_notes() from public, anon, authenticated;
+select cron.schedule('cd-tidy-notes', '31 4 * * *', 'select public.cd_tidy_notes()');

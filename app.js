@@ -1208,7 +1208,7 @@ function openItem(item, line) {
   const short = (g) => { const all = tabbed.map((x) => x.label.split(":")[0]); return tabbed.length && all.every((x) => x === all[0]) && g.label.includes(":") ? g.label.split(":").slice(1).join(":").trim() : g.label; };
   const tabs = tabbed.length ? `<h3 class="tabs-title">${/topping/i.test(tabbed[0].label) ? "Add toppings" : "Add extras"}</h3><div class="option-tabs" role="group" aria-label="Kinds of extras">${tabbed.map((g) => `<button type="button" class="tab-${tabColour(short(g))}" data-option-tab="${esc(g.id)}" aria-pressed="${g === front}">${esc(short(g))} <span class="tab-count"></span><span class="tab-price"></span></button>`).join("")}</div>` : "";
   $("itemModalBody").innerHTML =
-    `<p id="itemModalDesc">${esc(item.desc)}</p>${item.dealLabel || item.meta ? `<p class="modal-deal-line">${esc([item.dealLabel, item.meta].filter(Boolean).join(" \u00b7 "))}</p>` : ""}${modalTags ? `<p class="item-tags">${modalTags}</p>` : ""}` + (item.options || []).map((group) => `${group === tabbed[0] ? tabs : ""}
+    `<p id="itemModalDesc">${esc(item.desc)}</p>${item.dealLabel || item.meta ? `<p class="modal-deal-line">${esc([item.dealLabel, item.meta].filter(Boolean).join(" \u00b7 "))}</p>` : ""}${modalTags ? `<p class="item-tags">${modalTags}</p>` : ""}${(item.allergenTags || []).length ? `<p class="item-contains"><b>Contains</b> ${esc(item.allergenTags.join(", ").toLowerCase())}</p>` : ""}` + (item.options || []).map((group) => `${group === tabbed[0] ? tabs : ""}
     <fieldset class="option-group${isSizeGroup(group) && group.choices.length <= 4 ? ` is-tiles tiles-${group.choices.length}` : " is-chips"}${tabbed.includes(group) ? " is-tabbed" : ""}" data-group="${esc(group.id)}"${tabbed.includes(group) && group !== front ? " hidden" : ""}>
       <legend>${esc(group.label.replace(/^Extra Toppings: /i, "Extra toppings: "))}<span class="option-each"></span><span class="option-rule${group.required ? " is-needed" : ""}">${group.required ? "" : group.type === "multi" && group.max < group.choices.length ? `Up to ${group.max}` : ""}</span></legend>
       <div class="option-list">
@@ -2345,6 +2345,7 @@ function syncTrackingFromEngine() {
     rejected: "Not accepted by the restaurant" }[o.status] || "";
   renderTracking(trackingStep, terminal);
   renderTrackingRecap(o);
+  if (window.drawNotify) window.drawNotify(o);
   const sched = $("trackingScheduled");
   if (sched) {
     const real = o.scheduledFor ? new Date(o.scheduledFor) : null;

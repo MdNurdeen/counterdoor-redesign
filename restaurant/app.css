@@ -387,3 +387,13 @@ input[type="time"] { -webkit-appearance: none; appearance: none; min-width: 0; m
 .bring { margin: 32px 0; } .bring > h2 { margin-bottom: 12px; } .bring > h3 { margin-bottom: 10px; } .bring > .hint { margin: 10px 0 12px; }
 
 .close-acts { display: flex; flex-wrap: wrap; gap: 4px 20px; justify-content: center; margin-top: 28px; } .close-acts .quiet { color: var(--ink-2); }
+
+/* launch list, Jan 1 */
+.file-hide { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+label.file-btn { display: inline-flex; align-items: center; gap: 8px; width: fit-content; cursor: pointer; }
+label.file-btn:has(+ .file-hide:focus-visible) { outline: 3px solid var(--go); outline-offset: 2px; }
+.check-row { display: flex; align-items: center; gap: 12px; min-height: 44px; margin-top: 8px; font-weight: 500; }
+.set-list .search { margin: 12px 0 4px; }
+.set-row[hidden], .o-group[hidden] { display: none; }
+.s.is-far { color: var(--red-text, #a32020); font-weight: 600; }
+.proof-map { position: relative; height: 280px; margin: 12px 0; border-radius: 12px; overflow: hidden; background: var(--press); }

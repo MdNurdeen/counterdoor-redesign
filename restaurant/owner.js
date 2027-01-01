@@ -59,12 +59,9 @@ function bindDaysOff(){
 function ownerGroups(){
   const c=cfg(),r=rest()||{},del=c.delivery_enabled!==false,pick=c.pickup_enabled!==false,fee=companyFee(),n=menuItems().length,p=S.pinStatus||{},off="Delivery is off";
   return[
-    ["What customers pay",[
-      ["minimum","basket","Minimum order",!del?off:c.minimum_order_cents?oMoney(c.minimum_order_cents)+" for delivery":"No minimum"],
-      ["fee","bike","Delivery fee",!del?off:fee?"Set by "+fee.company:`${oMoney(c.fee_base_cents||500)} up to ${Number(c.fee_base_km||3)} km, then ${oMoney(c.fee_per_km_cents||100)} per km`],
-      ["offers","tag","Delivery offers",!del?off:offersText()],
-      ["tax","percent","Tax",pct(c.tax_rate_bp==null?1400:c.tax_rate_bp)+(c.tax_info&&c.tax_auto!==false?", automatic":", set by you")],
-      payRow()]],
+    ["Your menu and page",[
+      ["menu","menu","Menu",n+(n===1?" dish":" dishes"),n?"":"todo"],
+      ["yourpage","link","Your ordering page","Link, poster, logo, colour"]]],
     ["Taking orders",[
       ["types","bag","Pickup and delivery",pick&&del?"Both on":pick?"Pickup only":del?"Delivery only":"Both off"],
       ["hours","clock","Opening hours",hoursText(c.hours)],
@@ -72,9 +69,12 @@ function ownerGroups(){
       ["cook","pot","Cooking time",realPrep(c.prep_default_min,PREP_DEFAULT)+" minutes"],
       ["cancel","undo","Cancelling scheduled orders","Until "+cutHours()+(cutHours()===1?" hour":" hours")+" before"],
       ["delivery","car","Delivery companies",c.delivery_connection_on?"Connected":"Not connected"]]],
-    ["Your menu and page",[
-      ["menu","menu","Menu",n+(n===1?" dish":" dishes"),n?"":"todo"],
-      ["yourpage","link","Your ordering page","Link, poster, logo, colour"]]],
+    ["What customers pay",[
+      ["minimum","basket","Minimum order",!del?off:c.minimum_order_cents?oMoney(c.minimum_order_cents)+" for delivery":"No minimum"],
+      ["fee","bike","Delivery fee",!del?off:fee?"Set by "+fee.company:`${oMoney(c.fee_base_cents||500)} up to ${Number(c.fee_base_km||3)} km, then ${oMoney(c.fee_per_km_cents||100)} per km`],
+      ["offers","tag","Delivery offers",!del?off:offersText()],
+      ["tax","percent","Tax",pct(c.tax_rate_bp==null?1400:c.tax_rate_bp)+(c.tax_info&&c.tax_auto!==false?", automatic":", set by you")],
+      payRow()]],
     ["Restaurant and app",[
       ["details","store","Restaurant details",r.address||"Add your address",r.address?"":"todo"],
       ["pins","key","PINs",p.staff_set&&p.manager_set&&p.owner_set?"Staff, manager and owner":"Not all set"],

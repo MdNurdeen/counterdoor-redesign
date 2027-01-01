@@ -848,7 +848,7 @@
       const res = await fetch(CONFIG.supabaseUrl + "/storage/v1/object/counterdoor-images/" + name, {
         method: "POST",
         headers: { apikey: CONFIG.anonKey, Authorization: await authHeader(),
-                   "Content-Type": blob.type || "image/jpeg", "x-upsert": "true" },
+                   "Content-Type": blob.type || "image/jpeg", "x-upsert": "true", "cache-control": "max-age=31536000" },
         body: blob });
       if (!res.ok) {
         let msg = "Photo upload failed. Check the connection and try again.";
@@ -867,6 +867,10 @@
     async pushKey() { const r = await request("/functions/v1/order-alert", { method: "POST", body: JSON.stringify({ action: "key" }) }); return r.key; },
     async pushTest(endpoint) { const r = await request("/functions/v1/order-alert", { method: "POST", body: JSON.stringify({ action: "test", endpoint }) }); if (!r || !r.ok) throw new Error("not sent"); },
     async preview() { return (await rpc("member_preview", {})).token; },
+    disputes() { return rpc("member_disputes", {}); },
+    notice() { return rpc("member_notice", {}); },
+    sales(from, to) { return rpc("member_sales", { p_from: from, p_to: to }); },
+    block(uuid, on) { return rpc("member_block", { p_order: uuid, p_on: on }); },
     async openPage() { const out = await rpc("member_open_page", {}); await refresh(); save(load(), false, true); return out; },
     async setLink(slug) { const out = await rpc("member_set_link", { p_slug: slug }); membership = null; await fetchMembership(); await refresh(); save(load(), false, true); return out; },
     async updateRestaurantContent(patch) {

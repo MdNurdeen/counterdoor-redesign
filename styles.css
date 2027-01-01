@@ -490,3 +490,10 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, te
   #checkoutView .totals .line-qty { background: var(--ground); } #checkoutView .sum-more > summary { display: none; }
   #checkoutStickyBar { padding-inline: max(var(--gutter), calc((100vw - 920px) / 2 + var(--gutter))) calc((100vw - 920px) / 2 + 352px + var(--gutter)); }
 }
+
+/* launch list, Jan 1 */
+.legal-links { display: flex; gap: 24px; margin: 0; }
+.legal-links a { display: inline-flex; align-items: center; min-height: 44px; }
+.notify-btn { min-height: 44px; margin-top: 12px; padding: 0 16px; border: 1px solid currentColor; border-radius: 99px; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.notify-note { margin-top: 10px; }
+.item-contains { margin-top: 8px; }
