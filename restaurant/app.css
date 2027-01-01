@@ -345,7 +345,7 @@ body:has(#order.is-on):not(:has(#sheet > *)) .toast { bottom: calc(168px + var(-
 .hp h3 { margin: 14px 0 6px; font-size: 16px; } .hp .btn-block { margin-top: 10px; }
 .hp-match { display: grid; gap: 2px; padding: 12px 0; border-top: 1px solid var(--line); } .hp-match .btn { margin-top: 8px; justify-self: start; }
 .hp-busy { display: flex; align-items: center; gap: 10px; margin: 10px 0 0; font-weight: 600; }
-.hp-busy i { width: 16px; height: 16px; border: 2px solid var(--line); border-top-color: currentColor; border-radius: 50%; animation: hp-turn .8s linear infinite; }
+.hp-busy i { flex: none; width: 20px; height: 20px; border: 2px solid var(--line); border-top-color: currentColor; border-radius: 50%; animation: hp-turn .8s linear infinite; }
 @keyframes hp-turn { to { transform: rotate(1turn); } } @media (prefers-reduced-motion: reduce) { .hp-busy i { animation-duration: 3s; } }
 .hp-days { margin: 8px 0; } .hp-days div { display: flex; justify-content: space-between; padding: 5px 0; } .hp-days dd { margin: 0; }
 .hp-src, .hp .row { display: flex; align-items: center; gap: 10px; } .hp .grow { flex: 1; min-width: 0; }
