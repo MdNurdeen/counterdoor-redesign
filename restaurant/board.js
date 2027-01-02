@@ -128,12 +128,12 @@ function orderHtml(o){
     ${rs==="pending"?`<div class="note note-amber">This refund is recorded but has not reached the customer's card yet.${canSendBack()?` <button class="btn btn-s btn-block" id="retryRefundBtn" type="button">Try the refund again</button>`:" A manager or owner can try it again from this order."}</div>`:""}
     ${rs==="failed"?`<div class="note note-err">The refund could not be sent to the customer's card.${canSendBack()&&refundLeft(o)>0?" Send it again under More, or contact PlateBy support.":" Contact PlateBy support."}</div>`:""}
     ${sub?`<div class="note ${sub.state==="pending"?"note-amber":"note-info"}">Substitute for ${esc(sub.item)}: ${esc(sub.proposal)}. ${sub.state==="pending"?"Waiting for the customer. If there is no reply in 5 minutes, call them.":"The customer "+esc(sub.state)+" it."}</div>`:""}
+    ${o.rating?`<div class="tic-rate"><b>${esc(firstName(o))} rated this order</b>${stars(o.rating)}${o.ratingComment?`<p>“${esc(o.ratingComment)}”</p>`:""}</div>`:""}
     ${changeLines(o)}
     ${o.kitchenNote?`<p class="order-note">${icon("chat")}<span>${esc(o.kitchenNote)}</span></p>`:""}
     ${o.notes?`<p class="tic-line">${o.fulfilment==="delivery"?"For the driver":"Note"}: ${esc(o.notes)}</p>`:""}
     ${o.address?`<p class="tic-line">${esc(o.address)}</p>`:""}
     ${f.line&&!notYet(o)&&!missed(o)?`<p class="tic-line s">${esc(f.line)}</p>`:""}
-    ${o.rating?`<p class="tic-line">Rated ${esc(o.rating)} of 5${o.ratingComment?`: “${esc(o.ratingComment)}”`:""}</p>`:""}
     ${past?`<div class="paid-open">${rows}</div>`:`<details class="paid" id="paidBox" ${S.paidOpen?"open":""}><summary><span>${o.source==="phone"?"Pay at the counter":"Paid"} <b>${money(nowOf(o).total)}</b></span>${icon("chev")}</summary>${rows}</details>`}
     <div id="orderError"></div></div>
     <div class="tic-foot">${act?`<div class="act">${quiet?act.replace("btn-p","btn-s"):act}</div>`:""}
@@ -415,6 +415,6 @@ function drawTurns(o){
 function pastRow(o){
   const f=timeFace(o),at=openNow();
   return `<button class="past ${at&&at.id===o.id?"on":""}" data-open-order="${esc(o.id)}" type="button"><span class="s">${esc(f.small)}<br>${esc(f.big)}</span>
-    <span class="grow"><b>${esc(o.customer||"Customer")}</b><span class="s">${howText(o)} · ${esc(o.id)}${o.rating?` · ${esc(o.rating)} of 5`:""}</span>${o.status!=="delivered"&&!fullyRefunded(o)?`<span class="badge">${esc(STATUS_LABEL[o.status]||o.status)}</span>`:""}${refundBadge(o)}</span>
+    <span class="grow"><b>${esc(o.customer||"Customer")}</b><span class="s">${howText(o)} · ${esc(o.id)}</span>${rateLine(o)}${o.status!=="delivered"&&!fullyRefunded(o)?`<span class="badge">${esc(STATUS_LABEL[o.status]||o.status)}</span>`:""}${refundBadge(o)}</span>
     <span class="past-sum">${money(nowOf(o).total)}</span></button>`;
 }
