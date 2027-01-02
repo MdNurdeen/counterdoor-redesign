@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="v3.30.0";
+const VERSION="v3.30.1";
 const CD=window.CounterDoorEngine;
 /* An accepted scheduled order keeps the server status "new" until cooking
    starts; the engine shows it as scheduled only while its time is ahead.
@@ -907,14 +907,15 @@ function viewHistory(){
     :f==="delivery"?o.fulfilment==="delivery"
     :f==="refunded"?!!(o.refund&&o.refund.amountCents>0)
     :f==="complaints"?!!((o.rating&&o.rating<=2)||(o.ratingComment&&o.ratingComment.trim()))
+    :f==="rated"?!!o.rating
     :f==="low"?!!(o.rating&&o.rating<=3):true;
   const fresh=orders(),ids=new Set(fresh.map(o=>o.id)),past=(S.older||[]).filter(o=>!ids.has(o.id)).sort((a,b)=>String(a.placedAt).localeCompare(String(b.placedAt)));
   const list=past.concat(fresh).filter(o=>o.status==="delivered"||isGone(o))
     .filter(inFilter)
     .filter(o=>!q||[o.id,o.customer,o.phone,o.address].join(" ").toLowerCase().includes(q))
     .slice().reverse();
-  const chips=[["all","All"],["pickup","Pickup"],["delivery","Delivery"],["refunded","Refunded"],["complaints","Complaints"],["low","Low rating"]];
-  return `<div class="page-top"><h1>History</h1></div>${ratingsCard()}
+  const chips=[["all","All"],["pickup","Pickup"],["delivery","Delivery"],["refunded","Refunded"],["rated","Rated"],["low","Low rating"],["complaints","Complaints"]];
+  return `<div class="page-top"><h1>History</h1></div>
   <div class="search">${icon("search")}<input id="historySearch" type="search" placeholder="Name, order, phone or address" aria-label="Search past orders" value="${esc(S.historySearch)}"></div>
   <div class="chips">${chips.map(([id,label])=>
     `<button class="chip ${f===id?"on":""}" data-history-filter="${id}" type="button" aria-pressed="${f===id}">${label}</button>`).join("")}</div>
@@ -1366,7 +1367,7 @@ function viewYourPage(){
   <section><h2>Layout</h2>
     <div class="field"><label for="cartSide">Order side on tablets and computers</label>
       <select id="cartSide"><option value="right" ${d.cartSide==="right"?"selected":""}>Right</option>
-      <option value="left" ${d.cartSide==="left"?"selected":""}>Left</option></select></div></section>
+      <option value="left" ${d.cartSide==="left"?"selected":""}>Left</option></select></div>${rateShowRow()}</section>
   <section><h2>Menu sections</h2>
     <p class="hint">The first one shows first. Rename them in your own words.</p>
     ${d.groups.map((g,i)=>`<div class="group-row">
@@ -2339,7 +2340,7 @@ function bind(){
   const copyLink=()=>{if(!(rest()||{}).slug)return toast("Your link is not ready yet. Try again in a moment.");return copyText(customerLink(),"Your ordering link is copied.");};
   on("copyLinkBtn",()=>copyLink("orderLink"));
   on("copyLinkBtn2",()=>copyLink("orderLink2"));
-  wireLogo();on("rateOpen",ratingsSheet);on("openPageBtn",openOrPlan);on("linkEdit",()=>{S.linkEdit=true;render();});on("linkCancel",()=>{S.linkEdit=false;S.fieldError=null;S.error="";render();});
+  wireLogo();wireRateShow();on("openPageBtn",openOrPlan);on("linkEdit",()=>{S.linkEdit=true;render();});on("linkCancel",()=>{S.linkEdit=false;S.fieldError=null;S.error="";render();});
   on("linkSave",()=>guard(async()=>{const v=$("newLink").value.trim().toLowerCase().replace(/['’]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");
     try{await CD.setLink(v);}catch(e){fieldFail("newLink",e.message);}
     S.linkEdit=false;S.preview=null;S.notice="Your link is saved.";}));

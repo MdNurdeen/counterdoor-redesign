@@ -875,7 +875,6 @@
     async pushKey() { const r = await request("/functions/v1/order-alert", { method: "POST", body: JSON.stringify({ action: "key" }) }); return r.key; },
     async pushTest(endpoint) { const r = await request("/functions/v1/order-alert", { method: "POST", body: JSON.stringify({ action: "test", endpoint }) }); if (!r || !r.ok) throw new Error("not sent"); },
     async preview() { return (await rpc("member_preview", {})).token; },
-    ratings() { return rpc("member_ratings", {}); },
     owed(from) { return rpc("member_delivery_owed", { p_from: from }); },
     disputes() { return rpc("member_disputes", {}); },
     notice() { return rpc("member_notice", {}); },

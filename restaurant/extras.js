@@ -144,22 +144,13 @@ function wireSectionTip(){const t=$("secYes")&&sectionTips();if(!t)return;
 }
 /* ---------- what customers think ---------- */
 const stars=n=>`<span class="stars" role="img" aria-label="${n} of 5">${[1,2,3,4,5].map(i=>`<i class="${i<=Math.round(n)?"on":""}"></i>`).join("")}</span>`;
-function ratingsCard(){
-  if(S.role==="staff")return"";const r=EX.rate;
-  if(!r||Date.now()-r.at>300000){if(!EX.rateBusy){EX.rateBusy=true;CD.ratings().then(d=>{EX.rate=Object.assign({at:Date.now()},d);},()=>{EX.rate={at:Date.now()-240000,n:0};}).finally(()=>{EX.rateBusy=false;if(S.screen==="app"&&S.nav==="history"&&document.activeElement.id!=="historySearch"&&!document.querySelector("#sheet .sheet"))render();});}
-    if(!r)return"";}
-  return r.n?`<button class="rate-card" id="rateOpen" type="button"><b class="rate-big">${Number(r.avg).toFixed(1)}</b><span class="grow">${stars(r.avg)}<span class="s">${r.n} ${r.n===1?"rating":"ratings"} from customers</span></span>${icon("chev")}</button>`:`<p class="hint">No ratings yet. Customers can rate an order once they have it.</p>`;
-}
-function ratingsSheet(){const r=EX.rate;if(!r)return;const most=Math.max(1,...(r.each||[])),owner=S.role==="owner",hid=String((cfg().shelf||{}).hide_rating)==="true";
-  openSheet(`<h2>${Number(r.avg).toFixed(1)} of 5</h2><p class="sub">${r.n} ${r.n===1?"rating":"ratings"}</p>
-    ${(r.each||[]).map((n,i)=>`<div class="rate-row"><span>${5-i}</span><i><b style="width:${Math.round(n/most*100)}%"></b></i><span>${n}</span></div>`).join("")}
-    ${owner?switchRow("rateShow","Show it on my ordering page",r.n<5?"Customers see it once you have 5 ratings.":"Only the stars and the number. Never what people wrote.",!hid):""}
-    <h3>Latest</h3>${r.last.map(x=>`<button class="rate-one" data-rate="${esc(x.order)}" type="button"><span class="grow">${stars(x.stars)}<b>${esc(x.who||"Customer")}</b>${x.text?`<span>${esc(x.text)}</span>`:""}<span class="s">${esc(x.order)}, ${esc(exNice(x.at))}</span></span></button>`).join("")}
-    <button class="btn btn-s btn-block" id="sheetClose" type="button">Close</button>`,"side");
-  $("sheetClose").onclick=closeSheet;
-  document.querySelectorAll("[data-rate]").forEach(b=>b.onclick=()=>{closeSheet();S.historySearch=b.dataset.rate;S.historyFilter="all";render();});
-  const sw=$("rateShow");if(sw)sw.onclick=async()=>{const on=!sw.classList.contains("on");sw.classList.toggle("on",on);sw.setAttribute("aria-checked",on);
-    try{await CD.updateRestaurantContent({shelf:{hide_rating:!on}});toast(on?"Customers can see your rating.":"Your rating is hidden.");}catch(e){sw.classList.toggle("on",!on);sw.setAttribute("aria-checked",!on);toast(plain(e));}};
+/* A rating belongs to an order, so it shows on that order with the food it was for (Noor, Jan 2). */
+const foodNames=o=>{const n={};(o.items||[]).forEach(i=>{n[i.name]=(n[i.name]||0)+(i.qty||1);});const l=Object.keys(n).map(k=>(n[k]>1?n[k]+" ":"")+k);return l.slice(0,3).join(", ")+(l.length>3?` and ${l.length-3} more`:"");};
+const rateLine=o=>o.rating?`<span class="past-rate">${stars(o.rating)}${foodNames(o)?`<span class="past-food">${esc(foodNames(o))}</span>`:""}${o.ratingComment?`<span class="past-said">“${esc(o.ratingComment)}”</span>`:""}</span>`:"";
+const rateShowRow=()=>S.role==="owner"?switchRow("rateShow","Show my stars to customers","Under your name on the ordering page, once you have 5 ratings. Comments are never shown.",String((cfg().shelf||{}).hide_rating)!=="true"):"";
+function wireRateShow(){
+  const sw=$("rateShow");if(sw)sw.onclick=async()=>{const on=!sw.classList.contains("on"),set=v=>{sw.classList.toggle("on",v);sw.setAttribute("aria-checked",v);};set(on);
+    try{await CD.updateRestaurantContent({shelf:{hide_rating:!on}});toast(on?"Customers can see your stars.":"Your stars are hidden.");}catch(e){set(!on);toast(plain(e));}};
 }
 /* ---------- block a phone number ---------- */
 async function blockSheet(o){
